@@ -119,6 +119,13 @@ func TestFileDiffReturnsToHistory(t *testing.T) {
 	}
 	clickLabel(t, s, "doc.txt")
 	waitLabel(t, s, "+real change")
+	clickLabel(t, s, "切换到列表视图")
+	if !w.flatFiles {
+		t.Fatal("expected flat file list")
+	}
+	waitLabel(t, s, "+real change")
+	clickLabel(t, s, "切换到树形视图")
+	waitLabel(t, s, "+real change")
 	clickLabel(t, s, "image.bin")
 	waitLabel(t, s, "二进制文件，无法显示文本差异")
 	if err := s.Keys("escape"); err != nil {
@@ -147,6 +154,14 @@ func TestFileDiffReturnsToHistory(t *testing.T) {
 		case "+real change", "doc.txt", "返回历史", commits[0].ID:
 			t.Fatalf("old repository still visible: %q", label.Value)
 		}
+	}
+	clickLabel(t, s, "切换到 "+filepath.Base(repo))
+	waitLabel(t, s, "+real change")
+	clickLabel(t, s, "返回历史")
+	waitLabel(t, s, "row 41")
+	restored, err := s.Locate("row 41")
+	if err != nil || restored.Bounds.Y != before.Bounds.Y {
+		t.Fatalf("tab lost scroll: %v %v", restored, err)
 	}
 }
 
@@ -195,7 +210,7 @@ func TestDiffRejectsStaleResults(t *testing.T) {
 		if ui.Button("switch").Clicked() {
 			h.openDiff("id", history.Change{Path: "two"})
 		}
-		h.diffContent(660)
+		h.diffContent(660, w.activation)
 	}
 	s := openSession(t, w)
 	select {

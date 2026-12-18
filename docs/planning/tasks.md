@@ -48,6 +48,8 @@
 | GK-016 | [FR-004](../product/PRD.md#fr-004-提交详情与文件差异) 右侧变更文件按项目目录展示，支持逐级折叠、文件计数与提交切换 | `TestChangedFileTree`、`TestDetailFollowsSelection` 和 `TestDetailRetry` 通过。100% 缩放下核对 540 × 900、1120 × 900 和 1600 × 1020，AutoGPT `7af703bfc5` 共 15 个文件，+391、−210。Windows 0.1.0-dev 实机 1252 × 858 物理像素、106 DPI（约 110%）核对五级目录。[窗口测试](../../internal/workbench/window_test.go) |
 | GK-008 | [FR-004](../product/PRD.md#fr-004-提交详情与文件差异) 文件差异、二进制提示和返回定位 | TestReadPatch、TestFileDiffReturnsToHistory、TestPatchComparison、TestDiffRejectsStaleResults 通过，覆盖切库和旧结果。Windows 上核对 AutoGPT 的 widgetStore.ts 双栏预览。 |
 | GK-017 | [工作台](../product/workbench.md) FR-001–004、NFR-002 一体化标题栏、主页、工具栏、三栏及搜索 | TestWorkbenchNavigation、TestRefreshFollowsCommitID、TestWideGraphKeepsCommitColumnsVisible 通过。Windows 106 DPI 实测 1120 × 740 主页、1600 × 900 三栏和 600 × 740 窄窗。跨屏验收见 GK-011。 |
+| GK-018 | [工作台](../product/workbench.md) FR-001–004、FR-011 子集、NFR-002 多项目标签、双向滚动、右键跳转、复制和 HEAD 比较 | TestTabsAndScrollbars、TestWideGraphKeepsCommitColumnsVisible、TestComparisonMenu 通过。Windows 106 DPI、1440 × 840 实测 GitKite 与 AutoGPT 双项目。 |
+| GK-019 | [工作台](../product/workbench.md) FR-004 变更文件切换树形与列表，保留折叠、文件选择和差异 | TestChangedFileTree、TestFileDiffReturnsToHistory 通过。Windows 106 DPI、1440 × 840 核对 55 个变更文件的列表，600 × 740 核对窄窗树形。 |
 
 ## 更新规则
 

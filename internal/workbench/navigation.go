@@ -34,6 +34,8 @@ type refRow struct {
 }
 
 type refGroup struct {
+	scroll         scrollPosition
+	width          float32
 	rows           []refRow
 	expanded       map[string]bool
 	resized        bool
@@ -78,6 +80,7 @@ func (n *navigation) filter() {
 			}
 		}
 		group.rebuild(i == 1 && query == "")
+		group.scroll = scrollPosition{}
 		group.list.Select(-1)
 		group.list.ScrollTo(0, ui.ListStart)
 		if query != "" && len(group.matching) > 0 {
@@ -88,6 +91,7 @@ func (n *navigation) filter() {
 
 // Keep the Git sort order within each directory. Search always shows full names.
 func (g *refGroup) rebuild(grouped bool) {
+	g.width = 0
 	g.rows = g.rows[:0]
 	if !grouped || len(g.matching) < 24 {
 		for _, ref := range g.matching {
@@ -168,7 +172,8 @@ func (n *navigation) headID(commits []history.Commit) string {
 	return ""
 }
 
-func (w *workspace) sidebar(list *ui.ListState, positions map[string]int, selectedID string) {
+func (w *workspace) sidebar(h *historyPage) {
+	selectedID := h.selected().ID
 	n := &w.nav
 	ui.Row().Pad(10).Children(func() {
 		ui.TextField(&n.query, "筛选引用", "搜索分支或标签").Icon(searchIcon).FillWidth().Height(31)
@@ -210,6 +215,18 @@ func (w *workspace) sidebar(list *ui.ListState, positions map[string]int, select
 			continue
 		}
 		ui.Key(g.title + "列表")
+		if g.width == 0 {
+			for _, ref := range g.rows {
+				padding := float32(56)
+				if ref.nested {
+					padding += 16
+				}
+				if ref.count > 0 || i == 0 && ref.Name == n.data.checkout.Branch {
+					padding += 44
+				}
+				g.width = max(g.width, ui.CurrentFrame().Surface.TextWidth(ref.label, 13)+padding)
+			}
+		}
 		box := ui.List(&g.list, len(g.rows), func(row ui.ListRow) {
 			ref := g.rows[row.Index]
 			row.Element.Height(29).Items(ui.Center).PadX(14).Gap(7)
@@ -244,28 +261,42 @@ func (w *workspace) sidebar(list *ui.ListState, positions map[string]int, select
 				ui.Icon([]gfx.Icon{branchIcon, branchIcon, tagIcon}[i]).Size(13, 13).Color(subtle)
 			}
 			name := ui.Text(ref.label).Width(0).Grow(1).FontSize(13).Ellipsis().Color(secondary).OverflowTooltip(ref.Name)
+			locate := func() {
+				if _, ok := h.positions[ref.ID]; ok {
+					h.locate(ref.ID, w)
+					n.browsing = g.title + ref.Name
+				} else {
+					n.message = "目标超出已加载范围"
+				}
+			}
 			ui.ContextMenu(row.Element, func(menu *ui.MenuItems) {
+				if menu.Item("定位提交").Icon(locateIcon).Clicked() {
+					locate()
+				}
+				h.compareMenu(w, menu, ref.ID, ref.Name)
+				if menu.Item("查看提交详情").Icon(rightIcon).Clicked() {
+					w.hideDetail = false
+					locate()
+				}
+				menu.Separator()
 				if menu.Item("复制引用名").Icon(copyIcon).Clicked() {
 					w.copyText(ref.Name)
 				}
-				if menu.Item("复制提交 ID").Clicked() {
-					w.copyText(ref.ID)
-				}
+				w.copyIDs(menu, ref.ID)
 			})
 			if active {
 				name.Color(mint)
 				ui.Text("HEAD").Color(mint).FontSize(10).Bold()
 			}
 			if row.Element.Clicked() || row.Selected() && g.list.Changed() {
-				if pos, ok := positions[ref.ID]; ok {
-					list.Select(pos)
-					list.ScrollTo(pos, ui.ListCenter)
-					n.browsing, n.message = g.title+ref.Name, ""
-				} else {
-					n.message = "目标超出已加载范围"
-				}
+				locate()
 			}
 		}).Label(g.title + "列表").Basis(0).Grow(1).MaxHeight(float32(len(g.rows) * 29))
+		scrollbars(box, g.title).Sideways().MinContentWidth(g.width)
+		if g.width > w.leftSplit.Pos {
+			box.PadBottom(10).MaxHeight(float32(len(g.rows)*29 + 10))
+		}
+		g.scroll.track(box, w.activation)
 		if i == 1 {
 			box.Grow(2)
 		}

@@ -8,13 +8,23 @@ import (
 )
 
 func (w *workspace) view() {
+	switch {
+	case ui.Shortcut(ui.Primary, "t"):
+		w.newTab()
+	case ui.Shortcut(ui.Primary, "w"):
+		w.closeTab(w.projectTab)
+	case ui.Shortcut(ui.Ctrl, "tab"):
+		w.cycle(1)
+	case ui.Shortcut(ui.Ctrl|ui.Shift, "tab"):
+		w.cycle(-1)
+	}
 	if ui.Shortcut(ui.Primary, "o") {
 		w.choose()
 	}
 	if w.loading {
 		w.update()
 	}
-	if w.current.sequence > 0 && w.current.path != "" && w.problem == "" {
+	if !w.nav.ready && w.current.sequence > 0 && w.current.path != "" && w.problem == "" {
 		ui.Effect(w.loadNav, w.current)
 		if data, err, ready := w.loadNav.Take(); ready {
 			if err != nil {
@@ -31,14 +41,17 @@ func (w *workspace) view() {
 				ui.Text(w.notice).Color(red).Ellipsis()
 			})
 		}
-		switch {
-		case w.current.path == "":
-			w.home()
-		case w.history != nil:
-			w.history()
-		default:
-			w.status()
-		}
+		ui.KeyInt(w.id)
+		ui.Column().Height(0).Grow(1).FillWidth().Children(func() {
+			switch {
+			case w.current.path == "":
+				w.home()
+			case w.history != nil:
+				w.history()
+			default:
+				w.status()
+			}
+		})
 	})
 	ui.Toasts(&w.messages)
 }
@@ -80,7 +93,7 @@ func (w *workspace) home() {
 					ui.Row().Height(96).Items(ui.Center).Gap(12).Children(func() { ui.Row().Size(23, 20).Draw(folder); ui.Text("打开过的仓库会显示在这里").Muted() })
 					return
 				}
-				ui.Scroll().Height(min(float32(len(w.recent)*62), ui.PageBounds().Height-262)).Children(func() {
+				scrollbars(ui.Scroll(), "最近打开").Height(min(float32(len(w.recent)*62), ui.PageBounds().Height-262)).Children(func() {
 					ui.Column().FillWidth().Children(func() {
 						for _, path := range w.recent {
 							if ui.Button(path).Ghost().FillWidth().Height(62).PadX(10).Gap(14).Items(ui.Center).Children(func() {
@@ -119,7 +132,7 @@ func (w *workspace) status() {
 		}
 		ui.Row().Gap(12).Children(func() {
 			if ui.Button(action).Outline().Clicked() {
-				w.open(w.current.path)
+				w.reload("")
 			}
 			if ui.Button("选择其他仓库").Primary().Clicked() {
 				w.choose()

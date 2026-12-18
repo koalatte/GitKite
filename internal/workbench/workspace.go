@@ -6,7 +6,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/vivaui/viva/app"
@@ -22,22 +24,31 @@ type request struct {
 }
 
 type workspace struct {
+	*projectTab
+	tabs                []*projectTab
+	nextID              int
+	sequence            uint64
+	recent              []string
+	recentFile, version string
+	repoMenu, tabMenu   bool
+	messages            ui.Toaster
+	load                *ui.EffectState[[]history.Commit, request]
+	loadNav             *ui.EffectState[navigationData, request]
+}
+
+type projectTab struct {
+	id                    int
+	activation            int
 	current               request
-	load                  *ui.EffectState[[]history.Commit, request]
-	loadNav               *ui.EffectState[navigationData, request]
 	nav                   navigation
 	loading               bool
 	history               func()
 	problem               string
 	notice                string
-	recent                []string
-	recentFile            string
-	version               string
-	repoMenu              bool
 	leftSplit, rightSplit ui.SplitterState
 	hideDetail            bool
+	flatFiles             bool
 	restoreID             string
-	messages              ui.Toaster
 }
 
 func Run(repo, version string) error {
@@ -51,8 +62,7 @@ func Run(repo, version string) error {
 
 func newWorkspace(path, version, file string) *workspace {
 	w := &workspace{version: version, recentFile: file}
-	w.leftSplit.Pos = 236
-	w.rightSplit.Ratio = 0.68
+	w.newTab()
 	if data, err := os.ReadFile(file); err == nil {
 		var paths []string
 		if json.Unmarshal(data, &paths) == nil {
@@ -89,15 +99,72 @@ func (w *workspace) saveRecent() {
 	}
 }
 
+func (w *workspace) activate(tab *projectTab) {
+	w.repoMenu, w.tabMenu = false, false
+	if tab != w.projectTab {
+		w.projectTab = tab
+		tab.activation++
+	}
+}
+
+func (w *workspace) newTab() {
+	for _, tab := range w.tabs {
+		if tab.current.path == "" {
+			w.activate(tab)
+			return
+		}
+	}
+	w.nextID++
+	tab := &projectTab{id: w.nextID}
+	tab.leftSplit.Pos = 236
+	tab.rightSplit.Ratio = 0.68
+	w.tabs = append(w.tabs, tab)
+	w.activate(tab)
+}
+
+func (w *workspace) closeTab(tab *projectTab) {
+	i := slices.Index(w.tabs, tab)
+	if i < 0 {
+		return
+	}
+	w.tabs = slices.Delete(w.tabs, i, i+1)
+	if len(w.tabs) == 0 {
+		w.newTab()
+	} else if tab == w.projectTab {
+		w.activate(w.tabs[min(i, len(w.tabs)-1)])
+	}
+}
+
+func (w *workspace) cycle(step int) {
+	i := slices.Index(w.tabs, w.projectTab)
+	w.activate(w.tabs[(i+step+len(w.tabs))%len(w.tabs)])
+}
+
 func (w *workspace) open(path string) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		w.notice = err.Error()
 		return
 	}
-	w.current = request{abs, w.current.sequence + 1}
+	for _, tab := range w.tabs {
+		if tab.current.path == abs || runtime.GOOS == "windows" && strings.EqualFold(tab.current.path, abs) {
+			if w.current.path == "" {
+				w.closeTab(w.projectTab)
+			}
+			w.activate(tab)
+			return
+		}
+	}
+	w.newTab()
+	w.current.path = abs
+	w.reload("")
+}
+
+func (w *workspace) reload(id string) {
+	w.sequence++
+	w.current.sequence = w.sequence
 	w.nav = navigation{}
-	w.restoreID = ""
+	w.restoreID = id
 	w.repoMenu = false
 	w.loading, w.history = true, nil
 	w.problem, w.notice = "", ""

@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"path/filepath"
+	"slices"
 
 	"github.com/vivaui/viva/ui"
 )
@@ -14,36 +15,113 @@ func (w *workspace) copyText(value string) {
 	w.messages.Show("已复制到剪贴板", "", ui.ToastSuccess)
 }
 
+func (tab *projectTab) name() string {
+	if tab.current.path == "" {
+		return "新标签页"
+	}
+	return filepath.Base(tab.current.path)
+}
+
 func (w *workspace) titlebar() {
 	leading, trailing := ui.TitlebarInsets()
-	width := ui.PageBounds().Width
-	ui.Row().Height(titleHeight).Shrink(0).PadLeft(leading + 12).PadRight(trailing + 8).Items(ui.Center).Gap(7).Background(caption).Children(func() {
-		ui.Row().Size(22, 22).Draw(logo)
-		if width >= 680 || w.current.path == "" {
-			ui.Text("GitKite").FontSize(15).Bold().Shrink(0)
+	available := ui.PageBounds().Width - leading - trailing
+	ui.Row().Height(titleHeight).Shrink(0).PadLeft(leading + 8).PadRight(trailing + 6).Items(ui.Center).Gap(4).Background(caption).Children(func() {
+		repo := ui.Button("仓库菜单").Ghost().Height(32).PadX(5).Gap(6).Items(ui.Center).Tooltip("仓库菜单").Children(func() {
+			ui.Row().Size(22, 22).Draw(logo)
+			if available >= 650 {
+				ui.Text("GitKite").Bold().FontSize(14)
+			}
+			ui.Icon(downIcon).Size(12, 12).Color(subtle)
+		})
+		if repo.Clicked() {
+			w.repoMenu = !w.repoMenu
 		}
-		if path := w.current.path; path != "" {
-			separator()
-			repo := ui.Button("仓库菜单").Ghost().Height(30).PadX(7).Gap(7).MaxWidth(width * 0.26).Items(ui.Center).Tooltip(path).Children(func() {
-				ui.Icon(openIcon).Size(16, 16).Color(secondary)
-				ui.Text(filepath.Base(path)).Bold().FontSize(13).Ellipsis()
-				ui.Icon(downIcon).Size(13, 13).Color(subtle)
+		ui.Menu(repo, &w.repoMenu, w.repositories)
+		budget := available - 162
+		if available >= 650 {
+			budget -= 62
+		}
+		if w.current.path != "" && w.history == nil {
+			budget -= 40
+		}
+		showHead := available >= 625 && w.current.path != "" && w.problem == ""
+		if showHead {
+			budget -= 190
+		}
+		count := min(len(w.tabs), max(1, int(budget/128)))
+		if count < len(w.tabs) {
+			budget -= 36
+		}
+		start := max(0, slices.Index(w.tabs, w.projectTab)-count+1)
+		for _, tab := range w.tabs[start : start+count] {
+			w.tabButton(tab, min(184, budget/float32(count)-4))
+		}
+		if tool("新建标签页", plusIcon, true).Tooltip("新建标签页  Ctrl+T").Clicked() {
+			ui.After(w.newTab)
+		}
+		if count < len(w.tabs) {
+			all := tool("所有标签页", downIcon, true)
+			if all.Clicked() {
+				w.tabMenu = !w.tabMenu
+			}
+			ui.Menu(all, &w.tabMenu, func(m *ui.MenuItems) {
+				for _, tab := range w.tabs {
+					if m.Item(tab.name()).Description(tab.current.path).Checked(tab == w.projectTab).Clicked() {
+						ui.After(func() { w.activate(tab) })
+					}
+				}
 			})
-			if repo.Clicked() {
-				w.repoMenu = !w.repoMenu
-			}
-			ui.Menu(repo, &w.repoMenu, w.repositories)
-			if w.problem == "" {
-				ui.Icon(branchIcon).Size(16, 16).Color(mint)
-				ui.Text(w.nav.headLabel()).MaxWidth(width * 0.28).FontSize(13).Color(mint).Ellipsis()
-			}
 		}
 		ui.Row().Grow(1).FillHeight().MovesWindow()
-		if w.current.path != "" && w.history == nil {
-			if tool("返回主页", homeIcon, width < 780).Clicked() {
-				w.goHome()
-			}
+		if showHead {
+			ui.Icon(branchIcon).Size(16, 16).Color(mint)
+			ui.Text(w.nav.headLabel()).MaxWidth(158).FontSize(13).Color(mint).Ellipsis()
 		}
+		if w.current.path != "" && w.history == nil && tool("返回主页", homeIcon, true).Clicked() {
+			ui.After(w.newTab)
+		}
+	})
+}
+
+func (w *workspace) tabButton(tab *projectTab, width float32) {
+	ui.KeyInt(tab.id)
+	active := w.projectTab == tab
+	box := ui.Column().Width(width).Height(titleHeight).Shrink(0)
+	fg, line := secondary, rule
+	if active {
+		box.Background(headerBG)
+		fg, line = ink, blue
+	}
+	box.Children(func() {
+		ui.Row().Height(titleHeight - 2).Items(ui.Center).PadRight(4).Children(func() {
+			name := tab.name()
+			button := ui.Button("切换到 " + name).Ghost().Height(34).Width(0).Grow(1).PadX(9).Gap(7).Items(ui.Center).Tooltip(tab.current.path).Children(func() {
+				icon := openIcon
+				if tab.current.path == "" {
+					icon = homeIcon
+				}
+				ui.Icon(icon).Size(15, 15).Shrink(0).Color(fg)
+				ui.Text(name).FontSize(13).Ellipsis().Color(fg)
+			})
+			if button.Clicked() {
+				ui.After(func() { w.activate(tab) })
+			}
+			ui.ContextMenu(button, func(m *ui.MenuItems) {
+				if tab.current.path != "" && m.Item("复制仓库路径").Icon(copyIcon).Clicked() {
+					w.copyText(tab.current.path)
+				}
+				if m.Item("关闭标签页").Icon(closeIcon).Clicked() {
+					ui.After(func() { w.closeTab(tab) })
+				}
+				if m.Item("关闭其他标签页").Disabled(len(w.tabs) == 1).Clicked() {
+					ui.After(func() { w.activate(tab); w.tabs = []*projectTab{tab} })
+				}
+			})
+			if tool("关闭 "+name, closeIcon, true).Size(24, 24).Clicked() {
+				ui.After(func() { w.closeTab(tab) })
+			}
+		})
+		ui.Row().FillWidth().Height(2).Background(line)
 	})
 }
 
@@ -52,11 +130,11 @@ func (w *workspace) repositories(m *ui.MenuItems) {
 	if m.Item("打开仓库").Icon(openIcon).Keys(ui.Primary, "o").Clicked() {
 		w.choose()
 	}
-	if m.Item("复制仓库路径").Icon(copyIcon).Description(w.current.path).Clicked() {
+	if w.current.path != "" && m.Item("复制仓库路径").Icon(copyIcon).Description(w.current.path).Clicked() {
 		w.copyText(w.current.path)
 	}
-	if m.Item("返回主页").Icon(homeIcon).Clicked() {
-		w.goHome()
+	if w.current.path != "" && m.Item("返回主页").Icon(homeIcon).Clicked() {
+		ui.After(w.newTab)
 	}
 	if len(w.recent) > 0 {
 		m.Separator()
@@ -67,11 +145,4 @@ func (w *workspace) repositories(m *ui.MenuItems) {
 			}
 		}
 	}
-}
-
-func (w *workspace) goHome() {
-	w.current.path = ""
-	w.loading, w.history = false, nil
-	w.problem, w.notice = "", ""
-	w.repoMenu = false
 }

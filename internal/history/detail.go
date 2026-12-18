@@ -30,14 +30,32 @@ func ReadDetail(ctx context.Context, repo, id string) (Detail, error) {
 	return parseDetail(string(data))
 }
 
+// Compare reports the changes needed to go from base to target.
+func Compare(ctx context.Context, repo, base, target string) (Detail, error) {
+	data, err := readGit(ctx, repo, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--numstat", "-z", "--find-renames", "--end-of-options", base, target, "--")
+	if err != nil {
+		return Detail{}, err
+	}
+	return parseStats(string(data))
+}
+
 func parseDetail(data string) (Detail, error) {
 	invalid := errors.New("提交变更记录不完整")
 	body, stats, ok := strings.Cut(data, "\x00")
 	if !ok {
 		return Detail{}, invalid
 	}
-	result := Detail{Body: strings.TrimSpace(body)}
-	stats = strings.TrimPrefix(stats, "\n")
+	result, err := parseStats(strings.TrimPrefix(stats, "\n"))
+	if err != nil {
+		return Detail{}, err
+	}
+	result.Body = strings.TrimSpace(body)
+	return result, nil
+}
+
+func parseStats(stats string) (Detail, error) {
+	invalid := errors.New("提交变更记录不完整")
+	var result Detail
 	for stats != "" {
 		record, rest, ok := strings.Cut(stats, "\x00")
 		fields := strings.SplitN(record, "\t", 3)

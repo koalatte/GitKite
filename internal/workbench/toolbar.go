@@ -54,7 +54,7 @@ func (h *historyPage) toolbar(w *workspace, width float32) {
 	})
 	if refresh {
 		id := h.selected().ID
-		ui.After(func() { w.open(w.current.path); w.restoreID = id })
+		ui.After(func() { w.reload(id) })
 	}
 }
 

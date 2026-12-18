@@ -302,6 +302,14 @@ func TestChangedFileTree(t *testing.T) {
 	waitLabel(t, s, "二进制")
 	click("core")
 	checkHidden("main.go", "+6")
+	click("切换到列表视图")
+	waitLabel(t, s, "src/core/")
+	waitLabel(t, s, "main.go")
+	waitLabel(t, s, "cmd/")
+	checkHidden("core", "src")
+	click("切换到树形视图")
+	waitLabel(t, s, "core")
+	checkHidden("main.go", "+6")
 	waitLabel(t, s, "→ main.go")
 	waitLabel(t, s, "+9")
 	click("src")
@@ -384,6 +392,9 @@ func TestWideGraphKeepsCommitColumnsVisible(t *testing.T) {
 		}
 	}
 	checkWidth(1120, "summary 1", "A. Developer", "2026-01-10")
+	if _, err := s.Locate("提交历史垂直滚动条"); err != nil {
+		t.Fatal(err)
+	}
 	checkWidth(540, "summary 1", "A. Developer", "2026-01-10")
 	checkWidth(800, "summary 1", "A. Developer", "2026-01-10")
 	checkWidth(1440, "summary 1", "summary 14", "A. Developer", "2026-01-10")
@@ -415,6 +426,26 @@ func TestWideGraphKeepsCommitColumnsVisible(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitLabel(t, s, "轨道 35–38 / 90")
+	bar, err := s.Locate("提交图水平滚动条")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := bar.Bounds
+	// Clicking the track pages left. Dragging the thumb reaches the first lane.
+	if err := s.Click(b.X+2, b.Y+4); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "轨道 31–34 / 90")
+	if err := s.Press(b.X+40, b.Y+4); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Move(b.X, b.Y+4); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Release(b.X, b.Y+4); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "轨道 1–4 / 90")
 }
 
 func waitLabel(t *testing.T, s *headless.Session, want string) {

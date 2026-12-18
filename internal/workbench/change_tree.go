@@ -1,6 +1,7 @@
 package workbench
 
 import (
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,6 +19,10 @@ type changeNode struct {
 }
 
 type changeTree struct {
+	flat     bool
+	leaves   []*changeNode
+	scroll   scrollPosition
+	width    float32
 	root     changeNode
 	visible  []*changeNode
 	selected *changeNode
@@ -49,6 +54,7 @@ func newChangeTree(files []history.Change) *changeTree {
 			depth++
 		}
 		leaf := &changeNode{name: file.Path[start:], key: i, depth: depth, file: file}
+		t.leaves = append(t.leaves, leaf)
 		parent.children = append(parent.children, leaf)
 	}
 	for _, dir := range dirs {
@@ -72,7 +78,11 @@ func newChangeTree(files []history.Change) *changeTree {
 	t.state.SelectedColor = selectedBG
 	t.state.Node = func(i int) ui.TreeNode {
 		n := t.visible[i]
-		return ui.TreeNode{Depth: n.depth, Branch: n.file == nil, Expanded: n.file == nil && !n.collapsed, Selected: t.selected == n}
+		depth := n.depth
+		if t.flat {
+			depth = 0
+		}
+		return ui.TreeNode{Depth: depth, Branch: n.file == nil, Expanded: n.file == nil && !n.collapsed, Selected: t.selected == n}
 	}
 	return t
 }
@@ -104,17 +114,69 @@ func (t *changeTree) flatten(parent *changeNode) {
 	}
 }
 
-func (t *changeTree) view(open func(history.Change)) {
-	ui.Tree(&t.state, len(t.visible), t.state.Label, func(i int) {
+func (t *changeTree) view(w *workspace, open func(history.Change)) {
+	if t.flat != w.flatFiles {
+		t.flat = w.flatFiles
+		t.visible = t.visible[:0]
+		if t.flat {
+			t.visible = append(t.visible, t.leaves...)
+		} else {
+			t.flatten(&t.root)
+		}
+		t.width = 0
+		t.scroll = scrollPosition{}
+		if i := slices.Index(t.visible, t.selected); i >= 0 {
+			t.scroll.y = float32(max(0, i-1)) * t.state.RowHeight
+		}
+	}
+	if t.width == 0 {
+		for _, node := range t.visible {
+			padding := float32(86 + 14*min(node.depth, 7))
+			if node.file != nil {
+				padding += 66
+			}
+			if t.flat {
+				dir, _ := path.Split(node.file.Path)
+				padding = 114 + min(88, ui.CurrentFrame().Surface.TextWidth(dir, 12))
+			}
+			t.width = max(t.width, padding+ui.CurrentFrame().Surface.TextWidth(node.name, 13))
+		}
+	}
+	area := ui.Tree(&t.state, len(t.visible), t.state.Label, func(i int) {
 		n := t.visible[i]
 		if n.file != nil {
-			ui.Row().PadLeft(24).Gap(5).Items(ui.Center).Grow(1).Children(func() { fileRow(*n.file) })
+			pad := float32(24)
+			if t.flat {
+				pad = 10
+			}
+			row := ui.Row().Hit(ui.ID(), "文件 "+n.file.Path).FillHeight().PadLeft(pad).Gap(5).Items(ui.Center).Grow(1).Children(func() { fileRow(*n.file, t.flat) })
+			choose := func() { t.selected = n; open(*n.file) }
+			if row.Clicked() {
+				choose()
+			}
+			ui.ContextMenu(row, func(m *ui.MenuItems) {
+				if m.Item("查看文件差异").Icon(rightIcon).Clicked() {
+					choose()
+				}
+				m.Separator()
+				if m.Item("复制相对路径").Icon(copyIcon).Clicked() {
+					w.copyText(n.file.Path)
+				}
+				if m.Item("复制文件名").Clicked() {
+					w.copyText(n.name)
+				}
+				if n.file.OldPath != "" && m.Item("复制原路径").Clicked() {
+					w.copyText(n.file.OldPath)
+				}
+			})
 			return
 		}
 		ui.Row().Size(16, 14).Shrink(0).Draw(folder)
 		ui.Text(n.name).FontSize(13).Width(0).Grow(1).Ellipsis()
 		ui.Text(strconv.Itoa(n.count)).FontSize(12).Muted().Shrink(0)
-	}).Label("变更文件").Grow(1)
+	}).Label("变更文件").Grow(1).PadRight(10).PadBottom(10)
+	scrollbars(area, "变更文件").Sideways().MinContentWidth(t.width)
+	t.scroll.track(area, w.activation)
 	i, ok := t.state.Toggled()
 	if !ok {
 		i, ok = t.state.Chosen()
@@ -133,6 +195,7 @@ func (t *changeTree) view(open func(history.Change)) {
 	ui.After(func() {
 		n.collapsed = !n.collapsed
 		t.visible = t.visible[:0]
+		t.width = 0
 		t.flatten(&t.root)
 	})
 }

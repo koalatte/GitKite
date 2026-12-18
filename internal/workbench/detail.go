@@ -14,11 +14,13 @@ import (
 
 type detailReader func(context.Context, string, string) (history.Detail, error)
 type detailRequest struct {
+	base    string
 	id      string
 	attempt int
 }
 
 type detailPanel struct {
+	scroll          scrollPosition
 	load            *ui.EffectState[history.Detail, detailRequest]
 	key             detailRequest
 	data            history.Detail
@@ -34,6 +36,9 @@ func newDetailPanel(repo string, read detailReader) *detailPanel {
 	p.load = ui.NewEffectKeyed(func(ctx context.Context, key detailRequest) (history.Detail, error) {
 		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
+		if key.base != "" {
+			return history.Compare(ctx, repo, key.base, key.id)
+		}
 		return read(ctx, repo, key.id)
 	})
 	return p
@@ -41,61 +46,82 @@ func newDetailPanel(repo string, read detailReader) *detailPanel {
 
 func (p *detailPanel) view(w *workspace, h *historyPage, stacked bool) {
 	c := h.selected()
-	changed := p.key.id != c.ID
+	id, base := c.ID, ""
+	if cmp := h.comparison; cmp != nil {
+		id, base = cmp.target, cmp.base
+	}
+	changed := p.key.id != id || p.key.base != base
 	if changed {
-		p.key = detailRequest{id: c.ID}
+		p.key = detailRequest{id: id, base: base}
+		p.scroll = scrollPosition{}
 		p.expanded, p.ready = false, false
 		p.showMetadata = false
 		p.data, p.err = history.Detail{}, nil
 		p.files = nil
 	}
-	ui.Effect(p.load, p.key)
-	if data, err, ready := p.load.Take(); ready {
-		p.data, p.err, p.ready = data, err, true
-		if err == nil && len(data.Files) > 0 {
-			p.files = newChangeTree(data.Files)
+	if !p.ready {
+		ui.Effect(p.load, p.key)
+		if data, err, ready := p.load.Take(); ready {
+			p.data, p.err, p.ready = data, err, true
+			if err == nil && len(data.Files) > 0 {
+				p.files = newChangeTree(data.Files)
+			}
 		}
 	}
-	height := ui.PageBounds().Height
-	maxHeight := min(height*0.52, height-258)
-	if !stacked {
+	if cmp := h.comparison; cmp != nil {
 		heading().Children(func() {
-			ui.Text("提交详情").Bold().FontSize(13).Color(secondary)
+			ui.Text("与 HEAD 比较").Bold().FontSize(13)
 			ui.Spacer()
-			ui.Text(c.ID[:min(len(c.ID), 8)]).Mono().FontSize(12).Color(blue)
-			if tool("复制提交 ID", copyIcon, true).Height(25).Clicked() {
-				w.copyText(c.ID)
+			if tool("结束比较", closeIcon, true).Height(24).Clicked() {
+				h.endComparison()
+				ui.CurrentFrame().RequestRelayout()
 			}
 		})
-	}
-	if stacked {
-		maxHeight = height * 0.16
-		heading().Children(func() {
-			label, arrow := "展开提交详情", nextIcon
-			if p.showMetadata {
-				label, arrow = "收起提交详情", downIcon
-			}
-			if tool(label, arrow, true).Height(24).Clicked() {
-				p.showMetadata = !p.showMetadata
-			}
-			ui.Text(c.Subject).Width(0).Grow(1).Bold().FontSize(13).Ellipsis()
-			ui.Text(c.ID[:min(len(c.ID), 8)]).Mono().FontSize(12).Color(blue)
-			if tool("复制提交 ID", copyIcon, true).Height(24).Clicked() {
-				w.copyText(c.ID)
-			}
+		ui.Column().Pad(12).Gap(5).Children(func() {
+			ui.Text("HEAD  →  " + cmp.name).FontSize(13).Color(blue).Ellipsis()
+			ui.Text(shortID(base) + " → " + shortID(id)).Mono().FontSize(12).Muted()
 		})
-	}
-	if !stacked || p.showMetadata {
-		meta := ui.Scroll().MaxHeight(maxHeight).Shrink(0)
-		if changed {
-			meta.ScrollState().ScrollTo(0)
-		}
-		meta.Children(func() { p.metadata(c, h, w) })
 	} else {
-		ui.Row().PadX(14).Height(34).Gap(10).Items(ui.Center).Children(func() {
-			ui.Text(c.Author).FontSize(13).Ellipsis()
-			ui.Text(c.Date).Muted().FontSize(12).Ellipsis()
-		})
+		height := ui.PageBounds().Height
+		maxHeight := min(height*0.52, height-258)
+		if !stacked {
+			heading().Children(func() {
+				ui.Text("提交详情").Bold().FontSize(13).Color(secondary)
+				ui.Spacer()
+				ui.Text(c.ID[:min(len(c.ID), 8)]).Mono().FontSize(12).Color(blue)
+				if tool("复制提交 ID", copyIcon, true).Height(25).Clicked() {
+					w.copyText(c.ID)
+				}
+			})
+		}
+		if stacked {
+			maxHeight = height * 0.16
+			heading().Children(func() {
+				label, arrow := "展开提交详情", nextIcon
+				if p.showMetadata {
+					label, arrow = "收起提交详情", downIcon
+				}
+				if tool(label, arrow, true).Height(24).Clicked() {
+					p.showMetadata = !p.showMetadata
+				}
+				ui.Text(c.Subject).Width(0).Grow(1).Bold().FontSize(13).Ellipsis()
+				ui.Text(c.ID[:min(len(c.ID), 8)]).Mono().FontSize(12).Color(blue)
+				if tool("复制提交 ID", copyIcon, true).Height(24).Clicked() {
+					w.copyText(c.ID)
+				}
+			})
+		}
+		if !stacked || p.showMetadata {
+			meta := ui.Scroll().MaxHeight(maxHeight).Shrink(0)
+			scrollbars(meta, "提交详情")
+			p.scroll.track(meta, w.activation)
+			meta.Children(func() { p.metadata(c, h, w) })
+		} else {
+			ui.Row().PadX(14).Height(34).Gap(10).Items(ui.Center).Children(func() {
+				ui.Text(c.Author).FontSize(13).Ellipsis()
+				ui.Text(c.Date).Muted().FontSize(12).Ellipsis()
+			})
+		}
 	}
 	ui.Divider()
 	switch {
@@ -113,11 +139,19 @@ func (p *detailPanel) view(w *workspace, h *historyPage, stacked bool) {
 		ui.Text("没有文件变更").Pad(12).Muted()
 	default:
 		heading().Children(func() {
-			ui.Text(fmt.Sprintf("更改了 %d 个文件", len(p.data.Files))).FontSize(13).Color(secondary).Bold()
+			ui.Text(fmt.Sprintf("更改了 %d 个文件", len(p.data.Files))).FontSize(13).Color(secondary).Bold().Ellipsis()
 			ui.Spacer()
 			counts(p.data.Added, p.data.Deleted)
+			label, icon := "切换到列表视图", listIcon
+			if w.flatFiles {
+				label, icon = "切换到树形视图", treeIcon
+			}
+			if tool(label, icon, true).Size(26, 26).Clicked() {
+				w.flatFiles = !w.flatFiles
+				ui.CurrentFrame().RequestRelayout()
+			}
 		})
-		p.files.view(func(file history.Change) { h.openDiff(c.ID, file) })
+		p.files.view(w, func(file history.Change) { h.openDiff(id, file) })
 	}
 }
 
@@ -172,7 +206,7 @@ func counts(added, deleted int) {
 	ui.Text(fmt.Sprintf("−%d", deleted)).FontSize(12).Shrink(0).Color(red)
 }
 
-func fileRow(file history.Change) {
+func fileRow(file history.Change, flat bool) {
 	name := path.Base(file.Path)
 	tooltip := file.Path
 	if file.OldPath != "" {
@@ -184,6 +218,9 @@ func fileRow(file history.Change) {
 		ext = "≡"
 	}
 	ui.Text(strings.ToUpper(ext)).FontSize(10).Shrink(0).Color(blue)
+	if dir, _ := path.Split(file.Path); flat && dir != "" {
+		ui.Text(dir).MaxWidth(88).FontSize(12).Muted().Ellipsis().OverflowTooltip(tooltip)
+	}
 	ui.Text(name).Width(0).Grow(1).FontSize(13).Ellipsis().OverflowTooltip(tooltip).Color(ink)
 	if file.Binary {
 		ui.Text("二进制").FontSize(12).Shrink(0).Muted()

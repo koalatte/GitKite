@@ -1,0 +1,140 @@
+package workbench
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/vivaui/viva/ui"
+	"gitkite/internal/history"
+)
+
+func TestTabsAndScrollbars(t *testing.T) {
+	w := newWorkspace("", "dev", "")
+	w.current.path = "demo"
+	rows := make([]history.Commit, 100)
+	for i := range rows {
+		rows[i] = history.Commit{ID: fmt.Sprintf("row-%d", i), Subject: fmt.Sprintf("%03d ", i) + strings.Repeat("large", 70)}
+	}
+	w.history = w.historyView(rows, func(context.Context, string, string) (history.Detail, error) { return history.Detail{}, nil })
+	s := openSession(t, w)
+	drag := func(name string, horizontal bool) {
+		t.Helper()
+		bar, err := s.Locate(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := bar.Bounds
+		x, y := b.X+5, b.Y+5
+		if err := s.Press(x, y); err != nil {
+			t.Fatal(err)
+		}
+		if horizontal {
+			x += 100
+		} else {
+			y += 110
+		}
+		if err := s.Move(x, y); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Release(x, y); err != nil {
+			t.Fatal(err)
+		}
+	}
+	drag("提交历史垂直滚动条", false)
+	if _, err := s.Locate(rows[0].Subject); err == nil {
+		t.Fatal("vertical drag did not move list")
+	}
+	subject := func() (string, float32, float32) {
+		t.Helper()
+		for _, label := range s.Snapshot().Labels {
+			if strings.Contains(label.Value, "largelarge") && label.Bounds.Y > 140 && label.Bounds.Y < 310 {
+				return label.Value, label.Bounds.X, label.Bounds.Y
+			}
+		}
+		t.Fatal("no visible subject")
+		return "", 0, 0
+	}
+	name, x, y := subject()
+	drag("提交历史水平滚动条", true)
+	if _, next, _ := subject(); next >= x {
+		t.Fatalf("horizontal drag did not move text: %v -> %v", x, next)
+	}
+	clickLabel(t, s, "新建标签页")
+	waitLabel(t, s, "选择文件夹")
+	clickLabel(t, s, "切换到 demo")
+	if got, next, top := subject(); got != name || next >= x || top != y {
+		t.Fatalf("lost offsets %v %v -> %v %v", x, y, next, top)
+	}
+	if err := s.Keys("ctrl+tab"); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "选择文件夹")
+	if ok, err := s.Driver().ShortcutChord(ui.Primary, 'w'); err != nil || !ok {
+		t.Fatal("close shortcut", err)
+	}
+	if len(w.tabs) != 1 || w.current.path != "demo" {
+		t.Fatal("lost tab")
+	}
+	clickLabel(t, s, "关闭 demo")
+	waitLabel(t, s, "选择文件夹")
+}
+
+func TestComparisonMenu(t *testing.T) {
+	repo := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		flags := []string{"-C", repo, "-c", "user.name=GitKite", "-c", "user.email=test@example.invalid", "-c", "commit.gpgSign=false", "-c", "core.hooksPath=" + repo}
+		if out, err := exec.CommandContext(t.Context(), "git", append(flags, args...)...).CombinedOutput(); err != nil {
+			t.Fatal(err, string(out))
+		}
+	}
+	git("init", "-b", "main")
+	for _, value := range []string{"initial", "changed"} {
+		if err := os.WriteFile(filepath.Join(repo, "example[1].txt"), []byte(value+"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		git("add", "-A")
+		git("commit", "-m", value)
+		if value == "initial" {
+			git("branch", "base")
+		}
+	}
+	w := newWorkspace(repo, "dev", "")
+	s := openSession(t, w)
+	waitLabel(t, s, "当前分支  main")
+	waitLabel(t, s, "initial")
+	if err := s.RightClickLabel("changed"); err != nil {
+		t.Fatal(err)
+	}
+	clickLabel(t, s, "跳转到父提交")
+	for _, ref := range w.nav.data.refs.Local {
+		if ref.Name == "base" {
+			waitLabel(t, s, ref.ID)
+		}
+	}
+	if err := s.RightClickLabel("initial"); err != nil {
+		t.Fatal(err)
+	}
+	clickLabel(t, s, "跳转到子提交")
+	waitLabel(t, s, w.nav.headID(nil))
+	if err := s.RightClickLabel("base"); err != nil {
+		t.Fatal(err)
+	}
+	clickLabel(t, s, "与 HEAD 比较")
+	waitLabel(t, s, "HEAD  →  base")
+	waitLabel(t, s, "example[1].txt")
+	if err := s.RightClickLabel("文件 example[1].txt"); err != nil {
+		t.Fatal(err)
+	}
+	clickLabel(t, s, "查看文件差异")
+	waitLabel(t, s, "+initial")
+	waitLabel(t, s, "-changed")
+	clickLabel(t, s, "结束比较")
+	waitLabel(t, s, "提交图")
+	waitLabel(t, s, w.nav.headID(nil))
+}

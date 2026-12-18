@@ -14,6 +14,9 @@ func panelGlyph(x float32) gfx.Icon {
 }
 
 var (
+	listIcon    = glyph(gfx.MoveTo(3, 5), gfx.LineTo(4, 5), gfx.MoveTo(8, 5), gfx.LineTo(21, 5), gfx.MoveTo(3, 12), gfx.LineTo(4, 12), gfx.MoveTo(8, 12), gfx.LineTo(21, 12), gfx.MoveTo(3, 19), gfx.LineTo(4, 19), gfx.MoveTo(8, 19), gfx.LineTo(21, 19))
+	treeIcon    = glyph(gfx.MoveTo(3, 3), gfx.LineTo(9, 3), gfx.LineTo(9, 8), gfx.LineTo(3, 8), gfx.ClosePath(), gfx.MoveTo(6, 8), gfx.LineTo(6, 19), gfx.LineTo(13, 19), gfx.MoveTo(6, 11), gfx.LineTo(13, 11), gfx.MoveTo(13, 9), gfx.LineTo(21, 9), gfx.LineTo(21, 13), gfx.LineTo(13, 13), gfx.ClosePath(), gfx.MoveTo(13, 17), gfx.LineTo(21, 17), gfx.LineTo(21, 21), gfx.LineTo(13, 21), gfx.ClosePath())
+	plusIcon    = glyph(gfx.MoveTo(4, 12), gfx.LineTo(20, 12), gfx.MoveTo(12, 4), gfx.LineTo(12, 20))
 	leftIcon    = panelGlyph(9)
 	rightIcon   = panelGlyph(15)
 	downIcon    = glyph(gfx.MoveTo(6, 9), gfx.LineTo(12, 15), gfx.LineTo(18, 9))
