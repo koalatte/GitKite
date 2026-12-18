@@ -1,0 +1,129 @@
+package workbench
+
+import (
+	"path/filepath"
+	"runtime"
+
+	"github.com/vivaui/viva/ui"
+)
+
+func (w *workspace) view() {
+	if ui.Shortcut(ui.Primary, "o") {
+		w.choose()
+	}
+	if w.loading {
+		w.update()
+	}
+	if w.current.sequence > 0 && w.current.path != "" && w.problem == "" {
+		ui.Effect(w.loadNav, w.current)
+		if data, err, ready := w.loadNav.Take(); ready {
+			if err != nil {
+				data = navigationData{headErr: err, refsErr: err}
+			}
+			w.nav.setData(data)
+		}
+	}
+	ui.Column().Fill().Children(func() {
+		w.titlebar()
+		ui.Divider()
+		if w.notice != "" {
+			ui.Row().PadX(24).PadY(8).Children(func() {
+				ui.Text(w.notice).Color(red).Ellipsis()
+			})
+		}
+		switch {
+		case w.current.path == "":
+			w.home()
+		case w.history != nil:
+			w.history()
+		default:
+			w.status()
+		}
+	})
+	ui.Toasts(&w.messages)
+}
+
+func (w *workspace) home() {
+	wide := ui.PageBounds().Width >= 840
+	ui.Row().Grow(1).FillWidth().Children(func() {
+		if wide {
+			ui.Column().Width(min(410, ui.PageBounds().Width*0.34)).FillHeight().Background(panelBG).Justify(ui.Center).Items(ui.Center).Gap(18).Children(func() {
+				ui.Row().Size(304, 168).Draw(kiteScene)
+				ui.Text("GitKite").FontSize(30).Bold()
+				ui.Text(w.version).FontSize(13).Muted()
+			})
+		}
+		ui.Column().Width(0).Grow(1).FillHeight().PadX(32).Justify(ui.Center).Items(ui.Center).Children(func() {
+			ui.Column().FillWidth().MaxWidth(684).MaxHeight(ui.PageBounds().Height - 76).Gap(14).Children(func() {
+				ui.Text("打开本地仓库").FontSize(24).Bold()
+				ui.Row().Gap(14).Items(ui.Center).Children(func() {
+					if ui.Button("选择文件夹").Primary().Icon(openIcon).Height(38).PadX(18).Clicked() {
+						w.choose()
+					}
+					shortcut := "Ctrl + O"
+					if runtime.GOOS == "darwin" {
+						shortcut = "⌘ + O"
+					}
+					ui.Text(shortcut + "  ·  或拖入仓库文件夹").Muted().FontSize(13)
+				})
+				ui.Row().Items(ui.Center).Height(32).Children(func() {
+					ui.Text("最近打开").FontSize(15).Bold()
+					ui.Spacer()
+					if len(w.recent) > 0 && ui.Button("清空记录").Ghost().Color(subtle).FontSize(12).Clicked() {
+						w.recent = nil
+						w.notice = ""
+						w.saveRecent()
+					}
+				})
+				ui.Divider()
+				if len(w.recent) == 0 {
+					ui.Row().Height(96).Items(ui.Center).Gap(12).Children(func() { ui.Row().Size(23, 20).Draw(folder); ui.Text("打开过的仓库会显示在这里").Muted() })
+					return
+				}
+				ui.Scroll().Height(min(float32(len(w.recent)*62), ui.PageBounds().Height-262)).Children(func() {
+					ui.Column().FillWidth().Children(func() {
+						for _, path := range w.recent {
+							if ui.Button(path).Ghost().FillWidth().Height(62).PadX(10).Gap(14).Items(ui.Center).Children(func() {
+								ui.Row().Size(22, 20).Shrink(0).Draw(folder)
+								ui.Column().Width(0).Grow(1).Gap(3).Children(func() { ui.Text(filepath.Base(path)).Bold().Ellipsis(); ui.Text(path).Muted().FontSize(12).Ellipsis() })
+								ui.Icon(nextIcon).Size(16, 16).Color(subtle)
+							}).Clicked() {
+								w.open(path)
+							}
+						}
+					})
+				})
+			})
+		})
+	})
+}
+
+func (w *workspace) status() {
+	ui.Column().Grow(1).Items(ui.Center).Justify(ui.Center).Pad(30).Gap(16).Children(func() {
+		if w.loading {
+			ui.Spinner()
+			ui.Text("正在读取仓库…")
+			return
+		}
+		ui.Row().Size(52, 46).Draw(folder)
+		ui.Text(w.current.path).FontSize(13).MaxWidth(ui.PageBounds().Width - 80).Muted().Ellipsis()
+		action := "刷新"
+		if w.problem != "" {
+			ui.Text("无法打开仓库").FontSize(22).Bold()
+			ui.Text("请选择已有的 Git 仓库，或检查目录和 Git 安装。")
+			ui.Wrap(w.problem).MaxWidth(520).Muted()
+			action = "重试"
+		} else {
+			ui.Text("仓库还没有提交").FontSize(22).Bold()
+			ui.Text("创建首次提交后，点击刷新查看提交历史。").Muted()
+		}
+		ui.Row().Gap(12).Children(func() {
+			if ui.Button(action).Outline().Clicked() {
+				w.open(w.current.path)
+			}
+			if ui.Button("选择其他仓库").Primary().Clicked() {
+				w.choose()
+			}
+		})
+	})
+}

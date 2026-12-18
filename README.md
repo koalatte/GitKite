@@ -1,0 +1,38 @@
+# GitKite
+
+[产品需求](docs/product/PRD.md) · [任务进度](docs/planning/tasks.md) · [版本路线](docs/planning/roadmap.md) · [文档索引](docs/README.md)
+
+Go + Viva + 系统 Git 的轻量桌面客户端，优先支持 Windows。当前有两个入口。
+
+- **原生程序**读取本地仓库所有引用的拓扑历史，首批上限 500 条。点击标题栏仓库名切换项目，左栏搜索分支和标签，单击引用只定位提交。Ctrl+F 查找提交，F5 刷新，单击右栏文件在中间查看真实差异，Esc 返回原位置。当前版本只读。
+- **[交互原型](docs/workbench.html)** 用浏览器直接打开。用示例数据试用侧栏、提交图、差异、模拟暂存和 Cherry-pick。刷新页面还原。
+
+## 在 Windows 上运行
+
+准备 Go 1.26.x 和 Git，在项目根目录执行下列命令。项目的 go.mod 声明了工具链版本。首次编译会读取 Go 模块缓存并下载缺少的依赖。
+
+~~~sh
+go run ./tools/build check
+go run ./tools/build build
+./bin/gitkite.exe
+~~~
+
+双击 `bin/gitkite.exe` 进入主页。点击「选择文件夹」、按 Ctrl+O、拖入仓库文件夹，或点击最近打开的仓库。仓库有提交时显示历史列表和提交图。空仓库可在首次提交后点击「刷新」。
+
+传入路径可直接打开指定仓库，例如 `./bin/gitkite.exe "D:/path/to/repo"`。在 PowerShell 中使用 `./bin/gitkite.exe -summary . | Out-String` 和 `./bin/gitkite.exe -version | Out-String` 查看摘要与版本。运行 `go run ./tools/build release -version 0.1.0-dev` 会检查代码，在同一位置生成发布版，验证后写入 SHA-256 校验文件。
+
+如果已安装 GNU Make，可以执行 `make check`、`make build` 和 `make run REPO="D:/path/to/repo"`。`make release VERSION=0.1.0-dev` 会先检查再生成发布版。详见 [Makefile](Makefile)。
+
+## 目录
+
+| 路径 | 用途 |
+| --- | --- |
+| `cmd/gitkite` | 入口、命令行参数和构建版本 |
+| `internal/history` | 调用本机 Git 并解析 NUL 分隔记录 |
+| `internal/graph` | 按有序父节点分配轨道，生成每行绘制数据 |
+| `internal/workbench` | Viva 原生窗口、提交列表与路径绘制 |
+| `tools/build` | 本地与 CI 共用的 Go 检查、构建和验证工具 |
+| `.github/workflows/ci.yml` | Windows CI 及可下载的构建产物 |
+| `docs` | 设计、原型、技术决策和验收 |
+
+[开发上下文](CONTEXT.md) · [协作约定](AGENTS.md) · [Git 流程](docs/engineering/development.md)

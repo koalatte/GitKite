@@ -1,0 +1,72 @@
+package history
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"strings"
+)
+
+type Change struct {
+	Path, OldPath  string
+	Added, Deleted int
+	Binary         bool
+}
+
+type Detail struct {
+	Body           string
+	Files          []Change
+	Added, Deleted int
+}
+
+// ReadDetail uses the same commit for the message and first-parent comparison.
+func ReadDetail(ctx context.Context, repo, id string) (Detail, error) {
+	data, err := readGit(ctx, repo, "show", "--no-color", "--no-show-signature", "--no-notes",
+		"--no-ext-diff", "--no-textconv", "--format=%b", "--diff-merges=first-parent", "--root",
+		"--numstat", "-z", "--find-renames", "--end-of-options", id, "--")
+	if err != nil {
+		return Detail{}, err
+	}
+	return parseDetail(string(data))
+}
+
+func parseDetail(data string) (Detail, error) {
+	invalid := errors.New("提交变更记录不完整")
+	body, stats, ok := strings.Cut(data, "\x00")
+	if !ok {
+		return Detail{}, invalid
+	}
+	result := Detail{Body: strings.TrimSpace(body)}
+	stats = strings.TrimPrefix(stats, "\n")
+	for stats != "" {
+		record, rest, ok := strings.Cut(stats, "\x00")
+		fields := strings.SplitN(record, "\t", 3)
+		if !ok || len(fields) != 3 {
+			return Detail{}, invalid
+		}
+		file := Change{Path: fields[2]}
+		// With -z a rename has an empty path followed by two NUL-delimited names.
+		if file.Path == "" {
+			file.OldPath, rest, _ = strings.Cut(rest, "\x00")
+			file.Path, rest, ok = strings.Cut(rest, "\x00")
+			if !ok || file.OldPath == "" || file.Path == "" {
+				return Detail{}, invalid
+			}
+		}
+		if fields[0] == "-" && fields[1] == "-" {
+			file.Binary = true
+		} else {
+			add, errA := strconv.Atoi(fields[0])
+			del, errD := strconv.Atoi(fields[1])
+			if errA != nil || errD != nil || add < 0 || del < 0 {
+				return Detail{}, invalid
+			}
+			file.Added, file.Deleted = add, del
+			result.Added += add
+			result.Deleted += del
+		}
+		result.Files = append(result.Files, file)
+		stats = rest
+	}
+	return result, nil
+}

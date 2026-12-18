@@ -1,0 +1,278 @@
+package workbench
+
+import (
+	"context"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/ui"
+	"gitkite/internal/history"
+)
+
+type navigationData struct {
+	checkout         history.Checkout
+	refs             history.References
+	headErr, refsErr error
+}
+
+func readNavigation(ctx context.Context, key request) (navigationData, error) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	var data navigationData
+	data.checkout, data.headErr = history.ReadCheckout(ctx, key.path)
+	data.refs, data.refsErr = history.ReadReferences(ctx, key.path)
+	return data, nil
+}
+
+type refRow struct {
+	history.Reference
+	label  string
+	count  int
+	nested bool
+}
+
+type refGroup struct {
+	rows           []refRow
+	expanded       map[string]bool
+	resized        bool
+	title          string
+	refs, matching []history.Reference
+	list           ui.ListState
+	collapsed      bool
+}
+
+type navigation struct {
+	data               navigationData
+	ready              bool
+	groups             [3]refGroup
+	query, filtered    string
+	hidden, narrowOpen bool
+	browsing, message  string
+}
+
+func (n *navigation) setData(data navigationData) {
+	n.data, n.ready = data, true
+	n.groups = [3]refGroup{
+		{title: "本地分支", refs: data.refs.Local},
+		{title: "远端分支", refs: data.refs.Remote},
+		{title: "标签", refs: data.refs.Tags},
+	}
+	for i := range n.groups {
+		group := &n.groups[i]
+		group.list.Label = func(j int) string { return group.rows[j].Name }
+	}
+	n.filter()
+}
+
+func (n *navigation) filter() {
+	n.filtered = n.query
+	query := strings.ToLower(strings.TrimSpace(n.query))
+	for i := range n.groups {
+		group := &n.groups[i]
+		group.matching = group.matching[:0]
+		for _, ref := range group.refs {
+			if query == "" || strings.Contains(strings.ToLower(ref.Name), query) {
+				group.matching = append(group.matching, ref)
+			}
+		}
+		group.rebuild(i == 1 && query == "")
+		group.list.Select(-1)
+		group.list.ScrollTo(0, ui.ListStart)
+		if query != "" && len(group.matching) > 0 {
+			group.collapsed = false
+		}
+	}
+}
+
+// Keep the Git sort order within each directory. Search always shows full names.
+func (g *refGroup) rebuild(grouped bool) {
+	g.rows = g.rows[:0]
+	if !grouped || len(g.matching) < 24 {
+		for _, ref := range g.matching {
+			g.rows = append(g.rows, refRow{Reference: ref, label: ref.Name})
+		}
+		return
+	}
+	if g.expanded == nil {
+		g.expanded = make(map[string]bool)
+	}
+	buckets := make(map[string][]history.Reference)
+	var dirs []string
+	for _, ref := range g.matching {
+		dir := ref.Name[:strings.LastIndex(ref.Name, "/")+1]
+		if len(buckets[dir]) == 0 {
+			dirs = append(dirs, dir)
+		}
+		buckets[dir] = append(buckets[dir], ref)
+	}
+	for _, dir := range dirs {
+		items := buckets[dir]
+		nested := len(items) > 1 && dir != ""
+		if nested {
+			g.rows = append(g.rows, refRow{Reference: history.Reference{Name: dir}, label: strings.TrimSuffix(dir, "/"), count: len(items)})
+			if !g.expanded[dir] {
+				continue
+			}
+		}
+		for _, ref := range items {
+			label := ref.Name
+			if nested {
+				label = strings.TrimPrefix(label, dir)
+			}
+			g.rows = append(g.rows, refRow{Reference: ref, label: label, nested: nested})
+		}
+	}
+}
+
+const sidebarBreakpoint = 1080
+
+func (n *navigation) visible(width float32) bool {
+	if width < sidebarBreakpoint {
+		return n.narrowOpen
+	}
+	return !n.hidden
+}
+
+func (n *navigation) headLabel() string {
+	switch {
+	case n.data.headErr != nil:
+		return "分支信息读取失败"
+	case n.data.checkout.DetachedID != "":
+		return "分离 HEAD  " + n.data.checkout.DetachedID
+	case n.ready:
+		return "当前分支  " + n.data.checkout.Branch
+	default:
+		return "读取分支…"
+	}
+}
+
+func (n *navigation) headID(commits []history.Commit) string {
+	if !n.ready || n.data.headErr != nil {
+		return ""
+	}
+	if short := n.data.checkout.DetachedID; short != "" {
+		for _, c := range commits {
+			if strings.HasPrefix(c.ID, short) {
+				return c.ID
+			}
+		}
+		return ""
+	}
+	for _, ref := range n.data.refs.Local {
+		if ref.Name == n.data.checkout.Branch {
+			return ref.ID
+		}
+	}
+	return ""
+}
+
+func (w *workspace) sidebar(list *ui.ListState, positions map[string]int, selectedID string) {
+	n := &w.nav
+	ui.Row().Pad(10).Children(func() {
+		ui.TextField(&n.query, "筛选引用", "搜索分支或标签").Icon(searchIcon).FillWidth().Height(31)
+	})
+	if !n.ready {
+		ui.Text("正在读取引用…").Pad(12).Muted()
+		return
+	}
+	if n.data.refsErr != nil {
+		ui.Text("引用读取失败").Pad(12).Muted()
+		return
+	}
+	if n.query != n.filtered {
+		n.message = ""
+		n.filter()
+		ui.CurrentFrame().RequestRelayout()
+	}
+	if n.message != "" {
+		ui.Wrap(n.message).PadX(10).PadY(6).FontSize(12).Color(amber)
+	}
+	for i := range n.groups {
+		g := &n.groups[i]
+		ui.Key(g.title)
+		arrow := downIcon
+		if g.collapsed {
+			arrow = nextIcon
+		}
+		if ui.Button(g.title).Ghost().Height(32).FillWidth().PadX(10).Gap(6).Items(ui.Center).Children(func() {
+			ui.Icon(arrow).Size(13, 13).Color(subtle)
+			ui.Icon([]gfx.Icon{branchIcon, remoteIcon, tagIcon}[i]).Size(15, 15).Color(secondary)
+			ui.Text(g.title).Bold().FontSize(13)
+			ui.Spacer()
+			ui.Text(strconv.Itoa(len(g.matching))).FontSize(12).Muted()
+		}).Clicked() {
+			g.collapsed = !g.collapsed
+			ui.CurrentFrame().RequestRelayout()
+		}
+		if g.collapsed || len(g.matching) == 0 {
+			continue
+		}
+		ui.Key(g.title + "列表")
+		box := ui.List(&g.list, len(g.rows), func(row ui.ListRow) {
+			ref := g.rows[row.Index]
+			row.Element.Height(29).Items(ui.Center).PadX(14).Gap(7)
+			if ref.count > 0 {
+				arrow := nextIcon
+				if g.expanded[ref.Name] {
+					arrow = downIcon
+				}
+				ui.Icon(arrow).Size(13, 13).Color(subtle)
+				ui.Row().Size(15, 13).Shrink(0).Draw(folder)
+				ui.Text(ref.label).FontSize(13).Width(0).Grow(1).Ellipsis()
+				ui.Text(strconv.Itoa(ref.count)).FontSize(11).Muted()
+				if row.Element.Clicked() {
+					ui.After(func() {
+						g.expanded[ref.Name] = !g.expanded[ref.Name]
+						g.rebuild(true)
+						g.resized = true
+					})
+				}
+				return
+			}
+			if ref.nested {
+				row.Element.PadLeft(30)
+			}
+			if ref.ID == selectedID && n.browsing == g.title+ref.Name {
+				row.Element.Background(selectedBG)
+			}
+			active := i == 0 && ref.Name == n.data.checkout.Branch
+			if active {
+				ui.Text("✓").Width(12).Color(mint)
+			} else {
+				ui.Icon([]gfx.Icon{branchIcon, branchIcon, tagIcon}[i]).Size(13, 13).Color(subtle)
+			}
+			name := ui.Text(ref.label).Width(0).Grow(1).FontSize(13).Ellipsis().Color(secondary).OverflowTooltip(ref.Name)
+			ui.ContextMenu(row.Element, func(menu *ui.MenuItems) {
+				if menu.Item("复制引用名").Icon(copyIcon).Clicked() {
+					w.copyText(ref.Name)
+				}
+				if menu.Item("复制提交 ID").Clicked() {
+					w.copyText(ref.ID)
+				}
+			})
+			if active {
+				name.Color(mint)
+				ui.Text("HEAD").Color(mint).FontSize(10).Bold()
+			}
+			if row.Element.Clicked() || row.Selected() && g.list.Changed() {
+				if pos, ok := positions[ref.ID]; ok {
+					list.Select(pos)
+					list.ScrollTo(pos, ui.ListCenter)
+					n.browsing, n.message = g.title+ref.Name, ""
+				} else {
+					n.message = "目标超出已加载范围"
+				}
+			}
+		}).Label(g.title + "列表").Basis(0).Grow(1).MaxHeight(float32(len(g.rows) * 29))
+		if i == 1 {
+			box.Grow(2)
+		}
+		if g.resized {
+			g.resized = false
+			ui.CurrentFrame().RequestRelayout()
+		}
+		ui.Divider()
+	}
+}

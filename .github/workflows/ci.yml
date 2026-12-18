@@ -1,0 +1,36 @@
+name: GitKite Windows
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ github.ref_type == 'tag' && '0' || '1' }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Verify Windows build
+        run: go run ./tools/build verify -ci
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: gitkite-windows-amd64
+          path: |
+            bin/gitkite.exe
+            bin/gitkite.exe.sha256
+          if-no-files-found: error

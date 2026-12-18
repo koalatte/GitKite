@@ -1,0 +1,594 @@
+package workbench
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/headless"
+	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/ui/desktop"
+	"gitkite/internal/history"
+)
+
+// Exercise the real Git reader and the virtual list together without a display.
+func TestHistoryWithTwoBranches(t *testing.T) {
+	repo := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		base := []string{"-C", repo, "-c", "user.name=GitKite", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=" + repo}
+		if out, err := exec.Command("git", append(base, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+	}
+	git("init", "-b", "main")
+	git("commit", "--allow-empty", "-m", "base")
+	git("switch", "-c", "topic")
+	git("commit", "--allow-empty", "-m", "topic-change")
+	git("switch", "main")
+	git("commit", "--allow-empty", "-m", "trunk-change")
+	git("merge", "--no-ff", "-m", "join", "topic")
+	git("update-ref", "refs/remotes/origin/topic", "topic")
+	git("tag", "-a", "v1.0", "HEAD~2", "-m", "base version")
+	file := filepath.Join(repo, "check.txt")
+	if err := os.WriteFile(file, []byte("staged"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	git("add", "--", "check.txt")
+	if err := os.WriteFile(file, []byte("working"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	state := func() string {
+		t.Helper()
+		var result strings.Builder
+		for _, args := range [][]string{{"symbolic-ref", "HEAD"}, {"rev-parse", "HEAD"}, {"ls-files", "--stage"}} {
+			out, err := exec.CommandContext(t.Context(), "git", append([]string{"-C", repo}, args...)...).Output()
+			if err != nil {
+				t.Fatal(err)
+			}
+			result.Write(out)
+		}
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result.String() + string(data)
+	}
+	before := state()
+	commits, err := history.Read(context.Background(), repo)
+	if err != nil || len(commits) != 4 || len(commits[0].Parents) != 2 {
+		t.Fatalf("merge: %v %v", commits, err)
+	}
+	w := newWorkspace(repo, "test", "")
+	session := openSession(t, w)
+	waitLabel(t, session, "topic-change")
+	waitLabel(t, session, "没有文件变更")
+	waitLabel(t, session, "test@example.invalid")
+	waitLabel(t, session, "本地分支")
+	waitLabel(t, session, "远端分支")
+	waitLabel(t, session, "标签")
+	waitLabel(t, session, "当前分支  main")
+	for _, ref := range []string{"topic", "v1.0", "origin/topic"} {
+		if err := session.ClickLabel(ref); err != nil {
+			t.Fatal(err)
+		}
+		want := "topic-change"
+		if ref == "v1.0" {
+			want = "base"
+		}
+		for _, commit := range commits {
+			if commit.Subject == want {
+				waitLabel(t, session, commit.ID)
+			}
+		}
+		waitLabel(t, session, "当前分支  main")
+	}
+	if after := state(); before != after {
+		t.Fatalf("navigation changed repository: %q -> %q", before, after)
+	}
+}
+
+func TestGraphKeepsAuthorAvatars(t *testing.T) {
+	w := newWorkspace("", "test", "")
+	w.current.path = "sample"
+	commits := []history.Commit{
+		{ID: "main", Subject: "first", Author: "Ava", Parents: []string{"base"}},
+		{ID: "topic", Subject: "second", Author: "李明", Refs: "origin/topic", Parents: []string{"base"}},
+		{ID: "base", Subject: "third", Author: "mia"},
+	}
+	w.history = w.historyView(commits, func(context.Context, string, string) (history.Detail, error) {
+		return history.Detail{}, nil
+	})
+	s := openSession(t, w)
+	for _, width := range []int{1120, 540, 1600} {
+		if err := s.Resize(width, 740); err != nil {
+			t.Fatal(err)
+		}
+		positions := make(map[string]gfx.Rect)
+		for _, label := range s.Snapshot().Labels {
+			if prev, ok := positions[label.Value]; !ok || label.Bounds.X < prev.X {
+				positions[label.Value] = label.Bounds
+			}
+		}
+		for initial, subject := range map[string]string{"李": "second", "M": "third"} {
+			avatar, message := positions[initial], positions[subject]
+			if avatar.Width <= 0 || avatar.X+avatar.Width > message.X || avatar.Y > message.Y+message.Height || avatar.Y+avatar.Height < message.Y {
+				t.Errorf("width %d: graph avatar %q at %v missing or misaligned with %q at %v", width, initial, avatar, subject, message)
+			}
+		}
+	}
+}
+
+func TestSidebarSearchAndRange(t *testing.T) {
+	w := newWorkspace("", "test", "")
+	w.current.path = "sample"
+	commits := make([]history.Commit, 80)
+	for i := range commits {
+		commits[i] = history.Commit{ID: fmt.Sprintf("id-%d", i), Subject: fmt.Sprintf("row %d", i)}
+	}
+	w.history = w.historyView(commits, func(context.Context, string, string) (history.Detail, error) { return history.Detail{}, nil })
+	w.nav.setData(navigationData{checkout: history.Checkout{Branch: "main"}, refs: history.References{Local: []history.Reference{{Name: "main", ID: "id-0"}, {Name: "feature/cache", ID: "id-70"}, {Name: "feature/old", ID: "missing"}}}})
+	s := openSession(t, w)
+	click := func(name string) {
+		t.Helper()
+		if err := s.ClickLabel(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	click("feature/cache")
+	waitLabel(t, s, "id-70")
+	waitLabel(t, s, "row 70")
+	click("feature/old")
+	waitLabel(t, s, "目标超出已加载范围")
+	waitLabel(t, s, "id-70")
+	waitLabel(t, s, "row 70")
+	click("收起左栏")
+	click("展开左栏")
+	waitLabel(t, s, "row 70")
+	click("本地分支")
+	click("筛选引用")
+	if err := s.Type("CACHE"); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "feature/cache")
+	for _, label := range s.Snapshot().Labels {
+		if label.Value == "feature/old" {
+			t.Fatal("unmatched reference visible")
+		}
+	}
+	if err := s.Resize(540, 660); err != nil {
+		t.Fatal(err)
+	}
+	click("展开左栏")
+	waitLabel(t, s, "feature/cache")
+}
+
+func TestDetailFollowsSelection(t *testing.T) {
+	commits := []history.Commit{
+		{ID: "first-id", Subject: "earlier"},
+		{ID: "second-id", Subject: "latest", Refs: "origin/topic", Author: "Ada", Date: "2020-01-01"},
+		{ID: "third-id", Subject: "other"},
+	}
+	started, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	w := newWorkspace("", "test", "")
+	w.current.path = "repo"
+	w.history = w.historyView(commits, func(ctx context.Context, repo, id string) (history.Detail, error) {
+		if repo != "repo" {
+			return history.Detail{}, fmt.Errorf("wrong repo %s", repo)
+		}
+		switch id {
+		case "first-id":
+			close(started)
+			defer close(done)
+			select {
+			case <-release:
+			case <-t.Context().Done():
+				return history.Detail{}, t.Context().Err()
+			}
+			if ctx.Err() == nil {
+				t.Error("obsolete request was not canceled")
+			}
+			return history.Detail{Body: "obsolete"}, nil
+		case "second-id":
+			return history.Detail{Body: strings.Repeat("description ", 40), Files: []history.Change{{Path: "src/new.go", Added: 7}}, Added: 7}, nil
+		default:
+			return history.Detail{}, context.DeadlineExceeded
+		}
+	})
+	s := openSession(t, w)
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("first detail did not start")
+	}
+	click := func(label string) {
+		t.Helper()
+		if err := s.ClickLabel(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	click("latest")
+	waitLabel(t, s, "new.go")
+	close(release)
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("obsolete detail did not finish")
+	}
+	click("展开说明")
+	waitLabel(t, s, "收起说明")
+	click("收起说明")
+	waitLabel(t, s, "second-id")
+	waitLabel(t, s, "+7")
+	for _, width := range []int{1120, 540, 1440} {
+		if err := s.Resize(width, 740); err != nil {
+			t.Fatal(err)
+		}
+		var list, file gfx.Rect
+		for _, label := range s.Snapshot().Labels {
+			switch label.Value {
+			case "obsolete":
+				t.Fatal("stale detail replaced current selection")
+			case "other":
+				list = label.Bounds
+			case "new.go":
+				file = label.Bounds
+			}
+		}
+		if list.Width <= 0 || file.Width <= 0 || file.X+file.Width > float32(width) || file.Y+file.Height > 740 || (width >= 840 && file.X < list.X+list.Width) || (width < 840 && file.Y < list.Y+list.Height) {
+			t.Fatalf("width %d: list %v file %v", width, list, file)
+		}
+	}
+	click("other")
+	waitLabel(t, s, "读取变更失败")
+	waitLabel(t, s, "third-id")
+	for _, label := range s.Snapshot().Labels {
+		if label.Value == "new.go" {
+			t.Fatal("stale file after failure")
+		}
+	}
+	click("latest")
+	waitLabel(t, s, "new.go")
+}
+
+func TestChangedFileTree(t *testing.T) {
+	w := newWorkspace("", "test", "")
+	w.current.path = "sample"
+	commits := []history.Commit{{ID: "first", Subject: "feature"}, {ID: "second", Subject: "cleanup"}}
+	w.history = w.historyView(commits, func(_ context.Context, _, id string) (history.Detail, error) {
+		if id == "second" {
+			return history.Detail{Files: []history.Change{{Path: "src/core/other.go"}}}, nil
+		}
+		return history.Detail{Added: 9, Deleted: 2, Files: []history.Change{
+			{Path: "README.md", Added: 3},
+			{Path: "src/core/main.go", Added: 6, Deleted: 2},
+			{Path: "src/logo.png", Binary: true},
+			{Path: "cmd/main.go", OldPath: "cmd/tool.go"},
+		}}, nil
+	})
+	s := openSession(t, w)
+	waitLabel(t, s, "更改了 4 个文件")
+	click := func(label string) {
+		t.Helper()
+		if err := s.ClickLabel(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkHidden := func(names ...string) {
+		t.Helper()
+		for _, label := range s.Snapshot().Labels {
+			for _, name := range names {
+				if label.Value == name {
+					t.Fatalf("%q still visible", name)
+				}
+			}
+		}
+	}
+	bounds := map[string]gfx.Rect{}
+	for _, label := range s.Snapshot().Labels {
+		bounds[label.Value] = label.Bounds
+	}
+	if bounds["src"].Width == 0 || bounds["src"].X >= bounds["core"].X || bounds["core"].X >= bounds["main.go"].X {
+		t.Fatalf("expected nested folders, got src %v, core %v and file %v", bounds["src"], bounds["core"], bounds["main.go"])
+	}
+	waitLabel(t, s, "+6")
+	waitLabel(t, s, "二进制")
+	click("core")
+	checkHidden("main.go", "+6")
+	waitLabel(t, s, "→ main.go")
+	waitLabel(t, s, "+9")
+	click("src")
+	checkHidden("core", "logo.png")
+	waitLabel(t, s, "README.md")
+	click("src")
+	waitLabel(t, s, "logo.png")
+	checkHidden("main.go")
+	click("core")
+	waitLabel(t, s, "+6")
+	click("src")
+	click("cleanup")
+	waitLabel(t, s, "other.go")
+	checkHidden("cmd", "README.md", "logo.png")
+}
+
+func TestDetailRetry(t *testing.T) {
+	w := newWorkspace("", "test", "")
+	w.current.path = "repo"
+	first := make(chan struct{}, 1)
+	first <- struct{}{}
+	w.history = w.historyView([]history.Commit{{ID: "id", Subject: "retry me"}}, func(context.Context, string, string) (history.Detail, error) {
+		select {
+		case <-first:
+			return history.Detail{}, context.DeadlineExceeded
+		default:
+			return history.Detail{Files: []history.Change{{Path: "recovered.txt"}}}, nil
+		}
+	})
+	s := openSession(t, w)
+	waitLabel(t, s, "读取变更失败")
+	if err := s.ClickLabel("重试"); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "recovered.txt")
+}
+
+func openSession(t *testing.T, w *workspace) *headless.Session {
+	t.Helper()
+	session, err := headless.Open(desktop.Configure(ui.NewPage(w.page()), w.config()), nil, headless.Options{Scale: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { session.Close() })
+	return session
+}
+
+func TestWideGraphKeepsCommitColumnsVisible(t *testing.T) {
+	// Each branch tip reserves a lane until its parent is loaded.
+	commits := make([]history.Commit, 90)
+	for i := range commits {
+		commits[i] = history.Commit{
+			ID: fmt.Sprintf("tip-%d", i), Parents: []string{fmt.Sprintf("parent-%d", i)},
+			Subject: fmt.Sprintf("summary %d", i), Author: "A. Developer", Date: "2026-01-10",
+		}
+	}
+	w := newWorkspace("", "test", "")
+	w.current.path = "wide"
+	w.history = w.historyView(commits, func(context.Context, string, string) (history.Detail, error) { return history.Detail{}, nil })
+	s := openSession(t, w)
+	height := 660
+	checkWidth := func(width int, want ...string) {
+		t.Helper()
+		if err := s.Resize(width, height); err != nil {
+			t.Fatal(err)
+		}
+		labels := s.Snapshot().Labels
+		for _, text := range want {
+			visible := false
+			for _, label := range labels {
+				b := label.Bounds
+				if label.Value == text && b.Width > 0 && b.X >= 0 && b.X+b.Width <= float32(width) && b.Y >= 0 && b.Y+b.Height <= float32(height) {
+					visible = true
+					break
+				}
+			}
+			if !visible {
+				t.Errorf("window width %d: %q missing or outside viewport", width, text)
+			}
+		}
+	}
+	checkWidth(1120, "summary 1", "A. Developer", "2026-01-10")
+	checkWidth(540, "summary 1", "A. Developer", "2026-01-10")
+	checkWidth(800, "summary 1", "A. Developer", "2026-01-10")
+	checkWidth(1440, "summary 1", "summary 14", "A. Developer", "2026-01-10")
+	// With a 32px row and a persistent header, 22 visible rows need a taller viewport.
+	height = 900
+	checkWidth(1440, "summary 1", "summary 21", "A. Developer", "2026-01-10")
+	height = 660
+	checkWidth(1440, "summary 1", "summary 14")
+	if err := s.ClickLabel("右移"); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "轨道 10–19 / 90")
+	if err := s.ClickLabel("summary 1"); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "tip-1")
+	waitLabel(t, s, "轨道 2–11 / 90")
+	if err := s.Scroll(gfx.ScrollEvent{X: 410, Y: 220, DeltaY: 38 * rowHeight, Precise: true}); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "summary 40")
+	if err := s.ClickLabel("summary 40"); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "tip-40")
+	waitLabel(t, s, "轨道 32–41 / 90")
+	checkWidth(540, "summary 40", "tip-40", "轨道 38–41 / 90")
+	if err := s.ClickLabel("左移"); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "轨道 35–38 / 90")
+}
+
+func waitLabel(t *testing.T, s *headless.Session, want string) {
+	t.Helper()
+	if err := s.WaitFor(func(snapshot app.Snapshot) bool {
+		for _, label := range snapshot.Labels {
+			if strings.Contains(label.Value, want) {
+				return true
+			}
+		}
+		return false
+	}, 3*time.Second); err != nil {
+		t.Fatalf("waiting for %q: %v", want, err)
+	}
+}
+
+func TestHomeAndChooseFolder(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "recent.json")
+	w := newWorkspace("", "test", file)
+	s := openSession(t, w)
+	waitLabel(t, s, "选择文件夹")
+	if w.current.sequence != 0 {
+		t.Fatal("opened repository on startup")
+	}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(s.Driver().QueueOpenDirectory("", app.ErrCanceled))
+	must(s.ClickLabel("选择文件夹"))
+	waitLabel(t, s, "打开本地仓库")
+	repo := t.TempDir()
+	must(s.Driver().QueueOpenDirectory(repo, nil))
+	handled, err := s.Driver().ShortcutChord(ui.Primary, 'o')
+	must(err)
+	if !handled {
+		t.Fatal("open shortcut was ignored")
+	}
+	waitLabel(t, s, "无法打开仓库")
+	if len(w.recent) != 0 {
+		t.Fatal("recorded invalid folder")
+	}
+	must(exec.CommandContext(t.Context(), "git", "-C", repo, "init", "-b", "main").Run())
+	must(s.ClickLabel("重试"))
+	waitLabel(t, s, "仓库还没有提交")
+	waitLabel(t, s, "当前分支  main")
+	must(s.ClickLabel("返回主页"))
+	waitLabel(t, s, repo)
+	restored := newWorkspace("", "test", file)
+	if len(restored.recent) != 1 || restored.recent[0] != repo {
+		t.Fatalf("recent = %v", restored.recent)
+	}
+	must(s.ClickLabel(repo))
+	waitLabel(t, s, "仓库还没有提交")
+	must(s.ClickLabel("返回主页"))
+	must(s.ClickLabel("清空记录"))
+	waitLabel(t, s, "打开过的仓库会显示在这里")
+	if len(newWorkspace("", "test", file).recent) != 0 {
+		t.Fatal("recent paths survived clear")
+	}
+}
+
+func TestDropCancelsPreviousRead(t *testing.T) {
+	first, second := t.TempDir(), t.TempDir()
+	w := newWorkspace(first, "test", "")
+	started := make(chan struct{})
+	cancelled := make(chan struct{})
+	w.load = ui.NewEffectKeyed(func(ctx context.Context, key request) ([]history.Commit, error) {
+		if key.path == first {
+			close(started)
+			<-ctx.Done()
+			close(cancelled)
+			return []history.Commit{{ID: "old", Subject: "obsolete"}}, nil
+		}
+		return []history.Commit{{ID: "new", Subject: "latest"}}, nil
+	})
+	s := openSession(t, w)
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("first load did not start")
+	}
+	handled, err := s.Driver().Drop(gfx.FileDropEvent{Phase: gfx.FileDropDrop, X: 40, Y: 90, Paths: []string{second}})
+	if err != nil || !handled {
+		t.Fatalf("drop handled = %v, error = %v", handled, err)
+	}
+	select {
+	case <-cancelled:
+	case <-time.After(3 * time.Second):
+		t.Fatal("previous read not cancelled")
+	}
+	waitLabel(t, s, "latest")
+	if len(w.recent) != 1 || w.recent[0] != second {
+		t.Fatalf("recent = %v", w.recent)
+	}
+}
+
+func TestNavigationFollowsRepository(t *testing.T) {
+	for _, outcome := range []string{"success", "failure"} {
+		t.Run(outcome, func(t *testing.T) {
+			first, second := t.TempDir(), t.TempDir()
+			started, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+			w := newWorkspace(first, "test", "")
+			w.load = ui.NewEffectKeyed(func(context.Context, request) ([]history.Commit, error) {
+				return nil, nil
+			})
+			w.loadNav = ui.NewEffectKeyed(func(ctx context.Context, key request) (navigationData, error) {
+				if key.path == second {
+					return navigationData{checkout: history.Checkout{Branch: "new-main"}}, nil
+				}
+				close(started)
+				defer close(done)
+				select {
+				case <-release:
+				case <-t.Context().Done():
+					return navigationData{}, t.Context().Err()
+				}
+				if ctx.Err() == nil {
+					t.Error("previous navigation read not cancelled")
+				}
+				if outcome == "failure" {
+					return navigationData{headErr: context.DeadlineExceeded}, nil
+				}
+				return navigationData{checkout: history.Checkout{Branch: "obsolete"}}, nil
+			})
+			s := openSession(t, w)
+			select {
+			case <-started:
+			case <-time.After(3 * time.Second):
+				t.Fatal("first navigation read did not start")
+			}
+			handled, err := s.Driver().Drop(gfx.FileDropEvent{Phase: gfx.FileDropDrop, X: 40, Y: 90, Paths: []string{second}})
+			if err != nil || !handled {
+				t.Fatalf("drop handled = %v, error = %v", handled, err)
+			}
+			waitLabel(t, s, "当前分支  new-main")
+			close(release)
+			select {
+			case <-done:
+			case <-time.After(3 * time.Second):
+				t.Fatal("previous navigation read did not finish")
+			}
+			if err := s.Resize(1200, 740); err != nil {
+				t.Fatal(err)
+			}
+			waitLabel(t, s, second)
+			waitLabel(t, s, "当前分支  new-main")
+		})
+	}
+}
+
+func TestNavigationFailureKeepsHistory(t *testing.T) {
+	w := newWorkspace("", "test", "")
+	w.current.path = "sample"
+	w.history = w.historyView([]history.Commit{{ID: "id", Subject: "visible commit"}}, func(context.Context, string, string) (history.Detail, error) {
+		return history.Detail{}, nil
+	})
+	w.nav.setData(navigationData{headErr: context.DeadlineExceeded, refsErr: context.DeadlineExceeded})
+	s := openSession(t, w)
+	waitLabel(t, s, "分支信息读取失败")
+	waitLabel(t, s, "引用读取失败")
+	waitLabel(t, s, "visible commit")
+}
+
+func TestRecentSaveFailureKeepsRepositoryOpen(t *testing.T) {
+	repo := t.TempDir()
+	if err := exec.CommandContext(t.Context(), "git", "-C", repo, "init", "-b", "main").Run(); err != nil {
+		t.Fatal(err)
+	}
+	// A directory in place of the settings file makes saving fail on every OS.
+	w := newWorkspace(repo, "test", t.TempDir())
+	s := openSession(t, w)
+	waitLabel(t, s, "无法保存最近打开的仓库")
+	waitLabel(t, s, "仓库还没有提交")
+}

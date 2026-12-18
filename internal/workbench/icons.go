@@ -1,0 +1,58 @@
+package workbench
+
+import (
+	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/gfx"
+)
+
+func glyph(commands ...gfx.PathCommand) gfx.Icon {
+	return gfx.Icon{ViewBox: 24, Stroke: 1.8, Cap: gfx.CapRound, Join: gfx.JoinRound, Commands: commands}
+}
+
+func panelGlyph(x float32) gfx.Icon {
+	return glyph(gfx.MoveTo(4, 3), gfx.LineTo(20, 3), gfx.QuadTo(22, 3, 22, 5), gfx.LineTo(22, 19), gfx.QuadTo(22, 21, 20, 21), gfx.LineTo(4, 21), gfx.QuadTo(2, 21, 2, 19), gfx.LineTo(2, 5), gfx.QuadTo(2, 3, 4, 3), gfx.ClosePath(), gfx.MoveTo(x, 3), gfx.LineTo(x, 21))
+}
+
+var (
+	leftIcon    = panelGlyph(9)
+	rightIcon   = panelGlyph(15)
+	downIcon    = glyph(gfx.MoveTo(6, 9), gfx.LineTo(12, 15), gfx.LineTo(18, 9))
+	nextIcon    = glyph(gfx.MoveTo(9, 6), gfx.LineTo(15, 12), gfx.LineTo(9, 18))
+	backIcon    = glyph(gfx.MoveTo(21, 12), gfx.LineTo(3, 12), gfx.MoveTo(10, 5), gfx.LineTo(3, 12), gfx.LineTo(10, 19))
+	closeIcon   = glyph(gfx.MoveTo(6, 6), gfx.LineTo(18, 18), gfx.MoveTo(18, 6), gfx.LineTo(6, 18))
+	homeIcon    = glyph(gfx.MoveTo(2, 11), gfx.LineTo(12, 2), gfx.LineTo(22, 11), gfx.MoveTo(4, 10), gfx.LineTo(4, 21), gfx.LineTo(10, 21), gfx.LineTo(10, 14), gfx.LineTo(14, 14), gfx.LineTo(14, 21), gfx.LineTo(20, 21), gfx.LineTo(20, 10))
+	openIcon    = glyph(gfx.MoveTo(2, 19), gfx.LineTo(2, 4), gfx.LineTo(10, 4), gfx.LineTo(13, 7), gfx.LineTo(20, 7), gfx.LineTo(20, 11), gfx.MoveTo(2, 20), gfx.LineTo(6, 11), gfx.LineTo(23, 11), gfx.LineTo(19, 20), gfx.ClosePath())
+	copyIcon    = glyph(gfx.MoveTo(9, 9), gfx.LineTo(21, 9), gfx.LineTo(21, 21), gfx.LineTo(9, 21), gfx.ClosePath(), gfx.MoveTo(5, 15), gfx.LineTo(3, 15), gfx.LineTo(3, 3), gfx.LineTo(15, 3), gfx.LineTo(15, 5))
+	branchIcon  = glyph(gfx.MoveTo(6, 3), gfx.LineTo(6, 15), gfx.MoveTo(6, 15), gfx.CubicTo(6, 11, 18, 15, 18, 9), gfx.MoveTo(18, 3), gfx.CubicTo(22, 3, 22, 9, 18, 9), gfx.CubicTo(14, 9, 14, 3, 18, 3), gfx.MoveTo(6, 15), gfx.CubicTo(10, 15, 10, 21, 6, 21), gfx.CubicTo(2, 21, 2, 15, 6, 15))
+	tagIcon     = glyph(gfx.MoveTo(3, 3), gfx.LineTo(12, 3), gfx.LineTo(22, 13), gfx.LineTo(13, 22), gfx.LineTo(3, 12), gfx.ClosePath(), gfx.MoveTo(8, 8), gfx.LineTo(9, 9))
+	remoteIcon  = glyph(gfx.MoveTo(6, 19), gfx.CubicTo(0, 19, 0, 10, 5, 10), gfx.CubicTo(6, 1, 18, 2, 18, 10), gfx.CubicTo(24, 10, 24, 19, 18, 19), gfx.ClosePath())
+	searchIcon  = glyph(gfx.MoveTo(17, 10), gfx.CubicTo(17, 19.5, 3, 19.5, 3, 10), gfx.CubicTo(3, 0.5, 17, 0.5, 17, 10), gfx.MoveTo(15, 15), gfx.LineTo(21, 21))
+	refreshIcon = glyph(gfx.MoveTo(21, 9), gfx.CubicTo(17, -1, 3, 2, 3, 12), gfx.CubicTo(3, 22, 17, 25, 21, 15), gfx.MoveTo(21, 3), gfx.LineTo(21, 9), gfx.LineTo(15, 9))
+	locateIcon  = glyph(gfx.MoveTo(19, 12), gfx.CubicTo(19, 21.5, 5, 21.5, 5, 12), gfx.CubicTo(5, 2.5, 19, 2.5, 19, 12), gfx.MoveTo(12, 2), gfx.LineTo(12, 6), gfx.MoveTo(12, 18), gfx.LineTo(12, 22), gfx.MoveTo(2, 12), gfx.LineTo(6, 12), gfx.MoveTo(18, 12), gfx.LineTo(22, 12), gfx.MoveTo(12, 11), gfx.LineTo(12, 13))
+)
+
+// Use the same four triangular facets in the title bar and task switcher.
+var kitePoints = [5][2]int{{78, 2}, {5, 30}, {31, 98}, {97, 63}, {58, 49}}
+var kiteColors = [4]uint32{0xb4f6ff, 0x268ff6, 0x6166f3, 0x49d5fe}
+
+func windowIcon() app.WindowIcon {
+	const size = 100
+	data := make([]byte, size*size*4)
+	for i, c := range kiteColors {
+		triangle := [3][2]int{kitePoints[i], kitePoints[(i+1)%4], kitePoints[4]}
+		for y := range size {
+		pixel:
+			for x := range size {
+				for j, a := range triangle {
+					b := triangle[(j+1)%3]
+					if (x-a[0])*(b[1]-a[1]) < (y-a[1])*(b[0]-a[0]) {
+						continue pixel
+					}
+				}
+				offset := (y*size + x) * 4
+				data[offset], data[offset+1], data[offset+2], data[offset+3] = byte(c>>16), byte(c>>8), byte(c), 255
+			}
+		}
+	}
+	return app.WindowIcon{Size: size, RGBA: data}
+}

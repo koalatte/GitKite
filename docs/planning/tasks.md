@@ -1,0 +1,58 @@
+# GitKite 任务看板
+
+[当前能力](../../CONTEXT.md) · [产品需求](../product/PRD.md) · [版本路线](roadmap.md) · [协作约定](../../AGENTS.md) · [测试规范](../quality/testing.md)
+
+## 领取任务
+
+在 GitKite 项目会话中直接发给 AI，按需要选一句。
+
+- 自动挑选并执行：「领取并完成下一个可执行任务，验收后更新看板。」
+- 指定任务：「领取并完成 GK-008，按关联规格测试并记录结果。」
+- 只登记负责人：「只认领 GK-008，登记后暂停。」
+- 接续已有工作：「继续 GK-008，先核对交接记录和当前改动。」
+
+手动领取时，按表格顺序选第一个依赖已完成、无人认领的「待办」，或按指定编号查找并核对依赖。把状态改为「进行中」，在「负责人 / 交接」栏填写姓名或 AI 名称与分支或会话标识，保存本页。多个会话并行时先同步看板，核对负责人。Markdown 文件本身没有并发锁。
+
+默认一次完成一项，交接时指出下一项。
+
+## 本轮 · 在原生窗口浏览仓库
+
+| 编号 | 状态 | 用户操作与验收条件 | 依赖 | 负责人 / 交接 |
+| --- | --- | --- | --- | --- |
+| GK-009 | 待办 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) 滚动查看第 501 条以后的历史。分批与一次布局的提交顺序、轨道和跨页合并线一致，切换仓库取消续读 | GK-003 | — |
+| GK-010 | 待办 | [NFR-001](../product/PRD.md#质量要求) 在十万条历史样本上复测跨页合并和大文件切换，记录 Windows 发布版首屏时间、内存、CPU 和帧耗时，列出超出预算的项目 | GK-008、GK-009 | — |
+
+## 验收与环境
+
+| 编号 | 状态 | 验收条件 | 依赖 | 负责人 / 交接 |
+| --- | --- | --- | --- | --- |
+| GK-011 | 待验收 | [NFR-002](../product/PRD.md#质量要求) Windows 实测系统目录选择、取消、资源管理器拖放和跨屏缩放，附窗口尺寸、缩放与截图 | GK-001 | 已有无窗口测试和启动实测，待实机交互记录 |
+| GK-012 | 阻塞 | 在 GitHub Actions 核对分支构建、发布标签触发和下载产物的校验值，附运行链接 | GK-004 | 等待配置远端、首次推送及发布标签 |
+
+## 已完成
+
+以下记录按本地实现和验证范围填写。原生界面的系统交互、托管 CI 各有独立验收项。
+
+| 编号 | 交付范围 | 验证结果与证据 |
+| --- | --- | --- |
+| GK-001 | [FR-001](../product/PRD.md#fr-001-主页与仓库管理) 主页、目录选择、空仓库、重试、返回及最近记录 | Windows 无参数启动实测通过，`TestHomeAndChooseFolder` 和 `TestRecentSaveFailureKeepsRepositoryOpen` 通过。[窗口测试](../../internal/workbench/window_test.go) |
+| GK-002 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) 后台读取最多 500 条提交，切库取消旧请求 | `TestReadLocalHistory` 和 `TestDropCancelsPreviousRead` 通过。[历史测试](../../internal/history/log_test.go) · [切库测试](../../internal/workbench/window_test.go) |
+| GK-003 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) 单批历史的彩色提交图、作者圆标和虚拟列表，宽图独立平移并跟随选择 | `TestGraphKeepsAuthorAvatars` 在 540、1120、1600 宽度下通过。`TestBranchJoinsAfterUnrelatedRows`、`TestHistoryWithTwoBranches` 和 `TestWideGraphKeepsCommitColumnsVisible` 通过。Windows 0.1.0-dev 默认窗口 1120 × 740 逻辑像素、约 110% 缩放下实测 AutoGPT 500 条提交、134 轨，摘要、作者与日期均可见。[图布局测试](../../internal/graph/layout_test.go) · [窗口测试](../../internal/workbench/window_test.go) |
+| GK-004 | Go 与 Makefile 构建、Windows 图形模式检查、发布校验 | 本地 `make release VERSION=0.1.0-dev` 通过，核对了版本、提交数量与 SHA-256。[构建测试](../../tools/build/build_test.go) · [验证逻辑](../../tools/build/verify.go) |
+| GK-005 | [FR-003](../product/PRD.md#fr-003-当前分支与导航) 显示当前分支或分离 HEAD 短 ID，切库时清除旧状态。[检出点场景](../specs/branch-navigation.md#gk-005-当前检出点) | `TestReadCheckout`、`TestHomeAndChooseFolder`、`TestNavigationFollowsRepository` 和 `TestNavigationFailureKeepsHistory` 通过，覆盖空仓库、旧查询延迟成功与失败。 |
+| GK-006 | [FR-003](../product/PRD.md#fr-003-当前分支与导航) 左栏可搜索和定位本地分支、远端分支和标签，范围外保留原选择。[导航场景](../specs/branch-navigation.md#gk-006-浏览引用) | `TestHistoryWithTwoBranches`、`TestSidebarSearchAndRange` 通过，已比对 HEAD、索引、工作区。Windows 0.1.0-dev 在 225% 缩放、2548 × 1332 物理像素窗口实测三栏。 |
+| GK-007 | [FR-004](../product/PRD.md#fr-004-提交详情与文件差异) 紧凑历史、右侧提交说明和文件统计。根提交与空树比较，合并提交与第一父提交比较，快速切换仅展示最后一次选择 | `TestReadDetail`、`TestDetailFollowsSelection` 和 `TestDetailRetry` 通过。Windows 0.1.0-dev 在 225% 缩放、2548 × 1332 物理像素窗口实测双栏。无窗口复核 AutoGPT `46f35518fc` 共 11 个文件，+800、−189。[历史测试](../../internal/history/log_test.go) · [窗口测试](../../internal/workbench/window_test.go) |
+| GK-013 | 将项目方案整理为产品需求文档，关联版本路线与任务 | 13 项功能需求和 3 项质量要求均可在路线图中定位。已校验本地链接、看板章节链接和任务编号。[产品需求文档](../product/PRD.md) |
+| GK-014 | 整理功能规格及任务领取说明 | 已核对分支导航的任务链接、拣选文档引用及任务编号。[功能规格](../specs/README.md) |
+| GK-015 | 将文档分工、任务管理、工程与验收约束写入协作约定 | 本地文档链接与任务编号校验通过。Go 格式化、完整检查、开发构建及 `0.1.0-dev` 发布验证通过。[协作约定](../../AGENTS.md) |
+| GK-016 | [FR-004](../product/PRD.md#fr-004-提交详情与文件差异) 右侧变更文件按项目目录展示，支持逐级折叠、文件计数与提交切换 | `TestChangedFileTree`、`TestDetailFollowsSelection` 和 `TestDetailRetry` 通过。100% 缩放下核对 540 × 900、1120 × 900 和 1600 × 1020，AutoGPT `7af703bfc5` 共 15 个文件，+391、−210。Windows 0.1.0-dev 实机 1252 × 858 物理像素、106 DPI（约 110%）核对五级目录。[窗口测试](../../internal/workbench/window_test.go) |
+| GK-008 | [FR-004](../product/PRD.md#fr-004-提交详情与文件差异) 文件差异、二进制提示和返回定位 | TestReadPatch、TestFileDiffReturnsToHistory、TestPatchComparison、TestDiffRejectsStaleResults 通过，覆盖切库和旧结果。Windows 上核对 AutoGPT 的 widgetStore.ts 双栏预览。 |
+| GK-017 | [工作台](../product/workbench.md) FR-001–004、NFR-002 一体化标题栏、主页、工具栏、三栏及搜索 | TestWorkbenchNavigation、TestRefreshFollowsCommitID、TestWideGraphKeepsCommitColumnsVisible 通过。Windows 106 DPI 实测 1120 × 740 主页、1600 × 900 三栏和 600 × 740 窄窗。跨屏验收见 GK-011。 |
+
+## 更新规则
+
+1. 新任务沿用 `GK-编号`，取下一个可用编号，写清入口、预期结果和依赖。产品任务在验收条件前链接对应的功能需求（FR）或质量要求（NFR）。按优先级插入对应表，保留原编号。版本目标见[路线图](roadmap.md)。
+2. 开始时将「待办」改为「进行中」，填写执行者和分支或会话标识。接续已有工作时先核对改动和交接说明。多人并行时，通过共享分支或关联 Issue 确认认领情况。
+3. 缺少验收结果时标「待验收」，写明还需验证的场景。遇到阻塞时标「阻塞」，写下原因、恢复条件和下一步。恢复后按实际进度更新状态。
+4. 逐项验收通过后，将原行移入「已完成」，保留编号和范围，附测试名称、运行结果或可复核的记录。发现回归时，按原编号重新打开并写下复现步骤。
+5. 本页维护任务状态。Issue 和 PR 引用任务编号，保存讨论及详细验证记录。需要确认是否已合并或发布时查对应 PR 和发布记录。

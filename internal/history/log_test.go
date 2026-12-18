@@ -1,0 +1,127 @@
+package history
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func testRepo(t *testing.T) (string, func(...string)) {
+	t.Helper()
+	repo := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", repo, "-c", "user.name=GitKite", "-c", "user.email=test@example.invalid", "-c", "commit.gpgSign=false", "-c", "core.hooksPath=" + repo}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+	}
+	git("init", "-b", "main")
+	return repo, git
+}
+
+func TestReadCheckout(t *testing.T) {
+	repo, git := testRepo(t)
+	check := func(want Checkout) {
+		t.Helper()
+		got, err := ReadCheckout(t.Context(), repo)
+		if err != nil || got != want {
+			t.Fatalf("checkout = %+v, %v, want %+v", got, err, want)
+		}
+	}
+	check(Checkout{Branch: "main"})
+	git("commit", "--allow-empty", "-m", "base")
+	git("switch", "-c", "feature/cache")
+	check(Checkout{Branch: "feature/cache"})
+	git("switch", "--detach", "HEAD")
+	id, err := readGit(t.Context(), repo, "rev-parse", "--short", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(Checkout{DetachedID: strings.TrimSpace(string(id))})
+	if _, err := ReadCheckout(t.Context(), t.TempDir()); err == nil {
+		t.Fatal("expected checkout error outside a repository")
+	}
+}
+
+func TestReadLocalHistory(t *testing.T) {
+	repo, git := testRepo(t)
+	rows, err := Read(context.Background(), repo)
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("empty repository: %v, %v", rows, err)
+	}
+	git("commit", "--allow-empty", "-m", "根提交 | cache")
+	git("commit", "--allow-empty", "-m", "next")
+	rows, err = Read(context.Background(), repo)
+	if err != nil || len(rows) != 2 || len(rows[0].Parents) != 1 || rows[0].Parents[0] != rows[1].ID || rows[1].Subject != "根提交 | cache" || len(rows[1].Parents) != 0 {
+		t.Fatalf("unexpected graph: %v, %v", rows, err)
+	}
+}
+
+func TestReadDetail(t *testing.T) {
+	repo, git := testRepo(t)
+	write := func(name, value string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(repo, name), []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+		git("add", "--", name)
+	}
+	read := func() Detail {
+		t.Helper()
+		log, err := Read(t.Context(), repo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := ReadDetail(t.Context(), repo, log[0].ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	write("根 [1].txt", "a\nb\n")
+	git("commit", "-m", "base", "-m", "body text")
+	if d := read(); d.Body != "body text" || d.Added != 2 || len(d.Files) != 1 || d.Files[0].Path != "根 [1].txt" {
+		t.Fatalf("root: %+v", d)
+	}
+	git("switch", "-c", "topic")
+	write("topic.txt", "branch\n")
+	git("commit", "-m", "topic change")
+	git("switch", "main")
+	git("mv", "--", "根 [1].txt", "new.txt")
+	write("raw.bin", "a\x00b")
+	git("commit", "-m", "rename and binary")
+	git("merge", "--no-ff", "-m", "join", "topic")
+	if d := read(); len(d.Files) != 1 || d.Files[0].Path != "topic.txt" || d.Added != 1 {
+		t.Fatalf("merge vs first parent: %+v", d)
+	}
+	d, err := ReadDetail(t.Context(), repo, "HEAD^1")
+	if err != nil || len(d.Files) != 2 || d.Files[0].OldPath != "根 [1].txt" || d.Files[0].Path != "new.txt" || !d.Files[1].Binary {
+		t.Fatalf("rename and binary: %+v %v", d, err)
+	}
+	write("new.txt", "b\nc\n")
+	git("commit", "-m", "edit")
+	if d := read(); d.Added != 1 || d.Deleted != 1 || d.Body != "" {
+		t.Fatalf("edit: %+v", d)
+	}
+	git("commit", "--allow-empty", "-m", "empty")
+	if d := read(); len(d.Files) != 0 {
+		t.Fatalf("empty: %+v", d)
+	}
+	if _, err := ReadDetail(t.Context(), repo, "missing-id"); err == nil {
+		t.Fatal("missing commit succeeded")
+	}
+}
+
+func TestDetailRecordBoundaries(t *testing.T) {
+	d, err := parseDetail("body\x00\n2\t1\ta\tb\nc\x00")
+	if err != nil || len(d.Files) != 1 || d.Files[0].Path != "a\tb\nc" {
+		t.Fatalf("path: %+v %v", d, err)
+	}
+	if _, err := parseDetail("body\x00\n0\t0\t\x00old\x00"); err == nil {
+		t.Fatal("accepted incomplete rename")
+	}
+}
