@@ -20,6 +20,7 @@ func (h *historyPage) endComparison() {
 func (h *historyPage) compareMenu(w *workspace, m *ui.MenuItems, target, name string) {
 	head := w.nav.headID(h.commits)
 	if m.Item("与 HEAD 比较").Icon(branchIcon).Disabled(head == "" || head == target || target == "").Clicked() {
+		w.commit.active = false
 		h.closeDiff()
 		h.comparison = &comparison{base: head, target: target, name: name, selection: h.selected().ID}
 		w.hideDetail = false

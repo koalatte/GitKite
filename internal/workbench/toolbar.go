@@ -45,6 +45,13 @@ func (h *historyPage) toolbar(w *workspace, width float32) {
 				ui.CurrentFrame().RequestRelayout()
 			}
 			separator()
+			button := tool("提交", commitIcon, width < 975).Tooltip("工作区与提交")
+			if w.commit.active {
+				button.Color(blue).Background(selectedBG)
+			}
+			if button.Clicked() {
+				h.openCommit(w)
+			}
 		})
 		w.quick.buttons(w, h, width)
 		ui.Row().Width(0).Grow(1).Gap(4).Items(ui.Center).Justify(ui.End).Children(func() {

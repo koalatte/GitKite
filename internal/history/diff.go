@@ -109,6 +109,10 @@ func ReadSnapshotFile(ctx context.Context, repo string, file Change) (Patch, err
 }
 
 func readPreview(ctx context.Context, args []string) (Patch, error) {
+	return capturePreview(ctx, args, false)
+}
+
+func capturePreview(ctx context.Context, args []string, noIndex bool) (Patch, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	hideConsole(cmd)
 	var out previewBuffer
@@ -117,7 +121,11 @@ func readPreview(ctx context.Context, args []string) (Patch, error) {
 		if ctx.Err() != nil {
 			return Patch{}, ctx.Err()
 		}
-		return Patch{}, err
+		// --no-index returns 1 when the new file differs from /dev/null.
+		var exit *exec.ExitError
+		if !noIndex || !errors.As(err, &exit) || exit.ExitCode() != 1 {
+			return Patch{}, err
+		}
 	}
 	if bytes.IndexByte(out.buf.Bytes(), 0) >= 0 {
 		return Patch{Binary: true}, nil

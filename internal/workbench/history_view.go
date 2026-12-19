@@ -80,7 +80,12 @@ func (h *historyPage) appendCommits(commits []history.Commit, avatars *avatarBoo
 	h.commits = append(h.commits, commits...)
 }
 
-func (h *historyPage) selected() history.Commit { return h.commits[max(0, h.list.Selected())] }
+func (h *historyPage) selected() history.Commit {
+	if len(h.commits) == 0 {
+		return history.Commit{}
+	}
+	return h.commits[max(0, h.list.Selected())]
+}
 
 func (h *historyPage) locate(id string, w *workspace) {
 	h.paging.stopJump()
@@ -88,6 +93,7 @@ func (h *historyPage) locate(id string, w *workspace) {
 	pos, ok := h.positions[id]
 	if !ok {
 		if id != "" && h.paging.more {
+			w.commit.active = false
 			h.endComparison()
 			h.paging.target, h.paging.from = id, h.selected().ID
 			h.paging.paused = false
@@ -98,6 +104,7 @@ func (h *historyPage) locate(id string, w *workspace) {
 		w.messages.Show("目标超出已加载范围", "", ui.ToastInfo)
 		return
 	}
+	w.commit.active = false
 	h.endComparison()
 	h.scroll = scrollPosition{activation: w.activation}
 	h.list.Select(pos)
@@ -107,6 +114,7 @@ func (h *historyPage) locate(id string, w *workspace) {
 }
 
 func (h *historyPage) view(w *workspace) {
+	w.commit.update(w, h)
 	h.updatePaging(w)
 	bounds := ui.PageBounds()
 	if bounds != h.bounds {
@@ -120,12 +128,19 @@ func (h *historyPage) view(w *workspace) {
 		h.search.open, h.search.focus = true, true
 	}
 	if !w.writing && ui.Shortcut(ui.Primary|ui.Shift, "f") {
+		if w.commit.active {
+			h.closeDiff()
+			w.commit.active = false
+		}
 		w.hideDetail = false
 		h.panel.search.open, h.panel.search.focus = true, true
 	}
-	if (h.diff.key.id != "" || h.comparison != nil) && ui.Shortcut(0, "escape") {
+	if !w.writing && !w.commit.confirm && (h.diff.key.id != "" || h.comparison != nil || w.commit.active) && ui.Shortcut(0, "escape") {
 		if h.diff.key.id != "" {
 			h.closeDiff()
+		} else if w.commit.active {
+			w.commit.active = false
+			ui.CurrentFrame().RequestRelayout()
 		} else {
 			h.endComparison()
 		}
@@ -179,12 +194,14 @@ func (h *historyPage) content(w *workspace, width float32, stacked bool) {
 			list.Width(listWidth).Shrink(0)
 		}
 		list.Children(func() {
-			if h.comparison == nil && h.diff.key.id != "" && h.diff.key.id != h.selected().ID {
+			if !w.commit.active && h.comparison == nil && h.diff.key.id != "" && h.diff.key.id != h.selected().ID {
 				h.closeDiff()
 				h.scroll = scrollPosition{activation: w.activation}
 			}
 			if h.diff.key.id != "" {
 				h.diffContent(listWidth, w.activation)
+			} else if len(h.commits) == 0 {
+				ui.Column().Grow(1).Center().Children(func() { ui.Text("仓库还没有提交").Muted() })
 			} else {
 				h.historyList(w, listWidth)
 			}
@@ -200,14 +217,37 @@ func (h *historyPage) content(w *workspace, width float32, stacked bool) {
 			if h.search.open {
 				minList += 38
 			}
-			minPanel := headerHeight + minMetadataHeight + handleWidth + h.panel.fileAreaHeight() + 1
+			minPanel := float32(238)
+			if w.commit.active {
+				if w.commit.err != nil || w.commit.state != nil && w.commit.state.Blocked != "" {
+					minPanel += 45
+				}
+				minPanel = min(minPanel, h.bounds.Height-titleHeight-50-28-3-handleWidth-minList-1)
+				if h.diff.key.id != "" {
+					minList = 100
+				}
+			} else if h.panel != nil {
+				minPanel = headerHeight + minMetadataHeight + handleWidth + h.panel.fileAreaHeight() + 1
+			}
 			ui.Splitter(&w.stackSplit).Label("调整历史与详情高度").SplitterThickness(handleWidth).Mins(minList, minPanel)
 		} else {
 			w.rightSplit.divider("调整详情宽度", minHistoryWidth, minDetailWidth,
 				func(x float32) bool { return x >= h.bounds.Width-minDetailWidth },
-				func() { w.hideDetail = true })
+				func() {
+					if len(h.commits) > 0 {
+						w.hideDetail = true
+					}
+				})
 		}
-		ui.Column().Basis(0).Grow(1).Background(panelBG).Children(func() { h.panel.view(w, h, stacked) })
+		ui.Column().Basis(0).Grow(1).Background(panelBG).Children(func() {
+			if w.commit.active {
+				w.commit.view(w, h, stacked)
+				return
+			}
+			if len(h.commits) > 0 {
+				h.panel.view(w, h, stacked)
+			}
+		})
 	})
 }
 
@@ -240,6 +280,7 @@ func (h *historyPage) historyList(w *workspace, width float32) {
 		h.searchField(w)
 	}
 	w.columns.header(columns, width, &h.search)
+	w.commit.pendingRow(w, h, columns)
 	ui.Column().Height(0).Grow(1).Children(func() {
 		h.historyRows(w, columns, width, selected, count)
 	})
@@ -258,7 +299,11 @@ func (h *historyPage) historyList(w *workspace, width float32) {
 func (h *historyPage) historyRows(w *workspace, columns columnWidths, width float32, selected, count int) {
 	today := time.Now().Format("2006-01-02")
 	area := ui.List(&h.list, len(h.commits), func(r ui.ListRow) {
-		active := r.Index == selected
+		active := r.Index == selected && !w.commit.active
+		if w.commit.active && r.Element.Clicked() {
+			w.commit.active = false
+			ui.CurrentFrame().RequestRelayout()
+		}
 		r.Element.Height(rowHeight).Width(width).PadRight(18 + headerTools).Gap(8).Items(ui.Center)
 		if active {
 			r.Element.Background(selectedBG)
@@ -328,6 +373,7 @@ func (h *historyPage) historyRows(w *workspace, columns columnWidths, width floa
 	}
 	h.paging.nearEnd = nearEnd
 	if h.list.Changed() {
+		w.commit.active = false
 		h.paging.stopJump()
 		h.search.awaitFirst = false
 	}
@@ -340,7 +386,9 @@ func (h *historyPage) historyRows(w *workspace, columns columnWidths, width floa
 		w.copyText(h.selected().ID)
 	}
 	if w.restoreID != "" {
+		showCommit := w.commit.active
 		h.locate(w.restoreID, w)
+		w.commit.active = showCommit
 		w.restoreID = ""
 	}
 }

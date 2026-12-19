@@ -59,35 +59,47 @@ func (a Action) snapshot(ctx context.Context) (Preview, error) {
 		return p, err
 	}
 	p.Branch = checkout.Branch
-	dir, err := a.git(ctx, "rev-parse", "--absolute-git-dir")
-	if err != nil {
+	if err := a.checkOperation(ctx); err != nil {
 		return p, err
-	}
-	for _, marker := range []string{"MERGE_HEAD", "REBASE_HEAD", "rebase-merge", "rebase-apply", "sequencer", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_START", "index.lock"} {
-		if _, err := os.Stat(filepath.Join(dir, marker)); !os.IsNotExist(err) {
-			return p, errors.New("仓库有进行中的 Git 操作，请先完成或中止")
-		}
 	}
 	conflicts, err := a.git(ctx, "ls-files", "-u", "-z")
 	if err != nil || conflicts != "" {
 		return p, errors.New("请先检查索引并解决冲突")
 	}
-	index, err := a.git(ctx, "ls-files", "--stage", "-z")
+	err = p.fingerprint(ctx)
+	return p, err
+}
+
+func (a Action) checkOperation(ctx context.Context) error {
+	dir, err := a.git(ctx, "rev-parse", "--absolute-git-dir")
 	if err != nil {
-		return p, err
+		return err
+	}
+	for _, marker := range []string{"MERGE_HEAD", "REBASE_HEAD", "rebase-merge", "rebase-apply", "sequencer", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_START", "index.lock"} {
+		if _, err := os.Stat(filepath.Join(dir, marker)); !os.IsNotExist(err) {
+			return errors.New("仓库有进行中的 Git 操作，请先完成或中止")
+		}
+	}
+	return nil
+}
+
+func (p *Preview) fingerprint(ctx context.Context) error {
+	index, err := p.git(ctx, "ls-files", "--stage", "-z")
+	if err != nil {
+		return err
 	}
 	p.index = sha256.Sum256([]byte(index))
 	// Hash the actual tracked diff, so another edit to an already dirty path
 	// invalidates the preview. Stream binary output instead of retaining it.
-	cmd := exec.CommandContext(ctx, "git", "-C", a.Repo, "--no-pager", "diff", "--binary", "--no-ext-diff", "--no-textconv", "--")
+	cmd := exec.CommandContext(ctx, "git", "-C", p.Repo, "--no-pager", "diff", "--binary", "--no-ext-diff", "--no-textconv", "--")
 	hideConsole(cmd)
 	hash := sha256.New()
 	cmd.Stdout = hash
 	if err := cmd.Run(); err != nil {
-		return p, errors.New("无法检查工作区")
+		return errors.New("无法检查工作区")
 	}
 	copy(p.work[:], hash.Sum(nil))
-	return p, nil
+	return nil
 }
 
 func (a Action) localBranchRef(ctx context.Context) (string, error) {

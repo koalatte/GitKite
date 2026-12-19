@@ -50,6 +50,8 @@ func (w *workspace) view() {
 				w.home()
 			case w.history != nil:
 				w.history()
+			case w.commit.active && w.commit.empty != nil:
+				w.commit.empty.emptyView(w)
 			default:
 				w.status()
 			}
@@ -130,7 +132,9 @@ func (w *workspace) status() {
 			action = "重试"
 		} else {
 			ui.Text("仓库还没有提交").FontSize(22).Bold()
-			ui.Text("创建首次提交后，点击刷新查看提交历史。").Muted()
+			if ui.Button("创建首次提交").Primary().Clicked() {
+				w.commit.empty.openCommit(w)
+			}
 		}
 		ui.Row().Gap(12).Children(func() {
 			if ui.Button(action).Outline().Clicked() {

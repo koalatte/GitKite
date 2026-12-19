@@ -40,6 +40,7 @@ type workspace struct {
 }
 
 type projectTab struct {
+	commit                      commitPanel
 	columns                     columnSettings
 	id                          int
 	activation                  int
@@ -150,7 +151,7 @@ func (w *workspace) newTab() {
 		}
 	}
 	w.nextID++
-	tab := &projectTab{id: w.nextID}
+	tab := &projectTab{id: w.nextID, commit: newCommitPanel()}
 	tab.leftSplit.Pos = 236
 	tab.rightSplit.Ratio = 0.68
 	tab.stackSplit.Ratio = 0.5
@@ -197,6 +198,8 @@ func (w *workspace) open(path string) {
 }
 
 func (w *workspace) reload(id string) {
+	w.commit.reset()
+	w.commit.empty = nil
 	w.sequence++
 	w.current.sequence = w.sequence
 	w.nav = navigation{hidden: w.nav.hidden, narrowOpen: w.nav.narrowOpen}
@@ -264,6 +267,8 @@ func (w *workspace) update() {
 	}
 	if len(commits) > 0 {
 		w.history = w.historyView(commits, history.ReadDetail)
+	} else {
+		w.commit.empty = &historyPage{repo: w.current.path, diff: newDiffView()}
 	}
 	path := w.current.path
 	if len(w.recent) == 0 || w.recent[0] != path {

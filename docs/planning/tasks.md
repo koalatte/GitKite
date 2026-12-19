@@ -64,6 +64,7 @@
 | GK-031 | [FR-002、FR-003、FR-009](../product/PRD.md) [分支导航](../specs/branch-navigation.md) 显示贮藏列表与详情，全部折叠、展开和定位当前分支，移除轨道左右移按钮。依赖 GK-006、GK-030 | TestReadStashes、TestSidebarStashPreview、TestSidebarGroupActions、TestSidebarDetachedWithStashFailure、TestLocateBeyondFirstPage、TestWideGraphKeepsCommitColumnsVisible 通过。Windows 96 DPI 实测 1440 × 820 和 540 × 510，核对旧贮藏预览、分组收放和当前分支定位。 |
 | GK-032 | [FR-009](../product/PRD.md#fr-009-分支切换与贮藏) [分支导航](../specs/branch-navigation.md) 右键切换本地分支或检出远端跟踪分支，确认后刷新检出点，冲突时保留编辑。依赖 GK-021、GK-031 | TestSwitchBranch、TestSwitchProtectsWorktree、TestSwitchBranchMenu 通过。Windows 96 DPI、1440 × 820 验证 origin/dev 右键菜单、预览、检出、上游及 HEAD 刷新。 |
 | GK-033 | [FR-002、004](../product/workbench.md) 历史表头右侧搜索与列设置。对比栏使用纯图标，隐藏补丁头，单栏和双栏均可切换全文与改动上下文，支持缩略图、空白标记、上下跳转。依赖 GK-008、GK-020 | TestDiffControls、TestFullDiffNavigation、TestHistoryColumnMenu、TestFileDiffReturnsToHistory 通过。Windows 96 DPI、1440 × 820 核对列设置、SHA 和四处修改的历史文件，点击缩略图后缩至 540 × 510，核对第三处修改及空白标记。 |
+| GK-034 | [FR-005](../product/PRD.md#fr-005-按文件暂存与提交) 原生工作区按文件预览、暂存与撤回，确认提交完整索引，失败保留草稿。依赖 GK-033 | TestWorktreeCommit、TestWorktreeRejectsChangedPreview、TestWorktreeBlockedAndBinary、TestCommitPanel、TestInitialCommitPanel 通过。Windows 96 DPI、1440 × 820 和 540 × 510 核对工作区两组文件和表单。 |
 
 ## 更新规则
 

@@ -14,6 +14,8 @@ import (
 
 type diffRequest struct {
 	options  history.PatchOptions
+	work     *history.Worktree
+	staged   bool
 	base     string
 	repo, id string
 	file     history.Change
@@ -45,6 +47,9 @@ func newDiffView() *diffView {
 	return &diffView{load: ui.NewEffectKeyed(func(ctx context.Context, key diffRequest) (history.Patch, error) {
 		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
+		if key.work != nil {
+			return key.options.WorktreePatch(ctx, key.work, key.file, key.staged)
+		}
 		if key.file.ObjectID != "" {
 			return history.ReadSnapshotFile(ctx, key.repo, key.file)
 		}
@@ -341,6 +346,15 @@ func (h *historyPage) diffContent(width float32, activation int) {
 	}
 	ui.Row().PadX(8).Height(34).Shrink(0).Gap(4).Background(panelBG).Items(ui.Center).Children(func() {
 		label := fmt.Sprintf("%s → %s", from, shortID(d.key.id))
+		if d.key.work != nil {
+			label = "索引 → 工作区"
+			if d.key.staged {
+				label = "HEAD → 索引"
+				if d.key.work.Head == "" {
+					label = "空树 → 索引"
+				}
+			}
+		}
 		if snapshot {
 			label = "文件快照 · " + shortID(d.key.id)
 		}

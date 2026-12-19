@@ -480,6 +480,7 @@ func (w *workspace) stashRow(h *historyPage, row ui.ListRow, ref refRow, g *refG
 	ui.Icon(g.icon).Size(13, 13).Color(subtle)
 	ui.Text(ref.Name).FontSize(13).Color(secondary).Ellipsis().OverflowTooltip(ref.Name)
 	preview := func() {
+		w.commit.active = false
 		h.paging.stopJump()
 		h.search.awaitFirst = false
 		h.closeDiff()

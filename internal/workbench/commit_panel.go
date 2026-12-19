@@ -1,0 +1,303 @@
+package workbench
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/ui"
+	"gitkite/internal/history"
+)
+
+var commitIcon = glyph(gfx.MoveTo(2, 12), gfx.LineTo(7, 12), gfx.MoveTo(17, 12), gfx.LineTo(22, 12), gfx.MoveTo(17, 12), gfx.CubicTo(17, 18.67, 7, 18.67, 7, 12), gfx.CubicTo(7, 5.33, 17, 5.33, 17, 12))
+
+type statusRequest struct {
+	repo    string
+	attempt int
+	full    bool
+}
+
+type commitPanel struct {
+	active, confirm      bool
+	summary, description string
+	empty                *historyPage
+	state                *history.Worktree
+	err                  error
+	attempt              int
+	read                 *ui.EffectState[*history.Worktree, statusRequest]
+	write                *ui.EffectState[*history.Worktree, history.WorktreeEdit]
+	edit                 history.WorktreeEdit
+	staged, unstaged     ui.ListState
+}
+
+func newCommitPanel() commitPanel {
+	return commitPanel{
+		read: ui.NewEffectKeyed(func(ctx context.Context, key statusRequest) (*history.Worktree, error) {
+			ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			defer cancel()
+			if key.full {
+				return history.ReadWorktree(ctx, key.repo)
+			}
+			return history.ReadStatus(ctx, key.repo)
+		}),
+		write: ui.NewEffectKeyed(func(ctx context.Context, edit history.WorktreeEdit) (*history.Worktree, error) {
+			ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+			defer cancel()
+			return edit.Execute(ctx)
+		}),
+	}
+}
+
+func (p *commitPanel) reset() {
+	p.state, p.err = nil, nil
+	p.confirm = false
+	p.attempt++
+	p.staged, p.unstaged = ui.ListState{}, ui.ListState{}
+}
+
+func (h *historyPage) openCommit(w *workspace) {
+	h.endComparison()
+	h.paging.stopJump()
+	h.search.awaitFirst = false
+	w.commit.reset()
+	w.commit.active = true
+	w.hideDetail = false
+	ui.CurrentFrame().RequestRelayout()
+}
+
+func (h *historyPage) emptyView(w *workspace) {
+	h.bounds = ui.PageBounds()
+	w.commit.update(w, h)
+	if !w.writing && !w.commit.confirm && ui.Shortcut(0, "escape") {
+		if h.diff.key.id != "" {
+			h.closeDiff()
+		} else {
+			w.commit.active = false
+			ui.CurrentFrame().RequestRelayout()
+		}
+	}
+	h.content(w, h.bounds.Width, h.bounds.Width < 840)
+}
+
+func (p *commitPanel) update(w *workspace, h *historyPage) {
+	if p.edit.Preview != nil {
+		ui.Effect(p.write, p.edit)
+		if state, err, done := p.write.Take(); done {
+			committed := p.edit.Message != "" && err == nil
+			w.writing = false
+			p.edit = history.WorktreeEdit{}
+			p.state, p.err = state, err
+			h.closeDiff()
+			if committed {
+				p.summary, p.description = "", ""
+				p.active = false
+				w.messages.Show("已提交到 "+state.Branch, shortID(state.Head), ui.ToastSuccess)
+				w.reload(state.Head)
+				ui.CurrentFrame().RequestRelayout()
+				return
+			}
+			ui.CurrentFrame().RequestRelayout()
+		}
+	} else if p.state == nil && p.err == nil && (p.active || w.current.sequence > 0) {
+		ui.Effect(p.read, statusRequest{h.repo, p.attempt, p.active})
+		if state, err, done := p.read.Take(); done {
+			p.state, p.err = state, err
+		}
+	}
+	running := p.edit.Preview != nil
+	ui.Modal(&running, "正在更新工作区", ui.ModalSpec{Width: 340, NoClose: true}, func() { ui.Spinner() }, nil)
+	if p.confirm && p.state != nil {
+		p.preview(w)
+	}
+}
+
+func (p *commitPanel) pendingRow(w *workspace, h *historyPage, c columnWidths) {
+	if p.state == nil || p.state.Count == 0 && !p.active {
+		return
+	}
+	row := ui.Button("待提交").Ghost().FillWidth().Height(rowHeight).Shrink(0).PadX(11).Radius(0).Gap(8).Items(ui.Center).Background(panelBG)
+	if p.active {
+		row.Background(selectedBG)
+	}
+	row.Children(func() {
+		if c.refs > 0 {
+			ui.Text("工作区").Width(c.refs).Color(mint).FontSize(12)
+		}
+		if c.graph > 0 {
+			ui.Row().Width(c.graph).PadLeft(4).Children(func() { ui.Icon(commitIcon).Size(18, 18).Color(mint) })
+		}
+		ui.Text(fmt.Sprintf("待提交 · %d 个文件", p.state.Count)).FontSize(13).Color(secondary).Ellipsis()
+		ui.Spacer()
+		ui.Icon(nextIcon).Size(14, 14).Color(subtle)
+	})
+	if row.Clicked() {
+		h.openCommit(w)
+	}
+}
+
+func (p *commitPanel) start(w *workspace, edit history.WorktreeEdit) {
+	edit.Preview = p.state
+	p.edit = edit
+	p.confirm = false
+	w.writing = true
+	ui.CurrentFrame().RequestRelayout()
+}
+
+func (p *commitPanel) view(w *workspace, h *historyPage, stacked bool) {
+	state := p.state
+	heading().PadX(8).Gap(4).Children(func() {
+		title := "工作区"
+		if state != nil {
+			title = fmt.Sprintf("工作区 · %d 个文件   %s", state.Count, state.Branch)
+			if state.Ahead != "" {
+				title += "  ↑" + state.Ahead
+			}
+		}
+		ui.Text(title).Bold().FontSize(13).Width(0).Grow(1).Ellipsis().OverflowTooltip(title)
+		if tool("刷新工作区", refreshIcon, true).Size(26, 26).Clicked() {
+			h.openCommit(w)
+			state = nil
+		}
+		if tool("关闭提交面板", closeIcon, true).Size(26, 26).Clicked() {
+			h.closeDiff()
+			p.active = false
+			ui.CurrentFrame().RequestRelayout()
+		}
+	})
+	if p.err != nil || state != nil && state.Blocked != "" {
+		scrollbars(ui.Scroll(), "工作区错误").MaxHeight(45).Children(func() {
+			if p.err != nil {
+				ui.Wrap(p.err.Error()).FontSize(12).PadX(12).PadY(4).Color(red)
+			}
+			if state != nil && state.Blocked != "" {
+				ui.Wrap(state.Blocked).Color(amber).FontSize(12).Pad(8)
+			}
+		})
+	}
+	if state == nil {
+		if p.err == nil {
+			ui.Text("正在读取工作区…").Muted().Pad(12)
+		}
+		return
+	}
+	p.group(w, h, state, false)
+	ui.Divider()
+	p.group(w, h, state, true)
+	ui.Divider()
+	form := ui.Column
+	if stacked {
+		form = ui.Row
+	}
+	form().FillWidth().Items(ui.Center).Gap(6).Pad(9).Shrink(0).Children(func() {
+		summary := ui.TextField(&p.summary, "提交摘要", "提交摘要").Height(30).FontSize(13)
+		description := ui.TextArea(&p.description, "提交说明", "说明（可选）").FontSize(13)
+		disabled := state.Blocked != "" || len(state.Staged) == 0 || strings.TrimSpace(p.summary) == ""
+		submit := ui.Button("预览提交").Primary().Icon(commitIcon).Height(32).Disabled(disabled)
+		if stacked {
+			summary.Width(0).Grow(1)
+			description.Width(0).Grow(1).Height(64)
+			submit.Width(112)
+		} else {
+			summary.FillWidth()
+			description.FillWidth().Height(min(100, max(64, h.bounds.Height-530)))
+			submit.FillWidth()
+		}
+		if submit.Clicked() {
+			p.confirm = true
+			ui.CurrentFrame().RequestRelayout()
+		}
+	})
+}
+
+func (p *commitPanel) group(w *workspace, h *historyPage, state *history.Worktree, staged bool) {
+	files, list, title, action, all := state.Unstaged, &p.unstaged, "未暂存", "暂存", "全部暂存"
+	icon := plusIcon
+	if staged {
+		files, list, title, action, all = state.Staged, &p.staged, "已暂存", "取消暂存", "全部取消暂存"
+		icon = fileIcons["D"].icon
+	}
+	blocked := state.Blocked != ""
+	ui.Key(title)
+	ui.Column().Height(0).Grow(1).Children(func() {
+		ui.Row().Height(29).Shrink(0).Items(ui.Center).PadX(10).Children(func() {
+			ui.Text(fmt.Sprintf("%s (%d)", title, len(files))).FontSize(12).Color(secondary).Bold()
+			ui.Spacer()
+			if ui.Button(all).Ghost().PadX(6).FontSize(12).Height(24).Color(blue).Disabled(blocked || len(files) == 0).Clicked() {
+				p.start(w, history.WorktreeEdit{Unstage: staged})
+			}
+		})
+		area := ui.List(list, len(files), func(row ui.ListRow) {
+			file := files[row.Index]
+			row.Element.Height(28).Items(ui.Center).PadLeft(10).PadRight(12).Gap(4)
+			if h.diff.key.id != "" && h.diff.key.work == state && h.diff.key.staged == staged && h.diff.key.file.Path == file.Path {
+				row.Element.Background(selectedBG)
+			}
+			status := fileIcons[changeStatus(file)]
+			if file.Status == "?" {
+				status = changeIcon{"未跟踪", plusIcon, mint}
+			}
+			if file.Status == "U" {
+				status = changeIcon{"冲突", documentIcon, red}
+			}
+			path := file.Path
+			if file.OldPath != "" {
+				path = file.OldPath + " → " + path
+			}
+			button := ui.Button(title + " " + file.Path).Ghost().Width(0).Grow(1).Pad(0).Height(26).Gap(6).Tooltip(status.label + " · " + path)
+			button.Children(func() {
+				ui.Icon(status.icon).Size(14, 14).Color(status.color).Shrink(0)
+				ui.Text(path).Width(0).Grow(1).Ellipsis().FontSize(13).Color(ink)
+				if file.Status == "?" || file.Status == "U" {
+					ui.Text(status.label).FontSize(11).Color(status.color)
+				}
+			})
+			if button.Clicked() {
+				h.openDiff(title, file)
+				h.diff.key.work, h.diff.key.staged = state, staged
+			}
+			if tool(action+" "+file.Path, icon, true).Size(24, 24).Color(blue).Disabled(blocked).Clicked() {
+				p.start(w, history.WorktreeEdit{File: file, Unstage: staged})
+			}
+		}).Label(title + "文件").Grow(1)
+		scrollbars(area, title+"文件")
+	})
+}
+
+func (p *commitPanel) preview(w *workspace) {
+	state := p.state
+	message := strings.TrimSpace(p.summary)
+	if body := strings.TrimSpace(p.description); body != "" {
+		message += "\n\n" + body
+	}
+	ui.Modal(&p.confirm, "核对提交", ui.ModalSpec{Width: 460}, func() {
+		ui.Column().FillWidth().Gap(8).Children(func() {
+			from := shortID(state.Head)
+			if from == "" {
+				from = "首次提交"
+			}
+			ui.Text(fmt.Sprintf("%s · %s · 已暂存 %d 个文件", state.Branch, from, len(state.Staged))).Color(mint).FontSize(13).Ellipsis()
+			scrollbars(ui.Scroll(), "提交预览").MaxHeight(min(360, ui.PageBounds().Height-220)).Children(func() {
+				ui.Column().FillWidth().PadRight(12).Gap(6).Children(func() {
+					ui.Wrap(message).FontSize(14)
+					ui.Divider()
+					for _, file := range state.Staged {
+						path := file.Path
+						if file.OldPath != "" {
+							path = file.OldPath + " → " + path
+						}
+						ui.Wrap(file.Status + "  " + path).FontSize(13).Color(secondary)
+					}
+				})
+			})
+		})
+	}, func() {
+		if ui.Button("取消").Outline().Clicked() {
+			p.confirm = false
+		}
+		if ui.Button("确认提交").Primary().Clicked() {
+			p.start(w, history.WorktreeEdit{Message: message})
+		}
+	})
+}
