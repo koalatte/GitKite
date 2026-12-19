@@ -48,6 +48,10 @@ type projectTab struct {
 	current                     request
 	nav                         navigation
 	loading                     bool
+	restoring                   bool
+	opened                      bool
+	fromSession                 bool
+	deferred                    bool
 	history                     func()
 	problem                     string
 	notice                      string
@@ -93,6 +97,9 @@ func newWorkspace(path, version, file string) *workspace {
 	w.loadNav = ui.NewEffectKeyed(readNavigation)
 	if path != "" {
 		w.open(path)
+	} else if !w.restoreSession() && len(w.recent) > 0 && filepath.IsAbs(w.recent[0]) {
+		w.open(w.recent[0])
+		w.restoring = w.loading
 	}
 	return w
 }
@@ -120,29 +127,69 @@ func saveConfig(name string, data []byte) error {
 	return os.Rename(f.Name(), name)
 }
 
-func (w *workspace) saveRecent() {
-	if w.recentFile == "" {
+func (w *workspace) setRecent(paths []string) {
+	if w.recentFile != "" {
+		data, err := json.Marshal(paths)
+		if err == nil {
+			err = saveConfig(w.recentFile, data)
+		}
+		if err != nil {
+			w.notice = recentSaveError + err.Error()
+			return
+		}
+	}
+	w.recent = paths
+	if w.notice == "" || strings.HasPrefix(w.notice, recentSaveError) {
+		w.notice = ""
+	}
+}
+
+func samePath(a, b string) bool {
+	return a == b || runtime.GOOS == "windows" && strings.EqualFold(a, b)
+}
+
+func (w *workspace) remember(path string) {
+	if len(w.recent) > 0 && samePath(w.recent[0], path) {
 		return
 	}
-	data, err := json.Marshal(w.recent)
-	if err == nil {
-		err = os.MkdirAll(filepath.Dir(w.recentFile), 0700)
+	paths := []string{path}
+	for _, other := range w.recent {
+		if !samePath(other, path) && len(paths) < recentLimit {
+			paths = append(paths, other)
+		}
 	}
-	if err == nil {
-		err = os.WriteFile(w.recentFile, data, 0600)
-	}
-	if err != nil {
-		w.notice = "无法保存最近打开的仓库。"
-	}
+	w.setRecent(paths)
 }
 
 func (w *workspace) activate(tab *projectTab) {
 	w.repoMenu, w.tabMenu = false, false
 	tab.nav.repoMenu, tab.nav.branchMenu = false, false
-	if tab != w.projectTab {
-		w.projectTab = tab
-		tab.activation++
+	if tab == w.projectTab {
+		return
 	}
+	w.projectTab = tab
+	tab.activation++
+	if tab.deferred {
+		tab.deferred = false
+		w.reload("")
+		w.saveSession()
+		return
+	}
+	if tab.opened && containsPath(w.recent, tab.current.path) {
+		w.remember(tab.current.path)
+	}
+	if tab.inSession() {
+		w.saveSession()
+	}
+}
+
+func (w *workspace) createTab() *projectTab {
+	w.nextID++
+	tab := &projectTab{id: w.nextID, commit: newCommitPanel()}
+	tab.leftSplit.Pos = 236
+	tab.rightSplit.Ratio = 0.68
+	tab.stackSplit.Ratio = 0.5
+	return tab
 }
 
 func (w *workspace) newTab() {
@@ -152,11 +199,7 @@ func (w *workspace) newTab() {
 			return
 		}
 	}
-	w.nextID++
-	tab := &projectTab{id: w.nextID, commit: newCommitPanel()}
-	tab.leftSplit.Pos = 236
-	tab.rightSplit.Ratio = 0.68
-	tab.stackSplit.Ratio = 0.5
+	tab := w.createTab()
 	w.tabs = append(w.tabs, tab)
 	w.activate(tab)
 }
@@ -167,10 +210,34 @@ func (w *workspace) closeTab(tab *projectTab) {
 		return
 	}
 	w.tabs = slices.Delete(w.tabs, i, i+1)
+	saved := false
 	if len(w.tabs) == 0 {
 		w.newTab()
 	} else if tab == w.projectTab {
-		w.activate(w.tabs[min(i, len(w.tabs)-1)])
+		next := w.tabs[min(i, len(w.tabs)-1)]
+		saved = next.inSession()
+		w.activate(next)
+	}
+	if tab.inSession() && !saved {
+		w.saveSession()
+	}
+}
+
+func (w *workspace) closeOtherTabs(tab *projectTab) {
+	if slices.Index(w.tabs, tab) < 0 {
+		return
+	}
+	hadPersisted := false
+	for _, other := range w.tabs {
+		if other != tab && other.inSession() {
+			hadPersisted = true
+		}
+	}
+	saved := w.projectTab != tab && tab.inSession()
+	w.tabs = []*projectTab{tab}
+	w.activate(tab)
+	if hadPersisted && !saved {
+		w.saveSession()
 	}
 }
 
@@ -186,11 +253,15 @@ func (w *workspace) open(path string) {
 		return
 	}
 	for _, tab := range w.tabs {
-		if tab.current.path == abs || runtime.GOOS == "windows" && strings.EqualFold(tab.current.path, abs) {
-			if w.current.path == "" {
-				w.closeTab(w.projectTab)
-			}
+		if samePath(tab.current.path, abs) {
+			previous := w.projectTab
 			w.activate(tab)
+			if previous.current.path == "" {
+				w.closeTab(previous)
+			}
+			if tab.opened && !containsPath(w.recent, tab.current.path) {
+				w.remember(tab.current.path)
+			}
 			return
 		}
 	}
@@ -224,13 +295,14 @@ func (w *workspace) choose() {
 }
 
 func (w *workspace) config() app.Config {
+	icon, _ := kiteIcons()
 	return app.Config{Title: "GitKite", Width: 1120, Height: 740, MinWidth: 540, MinHeight: 510,
 		OnCloseRequest: func(allow func()) {
 			if !w.writing {
 				allow()
 			}
 		},
-		WindowMode: app.WindowCustomTitlebar, TitlebarHeight: titleHeight, ClearColor: app.Color{Red: 16.0 / 255, Green: 20.0 / 255, Blue: 28.0 / 255, Alpha: 1}, Icon: windowIcon(),
+		WindowMode: app.WindowCustomTitlebar, TitlebarHeight: titleHeight, ClearColor: app.Color{Red: 16.0 / 255, Green: 20.0 / 255, Blue: 28.0 / 255, Alpha: 1}, Icon: icon,
 		OnFileDrop: func(e gfx.FileDropEvent) gfx.EventResult {
 			if w.writing {
 				return gfx.EventResult{Handled: true}
@@ -260,10 +332,20 @@ func (w *workspace) update() {
 		return
 	}
 	w.loading = false
+	restoring := w.restoring
+	w.restoring = false
 	if err != nil {
 		w.problem = err.Error()
 		if errors.Is(err, context.DeadlineExceeded) {
 			w.problem = "读取超时，请检查仓库路径后重试。"
+		}
+		if restoring {
+			message := "无法恢复上次的仓库 " + w.name() + "。" + w.problem
+			w.closeTab(w.projectTab)
+			if w.current.path != "" {
+				w.restoring = w.loading && !w.opened
+			}
+			w.notice = message
 		}
 		return
 	}
@@ -272,10 +354,9 @@ func (w *workspace) update() {
 	} else {
 		w.commit.empty = &historyPage{repo: w.current.path, diff: newDiffView()}
 	}
-	path := w.current.path
-	if len(w.recent) == 0 || w.recent[0] != path {
-		w.recent = slices.DeleteFunc(w.recent, func(p string) bool { return p == path })
-		w.recent = append([]string{path}, w.recent[:min(len(w.recent), recentLimit-1)]...)
-		w.saveRecent()
+	if !w.opened {
+		w.opened = true
+		w.remember(w.current.path)
+		w.saveSession()
 	}
 }

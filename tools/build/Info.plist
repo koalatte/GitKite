@@ -8,6 +8,8 @@
     <string>GitKite</string>
     <key>CFBundleExecutable</key>
     <string>GitKite</string>
+    <key>CFBundleIconFile</key>
+    <string>GitKite</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>NSHighResolutionCapable</key>

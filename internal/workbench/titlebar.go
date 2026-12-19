@@ -27,7 +27,7 @@ func (w *workspace) titlebar() {
 	available := ui.PageBounds().Width - leading - trailing
 	ui.Row().Height(titleHeight).Shrink(0).PadLeft(leading + 8).PadRight(trailing + 6).Items(ui.Center).Gap(4).Background(caption).Children(func() {
 		repo := ui.Button("仓库菜单").Ghost().Height(32).PadX(5).Gap(6).Items(ui.Center).Tooltip("仓库菜单").Children(func() {
-			ui.Row().Size(22, 22).Draw(logo)
+			ui.Row().Size(26, 26).Draw(logo)
 			if available >= 650 {
 				ui.Text("GitKite").Bold().FontSize(14)
 			}
@@ -106,7 +106,7 @@ func (w *workspace) tabButton(tab *projectTab, width float32) {
 					ui.After(func() { w.closeTab(tab) })
 				}
 				if m.Item("关闭其他标签页").Disabled(len(w.tabs) == 1).Clicked() {
-					ui.After(func() { w.activate(tab); w.tabs = []*projectTab{tab} })
+					ui.After(func() { w.closeOtherTabs(tab) })
 				}
 			})
 			if tool("关闭 "+name, closeIcon, true).Size(24, 24).Clicked() {
@@ -145,7 +145,7 @@ func (w *workspace) recentRepositories(m *ui.MenuItems) {
 		m.Separator()
 		m.Label("最近打开")
 		for _, path := range w.recent {
-			if m.Item(filepath.Base(path)).Description(path).Checked(path == w.current.path).Clicked() {
+			if m.Item(filepath.Base(path)).Description(path).Checked(samePath(path, w.current.path)).Clicked() {
 				ui.After(func() { w.open(path) })
 			}
 		}

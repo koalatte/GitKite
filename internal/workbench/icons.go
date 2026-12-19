@@ -1,7 +1,13 @@
 package workbench
 
 import (
+	_ "embed"
+	"image"
+	"image/draw"
+	"sync"
+
 	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/app/iconpng"
 	"github.com/vivaui/viva/gfx"
 )
 
@@ -41,28 +47,19 @@ var (
 	locateIcon    = glyph(gfx.MoveTo(19, 12), gfx.CubicTo(19, 21.5, 5, 21.5, 5, 12), gfx.CubicTo(5, 2.5, 19, 2.5, 19, 12), gfx.MoveTo(12, 2), gfx.LineTo(12, 6), gfx.MoveTo(12, 18), gfx.LineTo(12, 22), gfx.MoveTo(2, 12), gfx.LineTo(6, 12), gfx.MoveTo(18, 12), gfx.LineTo(22, 12), gfx.MoveTo(12, 11), gfx.LineTo(12, 13))
 )
 
-// Use the same four triangular facets in the title bar and task switcher.
-var kitePoints = [5][2]int{{78, 2}, {5, 30}, {31, 98}, {97, 63}, {58, 49}}
-var kiteColors = [4]uint32{0xb4f6ff, 0x268ff6, 0x6166f3, 0x49d5fe}
+//go:embed gitkite_coral.png
+var kitePNG []byte
 
-func windowIcon() app.WindowIcon {
-	const size = 100
-	data := make([]byte, size*size*4)
-	for i, c := range kiteColors {
-		triangle := [3][2]int{kitePoints[i], kitePoints[(i+1)%4], kitePoints[4]}
-		for y := range size {
-		pixel:
-			for x := range size {
-				for j, a := range triangle {
-					b := triangle[(j+1)%3]
-					if (x-a[0])*(b[1]-a[1]) < (y-a[1])*(b[0]-a[0]) {
-						continue pixel
-					}
-				}
-				offset := (y*size + x) * 4
-				data[offset], data[offset+1], data[offset+2], data[offset+3] = byte(c>>16), byte(c>>8), byte(c), 255
-			}
-		}
+var kiteIcons = sync.OnceValues(func() (app.WindowIcon, gfx.Icon) {
+	window, err := iconpng.Decode(kitePNG)
+	if err != nil {
+		panic(err)
 	}
-	return app.WindowIcon{Size: size, RGBA: data}
-}
+	// The window uses straight RGBA. Viva's canvas expects premultiplied BGRA.
+	bounds := image.Rect(0, 0, window.Size, window.Size)
+	source := &image.NRGBA{Pix: window.RGBA, Stride: 4 * window.Size, Rect: bounds}
+	pixels := image.NewRGBA(bounds)
+	draw.Draw(pixels, bounds, source, image.Point{}, draw.Src)
+	logo := bitmap(pixels)
+	return window, gfx.Icon{ViewBox: 1, ViewHeight: 1, Bitmap: &logo}
+})

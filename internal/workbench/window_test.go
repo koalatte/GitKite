@@ -1,11 +1,15 @@
 package workbench
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"image/png"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -902,6 +906,90 @@ func TestHomeAndChooseFolder(t *testing.T) {
 	waitLabel(t, s, "打开过的仓库会显示在这里")
 	if len(newWorkspace("", "test", file).recent) != 0 {
 		t.Fatal("recent paths survived clear")
+	}
+}
+
+func TestRestoreRecentRepository(t *testing.T) {
+	first, git := menuRepo(t)
+	git("commit", "--allow-empty", "-m", "restored history")
+	second, _ := menuRepo(t)
+	file := filepath.Join(t.TempDir(), "recent.json")
+	w := newWorkspace(first, "test", file)
+	s := openSession(t, w)
+	waitLabel(t, s, "restored history")
+	w.open(second)
+	waitLabel(t, s, "仓库还没有提交")
+	clickLabel(t, s, "切换到 "+filepath.Base(first))
+	waitLabel(t, s, "restored history")
+
+	restored := newWorkspace("", "test", file)
+	// GK-040: 无参数启动从 session.json 恢复全部已打开的仓库标签页，替代旧的仅恢复单个最近仓库预期。
+	if restored.current.path != first || len(restored.tabs) != 2 || restored.tabs[1].current.path != second || !restored.tabs[1].deferred {
+		t.Fatalf("restored %q with %d tabs (second deferred=%v)", restored.current.path, len(restored.tabs), len(restored.tabs) > 1 && restored.tabs[1].deferred)
+	}
+	rs := openSession(t, restored)
+	waitLabel(t, rs, "restored history")
+	clickLabel(t, rs, "切换到 "+filepath.Base(second))
+	waitLabel(t, rs, "仓库还没有提交")
+	explicit := newWorkspace(second, "test", file)
+	waitLabel(t, openSession(t, explicit), "仓库还没有提交")
+	if explicit.current.path != second || len(explicit.tabs) != 1 {
+		t.Fatal("explicit path must take precedence")
+	}
+}
+
+func TestRemoveRecentRepository(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "recent.json")
+	missing := filepath.Join(t.TempDir(), "missing")
+	first, _ := menuRepo(t)
+	second, _ := menuRepo(t)
+	paths := []string{missing, first, second}
+	data, err := json.Marshal(paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	w := newWorkspace("", "test", file)
+	s := openSession(t, w)
+	waitLabel(t, s, "选择文件夹")
+	if !slices.Equal(w.recent, paths) || w.current.path != "" || len(w.tabs) != 1 {
+		t.Fatalf("failed restore left %q and %v", w.current.path, w.recent)
+	}
+	if err := s.Resize(540, 510); err != nil {
+		t.Fatal(err)
+	}
+	clickLabel(t, s, "移除记录 "+first)
+	if w.current.path != "" || !slices.Equal(w.recent, []string{missing, second}) {
+		t.Fatalf("remove opened %q or changed other entries: %v", w.current.path, w.recent)
+	}
+	if _, err := os.Stat(filepath.Join(first, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	clickLabel(t, s, "移除记录 "+missing)
+	restored := newWorkspace("", "test", file)
+	if restored.current.path != second || !slices.Equal(restored.recent, []string{second}) {
+		t.Fatalf("restart opened %q with %v", restored.current.path, restored.recent)
+	}
+	clickLabel(t, s, "移除记录 "+second)
+	waitLabel(t, s, "打开过的仓库会显示在这里")
+	if next := newWorkspace("", "test", file); next.current.path != "" || len(next.recent) != 0 {
+		t.Fatal("last removal did not persist")
+	}
+}
+
+func TestCoralLogoUsesRasterIcon(t *testing.T) {
+	window, icon := kiteIcons()
+	if window.Size != 512 || len(window.RGBA) != 512*512*4 || icon.ViewBox != 1 || icon.ViewHeight != 1 || icon.Bitmap == nil || icon.Bitmap.Width != 512 || icon.Bitmap.Height != 512 {
+		t.Fatal("coral logo is incomplete")
+	}
+	picture, err := png.Decode(bytes.NewReader(kitePNG))
+	if err != nil || picture.Bounds().Dx() != window.Size || picture.Bounds().Dy() != window.Size {
+		t.Fatal("coral logo PNG must be a valid square icon")
+	}
+	if config := newWorkspace("", "test", "").config(); config.Icon.Size != window.Size {
+		t.Fatal("window configuration is missing the coral logo")
 	}
 }
 

@@ -48,7 +48,7 @@ fix: 修复跨页定位 HEAD 失败的问题
 
 ## 本地流水
 
-在仓库根目录使用 Go 和 Git。构建工具只使用 Go 标准库，GNU Make 提供可选快捷命令。当前桌面应用的验收平台为 Windows。[构建工具](../../tools/build) · [Makefile](../../Makefile)
+在仓库根目录使用 Go 和 Git。构建工具使用 Go 标准库及 Viva 的应用打包工具，GNU Make 提供可选快捷命令。Windows 可执行文件和 macOS 应用包图标均由珊瑚风筝 PNG 生成。当前桌面应用的交互验收平台为 Windows。[构建工具](../../tools/build) · [Makefile](../../Makefile)
 
 | 步骤 | Go 命令 | GNU Make |
 | --- | --- | --- |

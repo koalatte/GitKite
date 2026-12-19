@@ -27,10 +27,13 @@
 | --- | --- | --- | --- | --- |
 | GK-011 | 待验收 | [NFR-002](../product/PRD.md#质量要求) Windows 实测系统目录选择、取消、资源管理器拖放和跨屏缩放，附窗口尺寸、缩放与截图 | GK-001 | 已有无窗口测试和启动实测，待实机交互记录 |
 | GK-012 | 待验收 | 在 GitHub Actions 核对分支构建、发布标签触发和下载产物的校验值，附运行链接 | GK-004 | [分支构建](https://github.com/koalatte/GitKite/actions/runs/50488686277) 通过，待核对标签自动发布及下载校验 |
+| GK-040 | 待验收 | [FR-001](../product/PRD.md#fr-001-主页与仓库管理) 无参数启动从 `session.json` 恢复全部已打开的仓库标签页，非激活标签延迟加载，会话缺失或损坏时回退 `recent.json`，修复 Windows 路径大小写匹配 | GK-018、GK-039 | 会话恢复系列测试、`TestRestoreRecentRepository`、完整检查和 Windows 开发构建通过；待 Windows 实机重启核对双仓库标签恢复与延迟切换 |
 
 ## 已完成
 
 以下记录按本地实现和验证范围填写。原生界面的系统交互、托管 CI 各有独立验收项。
+
+| GK-039 | [FR-001](../product/PRD.md#fr-001-主页与仓库管理) 原生窗口、Windows 程序和 macOS 应用包统一使用珊瑚风筝图标，无参数启动恢复上次成功使用的仓库，可从主页逐条移除最近记录。依赖 GK-001、GK-018 | TestCoralLogoUsesRasterIcon、TestRestoreRecentRepository、TestRemoveRecentRepository、TestRecentSaveFailureKeepsRepositoryOpen、TestHomeAndChooseFolder、TestAddWindowsIcon 和 TestAddMacOSIcon 通过；go fmt、完整 build check、Windows 开发构建通过。Windows 96 DPI、1120 × 740 与 540 × 510 实测主页、增大后的图标和最近记录按钮。macOS 图标封装交叉编译检查通过。 |
 
 | 编号 | 交付范围 | 验证结果与证据 |
 | --- | --- | --- |

@@ -3,6 +3,7 @@ package workbench
 import (
 	"path/filepath"
 	"runtime"
+	"slices"
 
 	"github.com/vivaui/viva/ui"
 )
@@ -71,7 +72,7 @@ func (w *workspace) home() {
 	ui.Row().Grow(1).FillWidth().Children(func() {
 		if wide {
 			ui.Column().Width(min(410, ui.PageBounds().Width*0.34)).FillHeight().Background(panelBG).Justify(ui.Center).Items(ui.Center).Gap(18).Children(func() {
-				ui.Row().Size(304, 168).Draw(kiteScene)
+				ui.Row().Size(144, 144).Draw(logo)
 				ui.Text("GitKite").FontSize(30).Bold()
 				ui.Text(w.version).FontSize(13).Muted()
 			})
@@ -93,9 +94,7 @@ func (w *workspace) home() {
 					ui.Text("最近打开").FontSize(15).Bold()
 					ui.Spacer()
 					if len(w.recent) > 0 && ui.Button("清空记录").Ghost().Color(subtle).FontSize(12).Clicked() {
-						w.recent = nil
-						w.notice = ""
-						w.saveRecent()
+						w.setRecent(nil)
 					}
 				})
 				ui.Divider()
@@ -105,19 +104,32 @@ func (w *workspace) home() {
 				}
 				scrollbars(ui.Scroll(), "最近打开").Height(min(float32(len(w.recent)*62), ui.PageBounds().Height-262)).Children(func() {
 					ui.Column().FillWidth().Children(func() {
-						for _, path := range w.recent {
-							if ui.Button(path).Ghost().FillWidth().Height(62).PadX(10).Gap(14).Items(ui.Center).Children(func() {
-								ui.Row().Size(22, 20).Shrink(0).Draw(folder)
-								ui.Column().Width(0).Grow(1).Gap(3).Children(func() { ui.Text(filepath.Base(path)).Bold().Ellipsis(); ui.Text(path).Muted().FontSize(12).Ellipsis() })
-								ui.Icon(nextIcon).Size(16, 16).Color(subtle)
-							}).Clicked() {
-								w.open(path)
-							}
+						for i, path := range w.recent {
+							w.recentRow(i, path)
 						}
 					})
 				})
 			})
 		})
+	})
+}
+
+func (w *workspace) recentRow(index int, path string) {
+	ui.Row().FillWidth().Height(62).Items(ui.Center).Gap(6).Children(func() {
+		open := ui.Button(path).Ghost().Width(0).Grow(1).Height(62).PadX(10).Gap(14).Items(ui.Center).Children(func() {
+			ui.Row().Size(22, 20).Shrink(0).Draw(folder)
+			ui.Column().Width(0).Grow(1).Gap(3).Children(func() {
+				ui.Text(filepath.Base(path)).Bold().Ellipsis()
+				ui.Text(path).Muted().FontSize(12).Ellipsis()
+			})
+		})
+		if tool("移除记录 "+path, closeIcon, true).Color(subtle).Tooltip("从最近打开中移除").Clicked() {
+			w.setRecent(slices.Delete(slices.Clone(w.recent), index, index+1))
+		}
+		arrow := tool("打开 "+path, nextIcon, true).Color(subtle).Tooltip("打开仓库")
+		if open.Clicked() || arrow.Clicked() {
+			ui.After(func() { w.open(path) })
+		}
 	})
 }
 

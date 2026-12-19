@@ -1,11 +1,78 @@
 package main
 
 import (
+	"bytes"
+	"debug/pe"
+	"encoding/binary"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
 )
+
+func TestAddWindowsIcon(t *testing.T) {
+	t.Chdir(filepath.Join("..", ".."))
+	path := filepath.Join(t.TempDir(), "gitkite.exe")
+	if err := os.WriteFile(path, emptyWindowsPE(), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := addWindowsIcon(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkWindowsGUI(path); err != nil {
+		t.Fatal(err)
+	}
+	file, err := pe.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	if file.Section(".rsrc") == nil {
+		t.Fatal("executable does not include icon resources")
+	}
+}
+
+func emptyWindowsPE() []byte {
+	const peOffset = 0x80
+	data := make([]byte, 0x400)
+	data[0], data[1] = 'M', 'Z'
+	binary.LittleEndian.PutUint32(data[0x3c:], peOffset)
+	copy(data[peOffset:], []byte{0x50, 0x45, 0, 0})
+	coff := data[peOffset+4:]
+	binary.LittleEndian.PutUint16(coff, pe.IMAGE_FILE_MACHINE_AMD64)
+	binary.LittleEndian.PutUint16(coff[2:], 1)
+	binary.LittleEndian.PutUint16(coff[16:], 240)
+	optional := data[peOffset+24:]
+	binary.LittleEndian.PutUint16(optional, 0x20b)
+	binary.LittleEndian.PutUint32(optional[32:], 0x1000)
+	binary.LittleEndian.PutUint32(optional[36:], 0x200)
+	binary.LittleEndian.PutUint32(optional[60:], 0x200)
+	binary.LittleEndian.PutUint16(optional[68:], pe.IMAGE_SUBSYSTEM_WINDOWS_CUI)
+	binary.LittleEndian.PutUint32(optional[108:], 16)
+	section := data[peOffset+24+240:]
+	copy(section, ".text")
+	binary.LittleEndian.PutUint32(section[8:], 0x200)
+	binary.LittleEndian.PutUint32(section[12:], 0x1000)
+	binary.LittleEndian.PutUint32(section[16:], 0x200)
+	binary.LittleEndian.PutUint32(section[20:], 0x200)
+	binary.LittleEndian.PutUint32(section[36:], 0x60000020)
+	return data
+}
+
+func TestAddMacOSIcon(t *testing.T) {
+	t.Chdir(filepath.Join("..", ".."))
+	app := filepath.Join(t.TempDir(), "gitkite")
+	if err := os.MkdirAll(filepath.Dir(app), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := addMacOSIcon(app); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(filepath.Dir(app), "gitkite.icns"))
+	if err != nil || len(data) < 16 || !bytes.Equal(data[:4], []byte("icns")) {
+		t.Fatalf("invalid macOS icon: %v", err)
+	}
+}
 
 func TestCIVersion(t *testing.T) {
 	t.Setenv("GITHUB_REF_TYPE", "branch")

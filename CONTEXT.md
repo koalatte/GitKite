@@ -4,18 +4,22 @@
 
 ## 当前可用
 
-- Windows 原生入口由 Go、Viva v0.7.1、系统 Git 组成。无参数启动进入[主页](docs/product/workbench.md)，可选择文件夹、按 Ctrl+O、拖入目录或打开最近 5 个仓库。显式传入路径时直接打开仓库。`-summary` 默认查询当前目录。
+- Windows 原生入口由 Go、Viva v0.7.1、系统 Git 组成。无参数启动优先恢复上次打开的仓库标签页会话（非激活标签延迟加载），无会话文件或文件损坏时回退上次打开的仓库。主页可选择文件夹、按 Ctrl+O、拖入目录、逐条移除记录或打开最近 5 个仓库。显式传入路径时直接打开仓库。窗口和程序图标使用珊瑚风筝标志。`-summary` 默认查询当前目录。
 - 工具栏左侧可打开仓库、浏览分支和预览切换，显示实际检出的分支或分离 HEAD 的短 ID。左栏默认只展开本地分支，远端分支、标签和贮藏默认折叠。搜索自动展开匹配组，清空后恢复。单击分支或标签自动续读至目标提交。贮藏按完整 ID 预览相对第一父提交的已跟踪变更。窗口宽度低于 1080 逻辑像素时可从工具栏展开左栏。[导航规格](docs/specs/branch-navigation.md)
 - 后台用 `git log --all --date-order`，右键历史表头可切换拓扑优先。首批读取 500 条，首批超时 15 秒。滚动、定位和 Ctrl+F 搜索按需续读，每次续读超时 2 分钟，可取消和重试。切换仓库时取消过期请求。空仓库可刷新，读取失败可重试。中栏默认显示分支 / 标签、提交图和提交信息。引用用细线连接对应节点。普通节点和详情优先显示本地头像，默认自动从 GitHub 或 Gravatar 加载缺失头像，无图时以调亮的轨道色显示首字圆标。左上角 GitKite 菜单可关闭联网加载。合并节点显示实心小圆点。分支标签与图等列可拖动调宽、双击重置。自动图列宽度上限 320 逻辑像素，最多展示 13 轨，拉宽图列可展示更多轨道，支持左右平移并跟随选择。
 - 默认选中首条提交，右侧显示作者、完整 ID、父提交、引用和说明。`git show --raw --numstat -z` 异步读取变更状态、路径与增删统计，合并提交与第一父提交比较。树形和列表在文件左侧显示变更状态图标。变更树默认展开，勾选「查看全部文件」后快照树默认折叠，目录名旁汇总各类变更，支持全部展开或折叠。搜索直接展开匹配路径。窗口宽度低于 840 逻辑像素时详情移至下方。单击文件查看只读差异，Esc 恢复列表位置。二进制文件单独提示，文本预览上限 1 MiB。
 - 交互示例在 [工作台](docs/workbench.html)。多选、从右键拣选、按块取回、贮藏、撤销和重做均使用页内模拟数据。协作服务入口是待接入状态，终端仅展示示例查询。
-- [检查与构建](docs/engineering/development.md) 由 Go 标准库工具 `tools/build` 执行，GNU Make 提供快捷命令。GitHub Actions 分别在 Windows x64、macOS arm64、Linux x64 运行 `go run ./tools/build verify -ci`，上传压缩包和 SHA-256。内存、响应时间与大型仓库容量是 [待测预算](docs/quality/performance.md)。
+- [检查与构建](docs/engineering/development.md) 由 Go 工具 `tools/build` 执行，使用 Viva 图标打包工具生成 Windows 和 macOS 应用图标。GNU Make 提供快捷命令。GitHub Actions 分别在 Windows x64、macOS arm64、Linux x64 运行 `go run ./tools/build verify -ci`，上传压缩包和 SHA-256。内存、响应时间与大型仓库容量是 [待测预算](docs/quality/performance.md)。
 - 标题栏支持多项目标签，Ctrl+T 打开主页，Ctrl+Tab 切换，Ctrl+W 关闭。各页在会话内独立保留搜索、选择、分栏、滚动位置和文件差异。Ctrl+F 查找提交，F5 刷新当前项目。提交图按需在列底横滚，长引用和长摘要省略并可悬停查看。左右栏可调宽、拖窄收起并从工具栏恢复，分支分组、详情与文件、窄窗历史与详情可上下拖动分隔线。
 - 右键引用或提交可与已加载的 HEAD 做只读比较。提交可跳转到父提交和已加载的子提交。右侧变更文件可切换树形和列表，右键查看差异或复制路径。
 - 右键历史表头可设置六列显隐，包括短 SHA。右端的放大镜用于搜索提交。时间列标题和内容左对齐。文件差异隐藏 Git 补丁头，对比栏使用纯图标按钮，单栏和双栏均可选择改动附近或全文。F7 / Shift+F7 在变更间跳转，可切换空白标记、点击和拖动缩略图，标题右端箭头返回历史。
 - 中文快捷栏中间的「提交」、历史顶部「待提交」及空仓库「创建首次提交」进入[原生工作区](docs/product/workbench.md#原生工作区与提交)。可查看未暂存和已暂存差异，按整文件或整组暂存、取消暂存，预览后提交完整索引。失败保留当前标签的草稿。
 
 ## 验证与交接
+
+GK-040：新增 `session.json` 持久化当前已打开的仓库标签页与激活索引。无参数启动优先恢复全部仓库标签页，仅立即加载激活标签，其余标签在首次切换时延迟读取；会话缺失或损坏时回退 `recent.json`，主动关闭全部标签后停在主页；部分或全部恢复失败时跳过失效标签、保留提示并自动回退；同步修复 Windows 路径在 `recent` 重排与菜单勾选中的大小写匹配。`TestRestoreSessionTabsAndLazyLoad`、`TestRestoreSessionFallback`、`TestRestoreSessionDeduplicatesAndHandlesCase`、`TestRestoreSessionCorruptFallsBackToRecent`、`TestRestoreSessionSaveFailureKeepsTabsOpen`、`TestRestoreRecentRepository`、`go fmt ./...`、`go run ./tools/build check` 和 `go run ./tools/build build` 均通过（受沙盒临时目录权限限制，测试在标准 Windows 权限下执行）。Windows 实机窗口重启核对多标签恢复待验。
+
+GK-039：窗口、Windows 可执行文件和 macOS 应用包使用用户提供的珊瑚风筝图标。无参数启动恢复上次成功使用的仓库，恢复无效时回退主页并保留历史。主页可单独移除记录。验收与测试结果见 [任务看板](docs/planning/tasks.md)。
 
 GK-037 通过 go fmt ./...、go run ./tools/build check 和 go run ./tools/build build。Windows 96 DPI、1640 × 940 及 540 × 740 实测 AutoGPT 首批 500 条共 53 轨，核对时间优先、共享父提交连线和菜单。
 
@@ -57,7 +61,7 @@ GK-020–022 在 Windows 106 DPI 实测 1440 × 860 表头拖动和 860 × 740 �
 
 GK-017、GK-008 在 Windows 开发版、106 DPI 下核对了主页 1120 × 740、AutoGPT 1600 × 900 工作台与双栏差异、600 × 740 上下布局。AutoGPT 抽样的 500 条提交有 114 轨，首屏 5 轨。无窗口测试覆盖搜索、刷新按完整 ID 恢复、切换仓库、连续切文件和 Esc 还原滚动偏移。
 
-Windows 开发版和发布版均校验图形子系统。已从 `bin` 目录无参数启动发布版并核对主页。Viva 无窗口测试覆盖目录选择、取消、重试、返回、最近记录、保存失败和拖放切换。已核对 100% 缩放下 1120 × 740、600 × 560、1440 × 840 的主页。系统目录选择器、资源管理器拖放和跨屏缩放待实机复测。
+Windows 开发版和发布版均校验图形子系统。GK-039 无参数启动会恢复最近仓库，尚无历史时显示主页。Viva 无窗口测试覆盖目录选择、取消、重试、返回、逐条移除、重启恢复、保存失败和拖放切换。已核对 96 DPI、1120 × 740 和 540 × 510 的主页，以及 1120 × 740 工作台。系统目录选择器、资源管理器拖放和跨屏缩放待实机复测。
 
 AutoGPT 仓库首批 500 条提交在复测时占用 134 条轨道。已核对 100% 缩放下 540 × 740、1120 × 740 和 1600 × 740 的三栏截图，以及 225% 缩放下 2548 × 1332 的 Windows 实机窗口。`TestGraphKeepsAuthorAvatars` 覆盖窄窗作者圆标，`TestNavigationFollowsRepository` 覆盖切换仓库后旧查询的成功与失败结果。选中 `46f35518fc` 后显示 11 个文件、+800、−189。`TestWideGraphKeepsCommitColumnsVisible` 覆盖 90 轨历史的列边界、平移、滚动选中和窗口缩放，`TestDetailFollowsSelection` 覆盖双栏和上下布局以及旧请求延迟返回。
 
