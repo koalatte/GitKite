@@ -154,9 +154,10 @@ func TestPanelDrag(t *testing.T) {
 func TestColumnDrag(t *testing.T) {
 	w := newWorkspace("", "dev", "")
 	w.current.path = "demo"
+	w.columns.preferred.date = 180
 	rows := make([]history.Commit, 100)
 	for i := range rows {
-		rows[i] = history.Commit{ID: fmt.Sprint(i), Parents: []string{fmt.Sprint(i + 100)}, Subject: fmt.Sprintf("row %03d", i), Author: "Ada", Refs: "origin/test"}
+		rows[i] = history.Commit{ID: fmt.Sprint(i), Parents: []string{fmt.Sprint(i + 100)}, Subject: fmt.Sprintf("row %03d", i), Author: "Ada", Date: "2025-01-02 03:04", Refs: "origin/test"}
 	}
 	w.history = w.historyView(rows, func(context.Context, string, string) (history.Detail, error) { return history.Detail{}, nil })
 	s := openSession(t, w)
@@ -184,6 +185,21 @@ func TestColumnDrag(t *testing.T) {
 		}
 	}
 	waitLabel(t, s, "轨道 1–11 / 100")
+	divider, err := s.Locate("调整时间列宽")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"时间", rows[0].Date} {
+		waitLabel(t, s, name)
+		for _, label := range s.Snapshot().Labels {
+			if label.Value == name {
+				if dx := label.Bounds.X - divider.Bounds.Right(); dx < -1 || dx > 1 {
+					t.Errorf("%s starts %g px from time column left edge", name, dx)
+				}
+				break
+			}
+		}
+	}
 	widths := w.columns.preferred
 	clickLabel(t, s, "新建标签页")
 	if w.columns.preferred != (columnWidths{}) {
@@ -308,6 +324,26 @@ func TestHistoryColumnMenu(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitLabel(t, s, "提交图")
+	checkHeader := func(columns ...string) {
+		t.Helper()
+		settings, err := s.Locate("历史列设置")
+		if err != nil {
+			t.Fatal(err)
+		}
+		search, err := s.Locate("搜索提交信息")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range columns {
+			waitLabel(t, s, name)
+			for _, label := range s.Snapshot().Labels {
+				if label.Value == name && (settings.Bounds.Right() > label.Bounds.X || search.Bounds.X <= label.Bounds.X) {
+					t.Fatalf("header order: settings %v, %s %v, search %v", settings.Bounds, name, label.Bounds, search.Bounds)
+				}
+			}
+		}
+	}
+	checkHeader("分支 / 标签", "时间")
 	menu := func(name string) {
 		t.Helper()
 		clickLabel(t, s, "历史列设置")
@@ -327,6 +363,7 @@ func TestHistoryColumnMenu(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitLabel(t, s, "SHA")
+	checkHeader("SHA")
 	clickLabel(t, s, "搜索提交信息")
 	if err := s.Type("sample"); err != nil {
 		t.Fatal(err)

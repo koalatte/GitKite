@@ -18,10 +18,17 @@ type columnSettings struct {
 	hideAuthor, hideDate, showSHA    bool
 }
 
-const headerTools = 52
+const (
+	headerButton = 26
+	headerGap    = 6
+	headerLeft   = 5
+	headerRight  = 12
+	historyLeft  = headerLeft + headerButton + headerGap
+	historyRight = headerRight + headerButton + headerGap
+)
 
 func (c columnWidths) occupied() float32 {
-	total := float32(11 + 18 + headerTools)
+	total := float32(historyLeft + historyRight)
 	for _, w := range []float32{c.refs, c.graph, c.author, c.date, c.sha} {
 		if w > 0 {
 			total += w + 8
@@ -120,7 +127,13 @@ func (s *columnSettings) divider(label string, preferred *float32, value, minimu
 
 func (s *columnSettings) header(c columnWidths, width float32, search *commitSearch) {
 	extra := width - c.occupied() - s.minimumMessage()
-	heading().PadLeft(11).PadRight(18).Gap(0).Children(func() {
+	heading().PadLeft(headerLeft).PadRight(headerRight).Gap(0).Children(func() {
+		button := tool("历史列设置", gearIcon, true).Size(headerButton, headerButton)
+		if button.Clicked() {
+			s.menu = !s.menu
+		}
+		ui.Menu(button, &s.menu, s.options)
+		ui.Row().Width(headerGap).Shrink(0)
 		if c.refs > 0 {
 			ui.Text("分支 / 标签").Width(c.refs).Shrink(0).FontSize(12).Color(secondary).Ellipsis()
 			s.divider("调整分支标签列宽", &s.preferred.refs, c.refs, 60, extra, 1)
@@ -140,20 +153,16 @@ func (s *columnSettings) header(c columnWidths, width float32, search *commitSea
 		}
 		if c.date > 0 {
 			s.divider("调整时间列宽", &s.preferred.date, c.date, 68, extra, -1)
-			ui.Text("时间").Width(c.date).Shrink(0).TextEnd().FontSize(12).Color(secondary)
+			ui.Text("时间").Width(c.date).Shrink(0).FontSize(12).Color(secondary)
 		}
 		if c.sha > 0 {
 			s.divider("调整 SHA 列宽", &s.preferred.sha, c.sha, 58, extra, -1)
 			ui.Text("SHA").Width(c.sha).Shrink(0).FontSize(12).Color(secondary)
 		}
-		if tool("搜索提交信息", searchIcon, true).Size(26, 26).Tooltip("搜索提交信息或作者  Ctrl+F").Clicked() {
+		ui.Row().Width(headerGap).Shrink(0)
+		if tool("搜索提交信息", searchIcon, true).Size(headerButton, headerButton).Tooltip("搜索提交信息或作者  Ctrl+F").Clicked() {
 			search.toggle()
 		}
-		button := tool("历史列设置", gearIcon, true).Size(26, 26)
-		if button.Clicked() {
-			s.menu = !s.menu
-		}
-		ui.Menu(button, &s.menu, s.options)
 	})
 }
 

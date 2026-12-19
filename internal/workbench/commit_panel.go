@@ -117,7 +117,7 @@ func (p *commitPanel) pendingRow(w *workspace, h *historyPage, c columnWidths) {
 	if p.state == nil || p.state.Count == 0 && !p.active {
 		return
 	}
-	row := ui.Button("待提交").Ghost().FillWidth().Height(rowHeight).Shrink(0).PadX(11).Radius(0).Gap(8).Items(ui.Center).Background(panelBG)
+	row := ui.Button("待提交").Ghost().FillWidth().Height(rowHeight).Shrink(0).PadLeft(historyLeft).PadRight(11).Radius(0).Gap(8).Items(ui.Center).Background(panelBG)
 	if p.active {
 		row.Background(selectedBG)
 	}

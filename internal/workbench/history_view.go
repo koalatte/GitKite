@@ -285,7 +285,7 @@ func (h *historyPage) historyList(w *workspace, width float32) {
 		h.historyRows(w, columns, width, selected, count)
 	})
 	if columns.refs > 0 && h.refWidth > int(columns.refs) || columns.graph > 0 && count < h.lanes {
-		ui.Row().Height(12).PadLeft(11).Gap(8).Shrink(0).Children(func() {
+		ui.Row().Height(12).PadLeft(historyLeft).Gap(8).Shrink(0).Children(func() {
 			if columns.refs > 0 {
 				h.refBar.view("分支标签水平滚动条", columns.refs, &h.refOffset, int(columns.refs), h.refWidth)
 			}
@@ -304,7 +304,7 @@ func (h *historyPage) historyRows(w *workspace, columns columnWidths, width floa
 			w.commit.active = false
 			ui.CurrentFrame().RequestRelayout()
 		}
-		r.Element.Height(rowHeight).Width(width).PadRight(18 + headerTools).Gap(8).Items(ui.Center)
+		r.Element.Height(rowHeight).Width(width).PadLeft(historyLeft).PadRight(historyRight).Gap(8).Items(ui.Center)
 		if active {
 			r.Element.Background(selectedBG)
 			if h.comparison != nil && h.comparison.stash && r.Element.Clicked() {
@@ -312,9 +312,8 @@ func (h *historyPage) historyRows(w *workspace, columns columnWidths, width floa
 			}
 		}
 		row, c := h.rows[r.Index], h.commits[r.Index]
-		stripe := ui.Row().Size(3, rowHeight).Shrink(0)
 		if active {
-			stripe.Background(blue)
+			ui.Row().Absolute().Left(0).Top(0).Size(3, rowHeight).Background(blue)
 		}
 		if columns.refs+columns.graph > 0 {
 			accent := color(row.Lane)
@@ -344,7 +343,7 @@ func (h *historyPage) historyRows(w *workspace, columns columnWidths, width floa
 			ui.Text(c.Author).Width(columns.author).Shrink(0).Ellipsis().FontSize(12).Muted()
 		}
 		if columns.date > 0 {
-			ui.Text(strings.Replace(c.Date, today+" ", "今天  ", 1)).Width(columns.date).Shrink(0).TextEnd().FontSize(12).Muted()
+			ui.Text(strings.Replace(c.Date, today+" ", "今天  ", 1)).Width(columns.date).Shrink(0).FontSize(12).Muted()
 		}
 		if columns.sha > 0 {
 			ui.Text(shortID(c.ID)).Width(columns.sha).Shrink(0).Mono().FontSize(12).Color(blue).OverflowTooltip(c.ID)
