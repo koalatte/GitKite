@@ -7,6 +7,8 @@ Go + Viva + 系统 Git 的轻量桌面客户端，优先支持 Windows。当前�
 - **原生程序**读取本地仓库所有引用的提交历史，默认时间优先，右键表头可切换拓扑优先，每批 500 条，滚动、定位和搜索时自动续读。点击标题栏标签切换项目，单击左栏引用定位提交。Ctrl+F 查找提交，Ctrl+Shift+F 搜索变更文件和增删内容，F5 刷新。拖动表头分隔线调整列宽。快捷栏支持预览后执行拉取、推送、新建分支、贮藏与弹出。
 - **[交互原型](docs/workbench.html)** 用浏览器直接打开。用示例数据试用侧栏、提交图、差异、模拟暂存和 Cherry-pick。刷新页面还原。
 
+从 [Releases](https://github.com/koalatte/GitKite/releases/latest) 下载 Windows x64、macOS Apple Silicon 或 Linux x64 应用包。解压后运行，需安装 Git。macOS 应用使用临时签名，尚未公证。
+
 ## 在 Windows 上运行
 
 准备 Go 1.26.x 和 Git，在项目根目录执行下列命令。项目的 go.mod 声明了工具链版本。首次编译会读取 Go 模块缓存并下载缺少的依赖。

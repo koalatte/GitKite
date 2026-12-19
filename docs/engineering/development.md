@@ -74,7 +74,7 @@ fix: 修复跨页定位 HEAD 失败的问题
 
 ## 托管流水
 
-推送、Pull Request 和手动触发都在以下原生 runner 上分别运行 `go run ./tools/build verify -ci`。`-ci` 从 GitHub Actions 环境变量读取版本信息。工具链由 `go.mod` 指定。同一 PR 有新提交时取消旧的 PR 检查。工作流使用内容读取权限，各平台独立上传压缩包和同名 `.sha256` 文件。[GitHub Actions 配置](../../.github/workflows/ci.yml)
+推送、Pull Request 和手动触发都在以下原生 runner 上分别运行 `go run ./tools/build verify -ci`。`-ci` 从 GitHub Actions 环境变量读取版本信息。工具链由 `go.mod` 指定。同一 PR 有新提交时取消旧的 PR 检查。构建任务使用内容读取权限，各平台独立上传压缩包和同名 `.sha256` 文件。[GitHub Actions 配置](../../.github/workflows/ci.yml)
 
 | 产物名 | 运行环境 | 解开 Actions 下载文件后的应用包 |
 | --- | --- | --- |
@@ -89,8 +89,9 @@ fix: 修复跨页定位 HEAD 失败的问题
 ## 发布核对
 
 1. 在已通过验证的 main 提交上创建并推送 `v主.次.补丁` 标签。CI 检查该提交是否在 `origin/main` 历史中，并将例如 `v0.1.0` 的版本写成 `0.1.0`。其他构建使用 `git-<10 位提交号>`。
-2. 解开 Actions 下载文件，macOS 使用 `shasum -a 256 -c gitkite-macos-arm64.zip.sha256`，Linux 使用 `sha256sum -c gitkite-linux-amd64.tar.gz.sha256`，Windows 用下方命令校验。解开应用包后运行 `-version` 核对版本，macOS 的程序位于 `GitKite.app/Contents/MacOS/GitKite`。
-3. 由维护者在 GitHub Releases 选择同一标签，附上验证过的 三端应用包、校验文件和变更说明后发布。
+2. 三端验证通过后，发布任务使用 `contents: write`，核对标签指向和三个压缩包的 SHA-256，将三个包及校验文件上传到草稿再发布。重跑时可继续上传未完成的草稿，已发布的版本会跳过。
+3. 从 [Releases](https://github.com/koalatte/GitKite/releases) 下载对应平台的压缩包和校验文件，macOS 使用 `shasum -a 256 -c gitkite-macos-arm64.zip.sha256`，Linux 使用 `sha256sum -c gitkite-linux-amd64.tar.gz.sha256`，Windows 用下方命令校验。解开应用包后运行 `-version` 核对版本，macOS 的程序位于 `GitKite.app/Contents/MacOS/GitKite`。
+4. 在仓库首页核对 Releases 入口、版本号和六个上传文件。
 
 ~~~powershell
 $expected = (Get-Content ./gitkite-windows-amd64.zip.sha256 -Raw).Split(' ')[0]

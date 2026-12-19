@@ -61,6 +61,6 @@ Windows 开发版和发布版均校验图形子系统。已从 `bin` 目录无�
 
 AutoGPT 仓库首批 500 条提交在复测时占用 134 条轨道。已核对 100% 缩放下 540 × 740、1120 × 740 和 1600 × 740 的三栏截图，以及 225% 缩放下 2548 × 1332 的 Windows 实机窗口。`TestGraphKeepsAuthorAvatars` 覆盖窄窗作者圆标，`TestNavigationFollowsRepository` 覆盖切换仓库后旧查询的成功与失败结果。选中 `46f35518fc` 后显示 11 个文件、+800、−189。`TestWideGraphKeepsCommitColumnsVisible` 覆盖 90 轨历史的列边界、平移、滚动选中和窗口缩放，`TestDetailFollowsSelection` 覆盖双栏和上下布局以及旧请求延迟返回。
 
-本地 Windows 已通过 Go 检查、开发构建、GNU Make 发布验证和模拟 CI 分支构建。已核对空仓库摘要、版本注入与 SHA-256。临时仓库测试覆盖发布标签的主干校验。首次推送的 Windows CI 已通过。发布标签触发、下载校验和 macOS、Linux 实机交互待验收。[复现步骤](docs/engineering/development.md)
+本地 Windows 已通过 Go 检查、开发构建、GNU Make 发布验证和模拟 CI 分支构建。已核对空仓库摘要、版本注入与 SHA-256。临时仓库测试覆盖发布标签的主干校验。三端分支构建已通过。推送 `v主.次.补丁` 标签后，流水线核对主干归属与各包校验值，自动发布 GitHub Release。macOS、Linux 实机交互待验收。[复现步骤](docs/engineering/development.md)
 
 后续交接在此更新影响下一次开发的验证结果与缺口。单次任务的命令输出和复现步骤放在对应 PR 中。[协作约定](AGENTS.md)

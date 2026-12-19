@@ -19,7 +19,6 @@
 
 | 编号 | 状态 | 用户操作与验收条件 | 依赖 | 负责人 / 交接 |
 | --- | --- | --- | --- | --- |
-| GK-038 | 待验收 | [托管流水](../engineering/development.md#托管流水) 推送、PR 或手动运行时分别验证 Windows、macOS、Linux 原生构建，上传可解压运行的包和校验文件 | GK-004 | Codex / main，actionlint、Windows 检查和 WSL Ubuntu 测试通过，待三端托管验证 |
 | GK-010 | 待办 | [NFR-001](../product/PRD.md#质量要求) 在十万条历史样本上复测跨页合并和大文件切换，记录 Windows 发布版首屏时间、内存、CPU 和帧耗时，列出超出预算的项目 | GK-008、GK-009 | — |
 
 ## 验收与环境
@@ -27,7 +26,7 @@
 | 编号 | 状态 | 验收条件 | 依赖 | 负责人 / 交接 |
 | --- | --- | --- | --- | --- |
 | GK-011 | 待验收 | [NFR-002](../product/PRD.md#质量要求) Windows 实测系统目录选择、取消、资源管理器拖放和跨屏缩放，附窗口尺寸、缩放与截图 | GK-001 | 已有无窗口测试和启动实测，待实机交互记录 |
-| GK-012 | 待验收 | 在 GitHub Actions 核对分支构建、发布标签触发和下载产物的校验值，附运行链接 | GK-004 | 已推送 main，待核对[托管运行](https://github.com/koalatte/GitKite/actions)、发布标签及产物 |
+| GK-012 | 待验收 | 在 GitHub Actions 核对分支构建、发布标签触发和下载产物的校验值，附运行链接 | GK-004 | [分支构建](https://github.com/koalatte/GitKite/actions/runs/50488686277) 通过，待核对标签自动发布及下载校验 |
 
 ## 已完成
 
@@ -69,6 +68,7 @@
 | GK-035 | [FR-001、FR-003、FR-005、FR-009](../product/PRD.md) [工具栏](../product/workbench.md) 仓库与分支选择器取代标题栏检出点，中文快捷栏中间打开提交面板，[左栏](../specs/branch-navigation.md)默认只展开本地分支。依赖 GK-021、GK-031、GK-034 | TestToolbarSelectors、TestQuickBarCentered、TestQuickBarLegacyCommit、TestSidebarDefaultGroups、TestCommitPanel 通过。Windows 96 DPI 实测 1440 × 820、1120 × 740、540 × 510。 |
 | GK-036 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) [原生历史](../product/workbench.md) 默认三列、加宽提交图、引用细线、长引用省略并移除引用横滚、轨道色头像与合并圆点。依赖 GK-029、GK-030、GK-033 | TestGraphKeepsAuthorAvatars、TestConsecutiveMergeNodes、TestHistoryColumnMenu、TestTabsAndScrollbars、TestWideGraphKeepsCommitColumnsVisible、TestColumnDrag 通过。Windows 96 DPI 实测 1440 × 820 和 540 × 740。 |
 | GK-037 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) [原生历史](../product/workbench.md) 默认按提交时间排列，表头可切换拓扑优先。复用共同父提交轨道，压缩行高与轨距，跨页维持选择和连线。依赖 GK-009、GK-036 | TestInterleavedHistory、TestHistoryOrderKeepsSelection、TestMergeReusesPendingParent、TestPagedGraphMatchesWholeHistory 通过。Windows 96 DPI 实测 AutoGPT 1640 × 940 及 540 × 740。 |
+| GK-038 | [托管流水](../engineering/development.md#托管流水) 推送、PR 或手动运行时分别验证 Windows、macOS、Linux 原生构建，上传应用包和校验文件。依赖 GK-004 | actionlint、Windows 检查和 WSL Ubuntu 测试通过。[三端构建](https://github.com/koalatte/GitKite/actions/runs/50488686277) 全部成功，产物已上传。 |
 
 ## 更新规则
 

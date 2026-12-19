@@ -74,9 +74,52 @@ jobs:
           cd dist
           sha256sum "$PACKAGE.tar.gz" > "$PACKAGE.tar.gz.sha256"
       - name: Upload package and SHA-256
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: ${{ env.PACKAGE }}
           path: dist/*
           compression-level: 0
           if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: verify
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified packages
+        uses: actions/download-artifact@v7
+        with:
+          pattern: gitkite-*
+          merge-multiple: true
+          path: dist
+      - name: Validate packages and publish version tag
+        working-directory: dist
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          if [[ ! "$tag" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
+            echo "Skipping non-release tag $tag"
+            exit 0
+          fi
+          packages=(gitkite-windows-amd64.zip gitkite-macos-arm64.zip gitkite-linux-amd64.tar.gz)
+          for package in "${packages[@]}"; do
+            sha256sum --check "$package.sha256"
+          done
+          test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
+          if draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
+            if [[ "$draft" == false ]]; then
+              echo "$tag is already published"
+              exit 0
+            fi
+          else
+            gh release create "$tag" --verify-tag --draft --title "GitKite $tag" --generate-notes \
+              --notes '请按系统下载 Windows x64、macOS Apple Silicon 或 Linux x64 压缩包。运行需要系统 Git。macOS 应用使用临时签名，尚未公证。各包附有独立的 SHA-256 校验文件。'
+          fi
+          gh release upload "$tag" --clobber "${packages[@]}" "${packages[@]/%/.sha256}"
+          gh release edit "$tag" --draft=false
