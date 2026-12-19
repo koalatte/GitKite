@@ -536,10 +536,19 @@ func TestWideGraphKeepsCommitColumnsVisible(t *testing.T) {
 	checkWidth(1440, "summary 1", "summary 21", "A. Developer", "2026-01-10")
 	height = 660
 	checkWidth(1440, "summary 1", "summary 14")
-	if err := s.ClickLabel("右移"); err != nil {
+	for _, name := range []string{"左移", "右移"} {
+		if _, err := s.Locate(name); err == nil {
+			t.Fatalf("obsolete button %s", name)
+		}
+	}
+	bar, err := s.Locate("提交图水平滚动条")
+	if err != nil {
 		t.Fatal(err)
 	}
-	waitLabel(t, s, "轨道 10–19 / 90")
+	if err := s.Click(bar.Bounds.X+bar.Bounds.Width-2, bar.Bounds.Y+4); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "轨道 11–20 / 90")
 	if err := s.ClickLabel("summary 1"); err != nil {
 		t.Fatal(err)
 	}
@@ -555,11 +564,7 @@ func TestWideGraphKeepsCommitColumnsVisible(t *testing.T) {
 	waitLabel(t, s, "tip-40")
 	waitLabel(t, s, "轨道 32–41 / 90")
 	checkWidth(540, "summary 40", "tip-40", "轨道 38–41 / 90")
-	if err := s.ClickLabel("左移"); err != nil {
-		t.Fatal(err)
-	}
-	waitLabel(t, s, "轨道 35–38 / 90")
-	bar, err := s.Locate("提交图水平滚动条")
+	bar, err = s.Locate("提交图水平滚动条")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -568,7 +573,11 @@ func TestWideGraphKeepsCommitColumnsVisible(t *testing.T) {
 	if err := s.Click(b.X+2, b.Y+4); err != nil {
 		t.Fatal(err)
 	}
-	waitLabel(t, s, "轨道 31–34 / 90")
+	waitLabel(t, s, "轨道 34–37 / 90")
+	if err := s.Click(b.X+2, b.Y+4); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "轨道 30–33 / 90")
 	if err := s.Press(b.X+40, b.Y+4); err != nil {
 		t.Fatal(err)
 	}

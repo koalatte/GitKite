@@ -18,7 +18,7 @@ func TestTabsAndScrollbars(t *testing.T) {
 	w.current.path = "demo"
 	rows := make([]history.Commit, 100)
 	for i := range rows {
-		rows[i] = history.Commit{ID: fmt.Sprintf("row-%d", i), Subject: fmt.Sprintf("%03d ", i) + strings.Repeat("large", 70)}
+		rows[i] = history.Commit{ID: fmt.Sprintf("row-%d", i), Subject: fmt.Sprintf("%03d ", i) + strings.Repeat("large", 70), Refs: "origin/feature/" + strings.Repeat("branch", 12)}
 	}
 	w.history = w.historyView(rows, func(context.Context, string, string) (history.Detail, error) { return history.Detail{}, nil })
 	s := openSession(t, w)
@@ -59,15 +59,38 @@ func TestTabsAndScrollbars(t *testing.T) {
 		t.Fatal("no visible subject")
 		return "", 0, 0
 	}
+	if _, err := s.Locate("提交历史水平滚动条"); err == nil {
+		t.Fatal("long messages should be ellipsized, not scrolled")
+	}
+	branchX := func() float32 {
+		t.Helper()
+		for _, label := range s.Snapshot().Labels {
+			if strings.HasPrefix(label.Value, "feature/") {
+				return label.Bounds.X
+			}
+		}
+		t.Fatal("no visible branch")
+		return 0
+	}
 	name, x, y := subject()
-	drag("提交历史水平滚动条", true)
-	if _, next, _ := subject(); next >= x {
-		t.Fatalf("horizontal drag did not move text: %v -> %v", x, next)
+	bar, err := s.Locate("分支标签水平滚动条")
+	if err != nil {
+		t.Fatal(err)
+	}
+	divider, err := s.Locate("调整分支标签列宽")
+	if err != nil || bar.Bounds.Right() > divider.Bounds.X+1 || bar.Bounds.X < w.leftSplit.Pos {
+		t.Fatalf("reference scrollbar outside column: %v %v", bar.Bounds, err)
+	}
+	start := branchX()
+	drag("分支标签水平滚动条", true)
+	shifted := branchX()
+	if _, next, _ := subject(); next != x || shifted >= start {
+		t.Fatalf("branch %v -> %v, subject %v -> %v", start, shifted, x, next)
 	}
 	clickLabel(t, s, "新建标签页")
 	waitLabel(t, s, "选择文件夹")
 	clickLabel(t, s, "切换到 demo")
-	if got, next, top := subject(); got != name || next >= x || top != y {
+	if got, next, top := subject(); got != name || next != x || top != y || branchX() != shifted {
 		t.Fatalf("lost offsets %v %v -> %v %v", x, y, next, top)
 	}
 	if err := s.Keys("ctrl+tab"); err != nil {
