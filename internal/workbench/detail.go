@@ -199,7 +199,7 @@ func (p *detailPanel) metadata(c history.Commit, h *historyPage, w *workspace) {
 			})
 		})
 		ui.Text(c.Date).FontSize(12).Muted()
-		ui.Text(c.ID).Mono().FontSize(11).Color(secondary).Ellipsis()
+		ui.Text(c.ID).Mono().FontSize(10).Color(secondary).Ellipsis().OverflowTooltip(c.ID)
 		if len(c.Parents) > 0 {
 			ui.Row().Gap(4).Items(ui.Center).Children(func() {
 				ui.Text("父提交").FontSize(12).Muted()

@@ -41,7 +41,12 @@ func Snapshot(ctx context.Context, repo, id string, changes []Change) ([]Change,
 
 // MatchSnapshot searches the selected commit, including unchanged text files.
 func MatchSnapshot(ctx context.Context, repo, id, query string) (map[string]bool, error) {
-	data, err := readGit(ctx, repo, "grep", "-I", "-i", "-l", "-z", "-F", "--full-name", "-e", query, "--end-of-options", id, "--")
+	// Git 2.43 grep treats --end-of-options as a revision. Reject option-like
+	// revisions before passing the tree and explicit path separator.
+	if id == "" || strings.HasPrefix(id, "-") {
+		return nil, errors.New("无效的提交 ID")
+	}
+	data, err := readGit(ctx, repo, "grep", "-I", "-i", "-l", "-z", "-F", "--full-name", "-e", query, id, "--")
 	if err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) && exit.ExitCode() == 1 {

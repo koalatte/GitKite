@@ -76,6 +76,11 @@ func TestSnapshot(t *testing.T) {
 	if err != nil || len(paths) != 0 {
 		t.Fatalf("working copy leaked: %v %v", paths, err)
 	}
+	for _, invalid := range []string{"", "--cached"} {
+		if _, err := MatchSnapshot(t.Context(), repo, invalid, "local work"); err == nil {
+			t.Fatalf("accepted invalid revision %q", invalid)
+		}
+	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	if _, err := Snapshot(ctx, repo, "HEAD", nil); !errors.Is(err, context.Canceled) {

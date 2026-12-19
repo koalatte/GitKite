@@ -107,7 +107,7 @@ func (w *workspace) selectors(h *historyPage, width float32) {
 	repoWidth := min(154, max(80, surface.TextWidth(name, 13)+56))
 	branchWidth := min(204, max(80, surface.TextWidth(head, 13)+56))
 	const divider = 4 + 1 + 4
-	if width < 172 || n.data.headErr != nil && width < branchWidth+divider+80 {
+	if width < 172 || (n.data.headErr != nil || n.data.checkout.DetachedID != "") && width < branchWidth+divider+80 {
 		repoWidth = 28
 	} else {
 		repoWidth = min(repoWidth, max(80, width-divider-branchWidth))

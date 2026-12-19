@@ -40,7 +40,7 @@ func (s *columnSettings) minimumMessage() float32 {
 	if s.hideMessage {
 		return 0
 	}
-	return 70
+	return 90
 }
 
 func (s *columnSettings) layout(width float32) columnWidths {

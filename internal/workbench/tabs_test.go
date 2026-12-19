@@ -253,6 +253,8 @@ func TestComparisonMenu(t *testing.T) {
 	}
 	clickLabel(t, s, "与 HEAD 比较")
 	waitLabel(t, s, "HEAD  →  base")
+	// A tooltip from the previous selection can still contain the filename.
+	waitLabel(t, s, "更改了 1 个文件")
 	waitLabel(t, s, "example[1].txt")
 	if err := s.RightClickLabel("文件 example[1].txt"); err != nil {
 		t.Fatal(err)
