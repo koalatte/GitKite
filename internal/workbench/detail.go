@@ -6,7 +6,6 @@ import (
 	"path"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
@@ -28,6 +27,8 @@ type detailPanel struct {
 	data            history.Detail
 	files           *changeTree
 	ready, expanded bool
+	previewWidth    float32
+	previewClipped  bool
 	showMetadata    bool
 	err             error
 }
@@ -57,6 +58,7 @@ func (p *detailPanel) view(w *workspace, h *historyPage, stacked bool) {
 		p.key = detailRequest{id: id, base: base}
 		p.scroll = scrollPosition{}
 		p.expanded, p.ready = false, false
+		p.previewWidth, p.previewClipped = 0, false
 		p.showMetadata = false
 		p.data, p.err = history.Detail{}, nil
 		p.files = nil
@@ -170,21 +172,9 @@ func (p *detailPanel) view(w *workspace, h *historyPage, stacked bool) {
 
 func (p *detailPanel) metadata(c history.Commit, h *historyPage, w *workspace) {
 	ui.Column().FillWidth().Pad(14).Gap(9).Children(func() {
-		ui.Wrap(c.Subject).Bold().FontSize(15)
-		if body := p.data.Body; body != "" {
-			message := ui.Wrap(body).FontSize(13).Muted()
-			if !p.expanded {
-				message.MaxLines(5)
-			}
-			if utf8.RuneCountInString(body) > 80 || strings.Count(body, "\n") >= 5 {
-				label := "展开说明"
-				if p.expanded {
-					label = "收起说明"
-				}
-				if ui.Button(label).Ghost().Height(24).Self(ui.Start).Clicked() {
-					p.expanded = !p.expanded
-				}
-			}
+		ui.Wrap(c.Subject).Bold().FontSize(15).LineHeight(22).Color(ink)
+		if p.data.Body != "" {
+			p.description()
 		}
 		if c.Refs != "" {
 			ui.Text(c.Refs).Ellipsis().Color(blue).FontSize(12)
@@ -210,6 +200,49 @@ func (p *detailPanel) metadata(c history.Commit, h *historyPage, w *workspace) {
 					ui.Text(fmt.Sprintf("+%d", len(c.Parents)-2)).OverflowTooltip(strings.Join(c.Parents, ", ")).Muted()
 				}
 			})
+		}
+	})
+}
+
+const (
+	previewLines = 4
+	bodyFontSize = 13
+)
+
+// Measure only when the description or its available width changes.
+func (p *detailPanel) measurePreview(d *ui.DrawContext) {
+	if d.Rect.Width == p.previewWidth {
+		return
+	}
+	p.previewWidth = d.Rect.Width
+	var lines [previewLines + 1]string
+	wrapped := d.Canvas.WrapLines(lines[:0], p.data.Body, bodyFontSize, gfx.WeightRegular, p.previewWidth, len(lines))
+	clipped := len(wrapped) > previewLines
+	if clipped != p.previewClipped {
+		p.previewClipped = clipped
+		d.Canvas.RequestFrame()
+	}
+}
+
+func (p *detailPanel) description() {
+	ui.Column().FillWidth().Background(canvasBG).Radius(5).PadX(12).Children(func() {
+		ui.Column().FillWidth().PadY(9).Children(func() {
+			text := ui.Wrap(p.data.Body).FillWidth().FontSize(bodyFontSize).LineHeight(20).Color(secondary).Draw(p.measurePreview)
+			if !p.expanded {
+				text.MaxLines(previewLines)
+			}
+		})
+		if !p.previewClipped {
+			return
+		}
+		ui.Divider()
+		label, icon := "展开说明", downIcon
+		if p.expanded {
+			label, icon = "收起说明", upIcon
+		}
+		if ui.Button(label).Ghost().Icon(icon).FillWidth().Height(29).FontSize(12).Gap(4).Color(blue).Clicked() {
+			p.expanded = !p.expanded
+			ui.CurrentFrame().RequestRelayout()
 		}
 	})
 }

@@ -54,6 +54,7 @@
 | GK-021 | [工作台](../product/workbench.md) FR-001、FR-006、FR-009 自定义快捷栏与基础写入 | TestQuickBarCentered、TestQuickBarSettings、TestQuickActions、TestQuickSync 通过。Windows 96 DPI 验证宽窄窗口居中，106 DPI、860 × 740 验证设置。同步使用本地临时远端。 |
 | GK-022 | [工作台](../product/workbench.md) FR-002、NFR-002 表头调宽与重置、轨道同步 | TestColumnDrag、TestWideGraphKeepsCommitColumnsVisible 通过。Windows 106 DPI、1440 × 860 拖宽两列，可见轨道从 4 增加至 6。 |
 | GK-024 | [工作台](../product/workbench.md) FR-004 详情树形与列表左侧按 Git 文件状态显示无底色图标。依赖 GK-019 | TestReadDetail、TestChangedFileTree 通过，覆盖空文件、只追加行、二进制删除、重命名及两种视图的文件名。Windows 96 DPI、1440 × 740 核对铅笔、加减号和箭头。 |
+| GK-026 | [工作台](../product/workbench.md) FR-004 提交详情区分标题、说明和展开操作，按实际换行决定是否折叠。依赖 GK-007 | TestDescriptionPreview、TestDetailFollowsSelection 通过。Windows 96 DPI、1440 × 880 核对四行预览和展开按钮。 |
 
 ## 更新规则
 

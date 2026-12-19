@@ -20,6 +20,7 @@ var (
 	leftIcon    = panelGlyph(9)
 	rightIcon   = panelGlyph(15)
 	downIcon    = glyph(gfx.MoveTo(6, 9), gfx.LineTo(12, 15), gfx.LineTo(18, 9))
+	upIcon      = glyph(gfx.MoveTo(6, 15), gfx.LineTo(12, 9), gfx.LineTo(18, 15))
 	nextIcon    = glyph(gfx.MoveTo(9, 6), gfx.LineTo(15, 12), gfx.LineTo(9, 18))
 	backIcon    = glyph(gfx.MoveTo(21, 12), gfx.LineTo(3, 12), gfx.MoveTo(10, 5), gfx.LineTo(3, 12), gfx.LineTo(10, 19))
 	closeIcon   = glyph(gfx.MoveTo(6, 6), gfx.LineTo(18, 18), gfx.MoveTo(18, 6), gfx.LineTo(6, 18))

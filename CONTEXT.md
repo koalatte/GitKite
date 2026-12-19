@@ -15,6 +15,8 @@
 
 ## 验证与交接
 
+GK-026 提交说明使用独立深色背景，按实际宽度预览四行，超出时显示带箭头的展开操作。TestDescriptionPreview、TestDetailFollowsSelection、完整检查和 Windows 开发构建通过。1440 × 880、96 DPI 实机核对了长说明预览，无窗口测试覆盖短说明、空说明、窗口缩放和重新选择。
+
 GK-024 树形和列表改用无底色的状态图标，文件名直接跟在图标或目录后。TestChangedFileTree 已将重命名文件的预期从带箭头的文本改为原文件名，箭头由独立图标绘制。Windows 96 DPI、1440 × 740 核对了修改、删除、新增和重命名的图标、间距及增删统计。
 
 GK-009 状态栏显示提交总数和累计展示数，向下滚动自动续读。Windows 96 DPI 下已核对 1440 × 740 和 540 × 740，AutoGPT 显示共 26,764 条、已展示 500 条。TestScrollBeyondFirstPage 验证连续滚动，TestCommitCountFallback 验证统计超时后仍可续读。

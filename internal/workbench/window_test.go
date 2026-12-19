@@ -258,6 +258,71 @@ func TestDetailFollowsSelection(t *testing.T) {
 	waitLabel(t, s, "new.go")
 }
 
+func TestDescriptionPreview(t *testing.T) {
+	w := newWorkspace("", "test", "")
+	w.current.path = "sample"
+	commits := []history.Commit{
+		{ID: "fits", Subject: "compact"},
+		{ID: "long", Subject: "multi-line"},
+		{ID: "none", Subject: "empty"},
+		{ID: "wrap", Subject: "variable width"},
+	}
+	bodies := map[string]string{
+		"fits": strings.Repeat("i", 84),
+		"long": "one\ntwo\nthree\nfour\nfive",
+		"wrap": strings.Repeat("description ", 17),
+	}
+	w.history = w.historyView(commits, func(_ context.Context, _, id string) (history.Detail, error) {
+		return history.Detail{Body: bodies[id], Files: []history.Change{{Path: id + ".go"}}}, nil
+	})
+	s := openSession(t, w)
+	waitLabel(t, s, "fits.go")
+	if _, err := s.Locate("展开说明"); err == nil {
+		t.Fatal("description that fits should have no expand action")
+	}
+	clickLabel(t, s, "multi-line")
+	waitLabel(t, s, "展开说明")
+	clickLabel(t, s, "展开说明")
+	waitLabel(t, s, "收起说明")
+	clickLabel(t, s, "empty")
+	waitLabel(t, s, "none.go")
+	for _, label := range []string{"展开说明", "收起说明"} {
+		if _, err := s.Locate(label); err == nil {
+			t.Fatalf("empty description still shows %s", label)
+		}
+	}
+	clickLabel(t, s, "multi-line")
+	waitLabel(t, s, "展开说明")
+	clickLabel(t, s, "variable width")
+	waitLabel(t, s, "wrap.go")
+	if err := s.Resize(1120, 880); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "展开说明")
+	if err := s.Resize(1960, 880); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.WaitFor(func(snapshot app.Snapshot) bool {
+		for _, label := range snapshot.Labels {
+			if label.Value == "展开说明" {
+				return false
+			}
+		}
+		return true
+	}, time.Second); err != nil {
+		t.Fatal("preview did not adapt to wider panel", err)
+	}
+	if err := s.Resize(540, 880); err != nil {
+		t.Fatal(err)
+	}
+	clickLabel(t, s, "展开提交详情")
+	if _, err := s.Locate("收起提交详情"); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "description")
+	waitLabel(t, s, "wrap.go")
+}
+
 func TestChangedFileTree(t *testing.T) {
 	w := newWorkspace("", "test", "")
 	w.current.path = "sample"
