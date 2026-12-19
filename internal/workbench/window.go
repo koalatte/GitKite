@@ -1,7 +1,6 @@
 package workbench
 
 import (
-	"hash/fnv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -11,11 +10,22 @@ import (
 	"gitkite/internal/graph"
 )
 
-func color(lane int) gfx.Color { return gfx.RGB24(palette[lane%len(palette)]) }
-func x(lane int) float32       { return float32(13 + lane*24) }
+const (
+	lanePitch     = 22
+	firstLaneX    = 26
+	minGraphWidth = firstLaneX + 14
+)
 
-func drawLaneBand(d *ui.DrawContext, accent gfx.Color) {
+func color(lane int) gfx.Color { return gfx.RGB24(palette[lane%len(palette)]) }
+func x(lane int) float32       { return float32(firstLaneX + lane*lanePitch) }
+
+func drawLaneBand(d *ui.DrawContext, accent gfx.Color, lane, count int, hasRef bool) {
 	band := d.Rect.Centered(d.Rect.Width, 22)
+	if hasRef && lane >= 0 && lane < count {
+		// Bridge the column gap before drawing the tracks and node on top.
+		d.Canvas.Fill(gfx.Rect{X: band.X - 8, Y: band.Y + 11, Width: x(lane) + 8, Height: 1}, accent.WithAlpha(0.45))
+	}
+	_, band = band.CutLeft(x(max(0, min(lane, count-1))) - 11)
 	edge, body := band.CutRight(2)
 	end, rest := body.CutRight(26)
 	shadow, _ := rest.CutRight(12)
@@ -31,7 +41,17 @@ func drawRow(d *ui.DrawContext, row graph.Row, first, count int, author string, 
 	const h = rowHeight
 	d.Canvas.Clip(d.Rect)
 	defer d.Canvas.Unclip()
-	mid := x(row.Lane - first)
+	// Keep off-screen bends outside the extra space before the first lane.
+	position := func(lane int) float32 {
+		if lane < first {
+			return -lanePitch
+		}
+		if lane >= first+count {
+			return d.Rect.Width + lanePitch
+		}
+		return x(lane - first)
+	}
+	mid := position(row.Lane)
 	draw := func(lane int, commands ...gfx.PathCommand) {
 		path := gfx.NewPath(d.Rect.Width, h, commands...)
 		d.Canvas.DrawPath(path, d.Rect, gfx.PathStyle{Stroke: color(lane), StrokeWidth: 2})
@@ -42,25 +62,26 @@ func drawRow(d *ui.DrawContext, row graph.Row, first, count int, author string, 
 			draw(lane, gfx.MoveTo(col, 0), gfx.LineTo(col, h))
 		}
 	}
-	if row.Incoming {
+	visible := row.Lane >= first && row.Lane < first+count
+	if visible && row.Incoming {
 		draw(row.Lane, gfx.MoveTo(mid, 0), gfx.LineTo(mid, h/2))
 	}
-	if row.Outgoing {
+	if visible && row.Outgoing {
 		draw(row.Lane, gfx.MoveTo(mid, h/2), gfx.LineTo(mid, h))
 	}
 	for _, link := range row.Links {
-		col := x(link.Lane - first)
-		offset := float32(6)
+		col := position(link.Lane)
+		offset := float32(8)
 		if col < mid {
 			offset = -offset
 		}
-		end, bend := float32(h), float32(h/2+7)
-		if link.Above {
-			end, bend = 0, h/2-7
+		path := []gfx.PathCommand{gfx.MoveTo(mid, h/2), gfx.LineTo(col-offset, h/2), gfx.QuadTo(col, h/2, col, h/2+8)}
+		if !link.Shared {
+			path = append(path, gfx.LineTo(col, h))
 		}
-		draw(link.Lane, gfx.MoveTo(mid, h/2), gfx.LineTo(col-offset, h/2), gfx.QuadTo(col, h/2, col, bend), gfx.LineTo(col, end))
+		draw(link.Lane, path...)
 	}
-	if row.Lane < first || row.Lane >= first+count {
+	if !visible {
 		// Point to a commit outside the visible lanes without drawing a false node.
 		edge, step := d.Rect.Width-5, float32(-5)
 		if row.Lane < first {
@@ -69,20 +90,24 @@ func drawRow(d *ui.DrawContext, row graph.Row, first, count int, author string, 
 		draw(row.Lane, gfx.MoveTo(edge+step, h/2-4), gfx.LineTo(edge, h/2), gfx.LineTo(edge+step, h/2+4))
 		return
 	}
-	dot := gfx.Rect{X: d.Rect.X + mid - 11, Y: d.Rect.Y + h/2 - 11, Width: 22, Height: 22}
 	accent := color(row.Lane)
-	if selected {
-		d.Canvas.Rounded(dot.Inset(gfx.All(-2)), 13, ink)
-	}
+	radius := float32(11)
 	if row.Merge {
-		d.Canvas.Rounded(dot.Inset(gfx.All(-1)), 5, accent)
+		radius = 6
+	}
+	dot := gfx.Rect{X: d.Rect.X + mid - radius, Y: d.Rect.Y + h/2 - radius, Width: 2 * radius, Height: 2 * radius}
+	if selected {
+		d.Canvas.Rounded(dot.Inset(gfx.All(-2)), radius+2, ink)
+	}
+	d.Canvas.Rounded(dot, radius, accent)
+	if row.Merge {
+		return
 	}
 	if photo.Width > 0 {
-		d.Canvas.Rounded(dot, 11, accent)
 		drawPhoto(d, photo, dot.Inset(gfx.All(2)))
 		return
 	}
-	d.Canvas.RoundedBorder(dot, 11, 2, accent, authorShade(author))
+	d.Canvas.Rounded(dot.Inset(gfx.All(2)), radius-2, initialBackground(accent))
 	d.Canvas.LabelCenter(authorInitial(author), dot, gfx.TextStyle{Size: 11, Weight: 700, Color: caption})
 }
 
@@ -94,18 +119,16 @@ func authorInitial(name string) string {
 	return string(unicode.ToUpper(initial))
 }
 
-func authorShade(name string) gfx.Color {
-	h := fnv.New32a()
-	h.Write([]byte(name))
-	return color(int(h.Sum32()%uint32(len(palette)))).Mix(gfx.RGB24(0xffffff), 0.46)
+func initialBackground(accent gfx.Color) gfx.Color {
+	return accent.Mix(gfx.RGB24(0xffffff), 0.35)
 }
 
-func authorIcon(name string, photo gfx.Bitmap) {
+func authorIcon(name string, photo gfx.Bitmap, accent gfx.Color) {
 	if photo.Width > 0 {
 		ui.Row().Size(30, 30).Shrink(0).Draw(func(d *ui.DrawContext) { drawPhoto(d, photo, d.Rect) })
 		return
 	}
-	ui.Row().Size(30, 30).Shrink(0).Radius(15).Center().Background(authorShade(name)).Children(func() {
+	ui.Row().Size(30, 30).Shrink(0).Radius(15).Center().Background(initialBackground(accent)).Children(func() {
 		ui.Text(authorInitial(name)).FontSize(14).Bold().Color(caption)
 	})
 }

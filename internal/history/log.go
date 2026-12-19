@@ -23,12 +23,29 @@ type Commit struct {
 const PageSize = 500
 const commitFields = 8
 
-func logArgs() []string {
-	return []string{"log", "--all", "--topo-order", "--no-show-signature", "--no-color", "-z", "--date=format-local:%Y-%m-%d %H:%M", "--format=%H%x00%P%x00%an%x00%ae%x00%ad%x00%D%x00%s%x00%b"}
+// Order is shared by the first page and its continuations. Both traversals
+// visit children before their parents, even when the clocks disagree.
+type Order uint8
+
+const (
+	DateOrder Order = iota
+	TopoOrder
+)
+
+func (order Order) logArgs() []string {
+	flag := "--date-order"
+	if order == TopoOrder {
+		flag = "--topo-order"
+	}
+	return []string{"log", "--all", flag, "--no-show-signature", "--no-color", "-z", "--date=format-local:%Y-%m-%d %H:%M", "--format=%H%x00%P%x00%an%x00%ae%x00%cd%x00%D%x00%s%x00%b"}
 }
 
 func Read(ctx context.Context, repo string) ([]Commit, error) {
-	data, err := readGit(ctx, repo, append(logArgs(), fmt.Sprintf("--max-count=%d", PageSize))...)
+	return DateOrder.Read(ctx, repo)
+}
+
+func (order Order) Read(ctx context.Context, repo string) ([]Commit, error) {
+	data, err := readGit(ctx, repo, append(order.logArgs(), fmt.Sprintf("--max-count=%d", PageSize))...)
 	if err != nil {
 		return nil, err
 	}
@@ -46,16 +63,20 @@ func Count(ctx context.Context, repo string) (int, error) {
 
 var ErrHistoryChanged = errors.New("仓库历史已变化，请按 F5 刷新")
 
+func Continue(ctx context.Context, repo string, offset int, lastID string, emit func([]Commit) error) error {
+	return DateOrder.Continue(ctx, repo, offset, lastID, emit)
+}
+
 // Continue resumes at the last displayed commit. The overlap catches a shifted
 // page boundary before any new rows are published. A jump or search uses the
 // same Git traversal for all of its batches.
-func Continue(ctx context.Context, repo string, offset int, lastID string, emit func([]Commit) error) error {
+func (order Order) Continue(ctx context.Context, repo string, offset int, lastID string, emit func([]Commit) error) error {
 	if offset < 1 || lastID == "" {
 		return ErrHistoryChanged
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	args := append(logArgs(), fmt.Sprintf("--skip=%d", offset-1))
+	args := append(order.logArgs(), fmt.Sprintf("--skip=%d", offset-1))
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", repo, "--no-pager"}, args...)...)
 	hideConsole(cmd)
 	pipe, err := cmd.StdoutPipe()

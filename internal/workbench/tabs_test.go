@@ -22,30 +22,20 @@ func TestTabsAndScrollbars(t *testing.T) {
 	}
 	w.history = w.historyView(rows, func(context.Context, string, string) (history.Detail, error) { return history.Detail{}, nil })
 	s := openSession(t, w)
-	drag := func(name string, horizontal bool) {
-		t.Helper()
-		bar, err := s.Locate(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		b := bar.Bounds
-		x, y := b.X+5, b.Y+5
-		if err := s.Press(x, y); err != nil {
-			t.Fatal(err)
-		}
-		if horizontal {
-			x += 100
-		} else {
-			y += 110
-		}
-		if err := s.Move(x, y); err != nil {
-			t.Fatal(err)
-		}
-		if err := s.Release(x, y); err != nil {
-			t.Fatal(err)
-		}
+	bar, err := s.Locate("提交历史垂直滚动条")
+	if err != nil {
+		t.Fatal(err)
 	}
-	drag("提交历史垂直滚动条", false)
+	start := bar.Bounds
+	if err := s.Press(start.X+5, start.Y+5); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Move(start.X+5, start.Y+115); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Release(start.X+5, start.Y+115); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.Locate(rows[0].Subject); err == nil {
 		t.Fatal("vertical drag did not move list")
 	}
@@ -73,24 +63,14 @@ func TestTabsAndScrollbars(t *testing.T) {
 		return 0
 	}
 	name, x, y := subject()
-	bar, err := s.Locate("分支标签水平滚动条")
-	if err != nil {
-		t.Fatal(err)
+	if _, err := s.Locate("分支标签水平滚动条"); err == nil {
+		t.Fatal("long branch names should be ellipsized, not scrolled")
 	}
-	divider, err := s.Locate("调整分支标签列宽")
-	if err != nil || bar.Bounds.Right() > divider.Bounds.X+1 || bar.Bounds.X < w.leftSplit.Pos {
-		t.Fatalf("reference scrollbar outside column: %v %v", bar.Bounds, err)
-	}
-	start := branchX()
-	drag("分支标签水平滚动条", true)
-	shifted := branchX()
-	if _, next, _ := subject(); next != x || shifted >= start {
-		t.Fatalf("branch %v -> %v, subject %v -> %v", start, shifted, x, next)
-	}
+	branch := branchX()
 	clickLabel(t, s, "新建标签页")
 	waitLabel(t, s, "选择文件夹")
 	clickLabel(t, s, "切换到 demo")
-	if got, next, top := subject(); got != name || next != x || top != y || branchX() != shifted {
+	if got, next, top := subject(); got != name || next != x || top != y || branchX() != branch {
 		t.Fatalf("lost offsets %v %v -> %v %v", x, y, next, top)
 	}
 	if err := s.Keys("ctrl+tab"); err != nil {

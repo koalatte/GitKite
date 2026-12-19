@@ -8,7 +8,7 @@ import (
 const (
 	titleHeight  = 40
 	headerHeight = 32
-	rowHeight    = 32
+	rowHeight    = 28
 	handleWidth  = 6
 )
 

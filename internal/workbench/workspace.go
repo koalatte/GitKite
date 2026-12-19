@@ -21,6 +21,7 @@ import (
 type request struct {
 	path     string
 	sequence uint64
+	order    history.Order
 }
 
 type workspace struct {
@@ -87,7 +88,7 @@ func newWorkspace(path, version, file string) *workspace {
 	w.load = ui.NewEffectKeyed(func(ctx context.Context, key request) ([]history.Commit, error) {
 		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
-		return history.Read(ctx, key.path)
+		return key.order.Read(ctx, key.path)
 	})
 	w.loadNav = ui.NewEffectKeyed(readNavigation)
 	if path != "" {

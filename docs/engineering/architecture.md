@@ -19,8 +19,8 @@ Viva 能复用的部分集中在列表、画布和代码对比。GitKite 自行�
 
 ## 提交图如何保持连贯
 
-1. 用 Git 按拓扑顺序读取提交 ID、父提交 ID、作者、时间和摘要。第一批建议读取 200 条，分支与标签根据提交 ID 对齐。
-2. 每一行维护当前仍需向下连接的父提交。第一父提交尽量沿用当前列，额外父提交分配相邻列，指向同一父提交的线在对应节点汇合。
+1. 首批与续读使用相同的排序。默认使用 `git log --all --date-order`，拓扑优先使用 `--topo-order`。每批 500 条，时间取 `%cd`。
+2. 每个待连接的父提交只占一条轨道。已分配轨道的父提交直接接入，新的第一父提交沿用当前列，其他父提交使用空闲列。
 3. 分页边界保存尚未连接的父提交、所在列和颜色。下一批数据从该状态继续布局。仓库引用变化时更新历史，以选中提交 ID 恢复位置。
 4. 让图形与文字共用列表行高和滚动偏移，只绘制可见行及少量缓冲行。用普通合并、多父合并和跨页分支检查连线。
 
@@ -41,7 +41,7 @@ Viva 能复用的部分集中在列表、画布和代码对比。GitKite 自行�
 
 ## 提交图绘制与命中
 
-列表提供统一的首行、像素偏移、缩放及行高。绘制按轨道底色、线段、节点、引用、文字和焦点框依次进行。每行以逻辑行顶加 16 为圆心纵坐标，轨道横坐标按图列左边缘加 18 再加轨道号乘 24 计算。缩放到物理像素时统一取整，跨行边从同一条路径裁切。仅在远程图标已缓存时绘制图像，首屏直接取作者首字。
+列表提供统一的首行、像素偏移、缩放及行高。每行以逻辑行顶加 14 为圆心纵坐标，轨道横坐标按图列左边缘加 26 再加可见轨道相对序号乘 22 计算。先绘制引用细线与节点右侧色带，再绘制轨道和节点。合并点直径 12，普通节点直径 22。首字圆标与详情使用调亮的轨道色，照片就绪后替换首字。
 
 多条支线在同一祖先汇合时，使用 2 像素直线和半径 8 的二次曲线，圆角后沿行中心水平接入。交叉点仅在存在提交时绘制圆标。分支颜色绑定活动轨道，空闲轨道可复用。隐藏左右栏或调整列宽时保留首个可见提交 ID 及相对偏移。左侧标签、节点、正文按各自的命中区域触发引用菜单、提交菜单和详情。
 
@@ -67,7 +67,7 @@ Viva 能复用的部分集中在列表、画布和代码对比。GitKite 自行�
 核对版本 [483c205f9a](https://github.com/JetpackDuba/Gitnuro/blob/483c205f9af26f8288743ae2cc724a31f206bd72/LICENSE)，许可证为 GPLv3。项目用 Go 与 Viva 独立实现绘制和 Git 读取。
 
 - [GraphLogGenerator.kt](https://github.com/JetpackDuba/Gitnuro/blob/483c205f9af26f8288743ae2cc724a31f206bd72/domain/src/main/kotlin/com/jetpackduba/gitnuro/domain/GraphLogGenerator.kt) 按等待的父对象保留轨道，并记录穿越、分叉与合并。GitKite 的 internal/graph 用一个跨行 Layout 保存父 ID，把行数据留给渲染层。分页时复用同一布局实例。
-- [Log.kt](https://github.com/JetpackDuba/Gitnuro/blob/483c205f9af26f8288743ae2cc724a31f206bd72/app/src/main/kotlin/com/jetpackduba/gitnuro/ui/log/Log.kt) 分离图列宽度和轨道间距。GitKite 原生视图用固定中心距，随活动列数扩展行宽。原型根据窗口宽度调整间距。
+- [Log.kt](https://github.com/JetpackDuba/Gitnuro/blob/483c205f9af26f8288743ae2cc724a31f206bd72/app/src/main/kotlin/com/jetpackduba/gitnuro/ui/log/Log.kt) 分离图列宽度和轨道间距。GitKite 原生视图用固定中心距，按图列宽度确定可见轨道数。原型根据窗口宽度调整间距。
 - [CherryPickCommitGitAction.kt](https://github.com/JetpackDuba/Gitnuro/blob/483c205f9af26f8288743ae2cc724a31f206bd72/data/src/main/kotlin/com/jetpackduba/gitnuro/data/git/log/CherryPickCommitGitAction.kt) 先解析源提交再交给 JGit。GitKite 对应的系统 Git 队列设计见 [拣选规格](../specs/pick.md)。
 
 ## 源码阅读路径

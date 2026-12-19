@@ -156,6 +156,7 @@ func TestPanelDrag(t *testing.T) {
 func TestColumnDrag(t *testing.T) {
 	w := newWorkspace("", "dev", "")
 	w.current.path = "demo"
+	w.columns.showAuthor, w.columns.showDate = true, true
 	w.columns.preferred.date = 180
 	rows := make([]history.Commit, 100)
 	for i := range rows {
@@ -186,7 +187,7 @@ func TestColumnDrag(t *testing.T) {
 			t.Fatalf("%s %v -> %v (%v)", label, grip.Bounds, next.Bounds, err)
 		}
 	}
-	waitLabel(t, s, "轨道 1–11 / 100")
+	waitLabel(t, s, "轨道 1–15 / 100")
 	divider, err := s.Locate("调整时间列宽")
 	if err != nil {
 		t.Fatal(err)
@@ -214,7 +215,7 @@ func TestColumnDrag(t *testing.T) {
 	if err := s.DoubleClickLabel("调整提交图列宽"); err != nil {
 		t.Fatal(err)
 	}
-	waitLabel(t, s, "轨道 1–10 / 100")
+	waitLabel(t, s, "轨道 1–13 / 100")
 	if w.columns.preferred.graph != 0 || w.columns.preferred.refs != widths.refs {
 		t.Fatal("unexpected reset")
 	}
@@ -361,6 +362,26 @@ func TestHistoryColumnMenu(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitLabel(t, s, "提交图")
+	checkDefaults := func() {
+		t.Helper()
+		for _, name := range []string{"分支 / 标签", "提交图", "提交信息"} {
+			waitLabel(t, s, name)
+		}
+		for _, name := range []string{"调整作者列宽", "调整时间列宽", "调整 SHA 列宽"} {
+			if _, err := s.Locate(name); err == nil {
+				t.Errorf("unexpected default column: %s", name)
+			}
+		}
+	}
+	checkDefaults()
+	refs, err := s.Locate("调整分支标签列宽")
+	if err != nil {
+		t.Fatal(err)
+	}
+	graph, err := s.Locate("调整提交图列宽")
+	if err != nil || graph.Bounds.X-refs.Bounds.Right() < 300 {
+		t.Errorf("single-lane graph too narrow: %v, %v, %v", refs.Bounds, graph.Bounds, err)
+	}
 	if _, err := s.Locate("历史列设置"); err == nil {
 		t.Fatal("column settings button still visible")
 	}
@@ -375,6 +396,11 @@ func TestHistoryColumnMenu(t *testing.T) {
 		}
 		clickLabel(t, s, name)
 	}
+	menu("作者")
+	if _, err := s.Locate("调整作者列宽"); err != nil {
+		t.Fatal(err)
+	}
+	menu("时间")
 	if err := s.RightClickLabel("调整时间列宽"); err != nil {
 		t.Fatal(err)
 	}
@@ -407,5 +433,5 @@ func TestHistoryColumnMenu(t *testing.T) {
 	}
 	waitLabel(t, s, "1 / 1")
 	menu("恢复默认列")
-	waitLabel(t, s, "提交图")
+	checkDefaults()
 }

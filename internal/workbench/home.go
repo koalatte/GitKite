@@ -144,7 +144,7 @@ func (w *workspace) status() {
 		}
 		ui.Row().Gap(12).Children(func() {
 			if ui.Button(action).Outline().Clicked() {
-				w.reload("")
+				w.reload(w.restoreID)
 			}
 			if ui.Button("选择其他仓库").Primary().Clicked() {
 				w.choose()

@@ -3,6 +3,7 @@ package workbench
 import (
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
+	"gitkite/internal/history"
 )
 
 // Zero means automatic. Keep preferred widths separate from the clamped
@@ -14,7 +15,7 @@ type columnSettings struct {
 	active                           string
 	origin, start                    float32
 	hideRefs, hideGraph, hideMessage bool
-	hideAuthor, hideDate, showSHA    bool
+	showAuthor, showDate, showSHA    bool
 }
 
 const (
@@ -42,22 +43,22 @@ func (s *columnSettings) minimumMessage() float32 {
 	return 70
 }
 
-func (s *columnSettings) layout(width float32, automaticGraph float32) columnWidths {
+func (s *columnSettings) layout(width float32) columnWidths {
 	var c columnWidths
 	if !s.hideRefs {
 		c.refs = min(158, max(78, width*0.19))
 	}
-	if !s.hideGraph {
-		c.graph = automaticGraph
-	}
-	if !s.hideDate && (s.hideMessage || width >= 445 && width-c.graph-c.refs >= 240) {
+	if s.showDate {
 		c.date = 106
 	}
-	if !s.hideAuthor && (s.hideMessage || width >= 655 && width-c.graph-c.refs >= 360) {
+	if s.showAuthor {
 		c.author = 95
 	}
 	if s.showSHA {
 		c.sha = 70
+	}
+	if !s.hideGraph {
+		c.graph = min(320, max(96, (width-c.author-c.date-c.sha)*0.4))
 	}
 	for _, col := range []struct {
 		width *float32
@@ -92,7 +93,7 @@ func (s *columnSettings) layout(width float32, automaticGraph float32) columnWid
 	return c
 }
 
-func (s *columnSettings) divider(label string, preferred *float32, value, minimum, extra, direction float32) {
+func (s *columnSettings) divider(label string, preferred *float32, value, minimum, extra, direction float32, menu func(*ui.MenuItems)) {
 	ui.Key(label)
 	id := ui.ID()
 	grip := ui.Row().Size(8, headerHeight).Shrink(0).HitWith(id, label, gfx.HitOptions{Role: gfx.RoleSlider, Cursor: gfx.PointerCursorResizeHorizontal})
@@ -121,10 +122,28 @@ func (s *columnSettings) divider(label string, preferred *float32, value, minimu
 		line, thickness = blue, 2
 	}
 	grip.Center().Children(func() { ui.Row().Size(thickness, 20).Background(line) })
-	ui.ContextMenu(grip, s.options)
+	ui.ContextMenu(grip, menu)
 }
 
-func (s *columnSettings) header(c columnWidths, width float32, search *commitSearch) {
+func (h *historyPage) header(w *workspace, c columnWidths, width float32) {
+	s := &w.columns
+	options := func(menu *ui.MenuItems) {
+		s.options(menu)
+		menu.Separator()
+		for _, item := range []struct {
+			label string
+			order history.Order
+		}{{"时间优先", history.DateOrder}, {"拓扑优先", history.TopoOrder}} {
+			active := w.current.order == item.order
+			if menu.Item(item.label).Checked(active).Disabled(w.writing).Clicked() && !active {
+				id := h.selected().ID
+				ui.After(func() {
+					w.current.order = item.order
+					w.reload(id)
+				})
+			}
+		}
+	}
 	extra := width - c.occupied() - s.minimumMessage()
 	ui.Key("提交历史表头")
 	header := heading().PadLeft(historyLeft).PadRight(headerRight).Gap(0).
@@ -132,11 +151,11 @@ func (s *columnSettings) header(c columnWidths, width float32, search *commitSea
 	header.Children(func() {
 		if c.refs > 0 {
 			ui.Text("分支 / 标签").Width(c.refs).Shrink(0).FontSize(12).Color(secondary).Ellipsis()
-			s.divider("调整分支标签列宽", &s.preferred.refs, c.refs, 60, extra, 1)
+			s.divider("调整分支标签列宽", &s.preferred.refs, c.refs, 60, extra, 1, options)
 		}
 		if c.graph > 0 {
 			ui.Text("提交图").Width(c.graph).Shrink(0).FontSize(12).Color(secondary)
-			s.divider("调整提交图列宽", &s.preferred.graph, c.graph, 44, extra, 1)
+			s.divider("调整提交图列宽", &s.preferred.graph, c.graph, 44, extra, 1, options)
 		}
 		if s.hideMessage {
 			ui.Spacer()
@@ -144,23 +163,23 @@ func (s *columnSettings) header(c columnWidths, width float32, search *commitSea
 			ui.Text("提交信息").Width(0).Grow(1).Ellipsis().FontSize(12).Color(secondary)
 		}
 		if c.author > 0 {
-			s.divider("调整作者列宽", &s.preferred.author, c.author, 55, extra, -1)
+			s.divider("调整作者列宽", &s.preferred.author, c.author, 55, extra, -1, options)
 			ui.Text("作者").Width(c.author).Shrink(0).FontSize(12).Color(secondary)
 		}
 		if c.date > 0 {
-			s.divider("调整时间列宽", &s.preferred.date, c.date, 68, extra, -1)
+			s.divider("调整时间列宽", &s.preferred.date, c.date, 68, extra, -1, options)
 			ui.Text("时间").Width(c.date).Shrink(0).FontSize(12).Color(secondary)
 		}
 		if c.sha > 0 {
-			s.divider("调整 SHA 列宽", &s.preferred.sha, c.sha, 58, extra, -1)
+			s.divider("调整 SHA 列宽", &s.preferred.sha, c.sha, 58, extra, -1, options)
 			ui.Text("SHA").Width(c.sha).Shrink(0).FontSize(12).Color(secondary)
 		}
 		ui.Row().Width(headerGap).Shrink(0)
 		if tool("搜索提交信息", searchIcon, true).Size(headerButton, headerButton).Tooltip("搜索提交信息或作者  Ctrl+F").Clicked() {
-			search.toggle()
+			h.search.toggle()
 		}
 	})
-	ui.ContextMenu(header, s.options)
+	ui.ContextMenu(header, options)
 }
 
 func (s *columnSettings) options(menu *ui.MenuItems) {
@@ -170,8 +189,8 @@ func (s *columnSettings) options(menu *ui.MenuItems) {
 		visible bool
 	}{
 		{"分支 / 标签", &s.hideRefs, !s.hideRefs}, {"提交图", &s.hideGraph, !s.hideGraph},
-		{"提交信息", &s.hideMessage, !s.hideMessage}, {"作者", &s.hideAuthor, !s.hideAuthor},
-		{"时间", &s.hideDate, !s.hideDate}, {"SHA", &s.showSHA, s.showSHA},
+		{"提交信息", &s.hideMessage, !s.hideMessage}, {"作者", &s.showAuthor, s.showAuthor},
+		{"时间", &s.showDate, s.showDate}, {"SHA", &s.showSHA, s.showSHA},
 	}
 	count := 0
 	for _, col := range columns {

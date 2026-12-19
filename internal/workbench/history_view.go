@@ -14,11 +14,9 @@ import (
 type historyPage struct {
 	paging                        historyPaging
 	layout                        graph.Layout
-	measured                      int
 	repo                          string
 	diff                          *diffView
 	scroll                        scrollPosition
-	refWidth, refOffset           int
 	photoKeys                     []string
 	commits                       []history.Commit
 	rows                          []graph.Row
@@ -28,8 +26,7 @@ type historyPage struct {
 	list                          ui.ListState
 	panel                         *detailPanel
 	lanes, first, previous, count int
-	refBar, laneBar               columnScrollbar
-	initialLanes                  int
+	laneBar                       columnScrollbar
 	bounds                        gfx.Rect
 	search                        commitSearch
 	trail                         []string
@@ -50,14 +47,6 @@ func (w *workspace) historyView(commits []history.Commit, read detailReader) fun
 	h.paging.more = len(commits) == history.PageSize
 	if h.paging.more {
 		h.paging.count = ui.NewEffectKeyed(countHistory)
-	}
-	// Keep the column stable while scrolling. Expand it only for an explicit
-	// pan or selection outside the compact initial range.
-	for _, row := range h.rows[:min(32, len(h.rows))] {
-		h.initialLanes = max(h.initialLanes, row.Lane+1)
-		for _, edge := range row.Links {
-			h.initialLanes = max(h.initialLanes, edge.Lane+1)
-		}
 	}
 	h.list.Label = func(i int) string { return h.commits[i].Subject }
 	return func() { h.view(w) }
@@ -253,14 +242,8 @@ func (h *historyPage) content(w *workspace, width float32, stacked bool) {
 
 func (h *historyPage) historyList(w *workspace, width float32) {
 	selected := max(0, h.list.Selected())
-	count := min(h.lanes, max(4, min(10, int(h.bounds.Width/120), int(width/75))))
-	if h.first == 0 && h.rows[selected].Lane < max(4, h.initialLanes) {
-		count = min(count, max(4, h.initialLanes))
-	}
-	columns := w.columns.layout(width, max(50, x(count-1)+14))
-	if w.columns.preferred.graph > 0 || columns.graph < x(count-1)+14 {
-		count = min(h.lanes, max(1, int((columns.graph-3)/24)))
-	}
+	columns := w.columns.layout(width)
+	count := min(h.lanes, 1+max(0, int(columns.graph-minGraphWidth)/lanePitch))
 	if h.previous != h.list.Selected() || h.count > count {
 		lane := h.rows[selected].Lane
 		h.first = min(lane, max(h.first, lane-count+1))
@@ -268,30 +251,21 @@ func (h *historyPage) historyList(w *workspace, width float32) {
 	}
 	h.count = count
 	h.first = min(h.first, h.lanes-count)
-	for _, c := range h.commits[h.measured:] {
-		if c.Refs != "" {
-			badge := parseBadge(c.Refs)
-			h.refWidth = max(h.refWidth, int(badge.width())+1)
-		}
-	}
-	h.measured = len(h.commits)
-	h.refOffset = min(h.refOffset, max(0, h.refWidth-int(columns.refs)))
 	if h.search.open {
 		h.searchField(w)
 	}
-	w.columns.header(columns, width, &h.search)
+	h.header(w, columns, width)
 	w.commit.pendingRow(w, h, columns)
 	ui.Column().Height(0).Grow(1).Children(func() {
 		h.historyRows(w, columns, width, selected, count)
 	})
-	if columns.refs > 0 && h.refWidth > int(columns.refs) || columns.graph > 0 && count < h.lanes {
-		ui.Row().Height(12).PadLeft(historyLeft).Gap(8).Shrink(0).Children(func() {
-			if columns.refs > 0 {
-				h.refBar.view("分支标签水平滚动条", columns.refs, &h.refOffset, int(columns.refs), h.refWidth)
-			}
-			if columns.graph > 0 {
-				h.laneBar.view("提交图水平滚动条", columns.graph, &h.first, count, h.lanes)
-			}
+	if columns.graph > 0 && count < h.lanes {
+		left := float32(historyLeft)
+		if columns.refs > 0 {
+			left += columns.refs + 8
+		}
+		ui.Row().Height(12).PadLeft(left).Shrink(0).Children(func() {
+			h.laneBar.view("提交图水平滚动条", columns.graph, &h.first, count, h.lanes)
 		})
 	}
 }
@@ -317,19 +291,21 @@ func (h *historyPage) historyRows(w *workspace, columns columnWidths, width floa
 		}
 		if columns.refs+columns.graph > 0 {
 			accent := color(row.Lane)
-			ui.Row().Height(rowHeight).Shrink(0).Gap(8).Items(ui.Center).Draw(func(d *ui.DrawContext) {
-				drawLaneBand(d, accent)
-			}).Children(func() {
+			ui.Row().Height(rowHeight).Shrink(0).Gap(8).Items(ui.Center).Children(func() {
 				if columns.refs > 0 && c.Refs != "" {
-					parseBadge(c.Refs).view(c.Refs, accent, columns.refs, float32(h.refOffset))
+					parseBadge(c.Refs).view(c.Refs, accent, columns.refs)
 				} else if columns.refs > 0 {
 					ui.Row().Width(columns.refs).Shrink(0)
 				}
 				if columns.graph == 0 {
 					return
 				}
-				photo := w.avatars.photo(h.photoKeys[r.Index], c.Email)
+				var photo gfx.Bitmap
+				if !row.Merge {
+					photo = w.avatars.photo(h.photoKeys[r.Index], c.Email)
+				}
 				ui.Row().Size(columns.graph, rowHeight).Shrink(0).Draw(func(d *ui.DrawContext) {
+					drawLaneBand(d, accent, row.Lane-h.first, count, columns.refs > 0 && c.Refs != "")
 					drawRow(d, row, h.first, count, c.Author, photo, active)
 				})
 			})
@@ -418,15 +394,7 @@ func parseBadge(refs string) referenceBadge {
 	return b
 }
 
-func (b referenceBadge) width() float32 {
-	width := 28 + ui.Canvas().TextWidth(b.name, 12) // padding, icon and gap
-	if b.more != "" {
-		width += 4 + ui.Canvas().TextWidth(b.more, 11)
-	}
-	return width
-}
-
-func (b referenceBadge) view(refs string, accent gfx.Color, width, offset float32) {
+func (b referenceBadge) view(refs string, accent gfx.Color, width float32) {
 	foreground := accent.Mix(ink, 0.8)
 	iconColor := accent.Mix(ink, 0.5)
 	if b.head {
@@ -434,10 +402,7 @@ func (b referenceBadge) view(refs string, accent gfx.Color, width, offset float3
 	}
 	ui.Row().Width(width).Height(22).Shrink(0).PadX(6).Gap(4).Radius(3).Background(accent.WithAlpha(0.2)).Items(ui.Center).Children(func() {
 		ui.Icon(b.symbol).Size(12, 12).Shrink(0).Color(iconColor)
-		shift := min(offset, max(0, b.width()-width))
-		ui.Row().Width(0).Grow(1).Clip().Items(ui.Center).Children(func() {
-			ui.Text(b.name).Width(0).Grow(1).MarginLeft(-shift).FontSize(12).Color(foreground).Ellipsis().OverflowTooltip(refs)
-		})
+		ui.Text(b.name).Width(0).Grow(1).FontSize(12).Color(foreground).Ellipsis().OverflowTooltip(refs)
 		if b.more != "" {
 			ui.Text(b.more).FontSize(11).Shrink(0).Color(foreground)
 		}
@@ -463,7 +428,7 @@ func (h *historyPage) statusbar(w *workspace) {
 	})
 }
 
-// Reference names scroll in pixels, the graph in whole lanes.
+// The graph scrolls in whole lanes.
 type columnScrollbar struct {
 	dragging bool
 	grab     float32
@@ -472,9 +437,6 @@ type columnScrollbar struct {
 func (s *columnScrollbar) view(label string, width float32, offset *int, visible, total int) {
 	ui.Key(label)
 	track := ui.Row().Size(width, 12).Shrink(0)
-	if visible >= total {
-		return
-	}
 	id := ui.ID()
 	track.HitWith(id, label, gfx.HitOptions{Role: gfx.RoleSlider}).Draw(func(d *ui.DrawContext) {
 		bar := d.Rect

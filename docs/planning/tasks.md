@@ -66,6 +66,8 @@
 | GK-033 | [FR-002、004](../product/workbench.md) 右键历史表头设置可见列，右侧搜索，时间列左对齐。对比栏使用纯图标，隐藏补丁头，单栏和双栏均可切换全文与改动上下文，支持缩略图、空白标记、上下跳转。依赖 GK-008、GK-020 | TestDiffControls、TestFullDiffNavigation、TestHistoryColumnMenu、TestColumnDrag、TestFileDiffReturnsToHistory 通过。Windows 96 DPI、1440 × 820 核对列设置、SHA 和四处修改的历史文件，点击缩略图后缩至 540 × 510，核对第三处修改及空白标记。 |
 | GK-034 | [FR-005](../product/PRD.md#fr-005-按文件暂存与提交) 原生工作区按文件预览、暂存与撤回，确认提交完整索引，失败保留草稿。依赖 GK-033 | TestWorktreeCommit、TestWorktreeRejectsChangedPreview、TestWorktreeBlockedAndBinary、TestCommitPanel、TestInitialCommitPanel 通过。Windows 96 DPI、1440 × 820 和 540 × 510 核对工作区两组文件和表单。 |
 | GK-035 | [FR-001、FR-003、FR-005、FR-009](../product/PRD.md) [工具栏](../product/workbench.md) 仓库与分支选择器取代标题栏检出点，中文快捷栏中间打开提交面板，[左栏](../specs/branch-navigation.md)默认只展开本地分支。依赖 GK-021、GK-031、GK-034 | TestToolbarSelectors、TestQuickBarCentered、TestQuickBarLegacyCommit、TestSidebarDefaultGroups、TestCommitPanel 通过。Windows 96 DPI 实测 1440 × 820、1120 × 740、540 × 510。 |
+| GK-036 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) [原生历史](../product/workbench.md) 默认三列、加宽提交图、引用细线、长引用省略并移除引用横滚、轨道色头像与合并圆点。依赖 GK-029、GK-030、GK-033 | TestGraphKeepsAuthorAvatars、TestConsecutiveMergeNodes、TestHistoryColumnMenu、TestTabsAndScrollbars、TestWideGraphKeepsCommitColumnsVisible、TestColumnDrag 通过。Windows 96 DPI 实测 1440 × 820 和 540 × 740。 |
+| GK-037 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) [原生历史](../product/workbench.md) 默认按提交时间排列，表头可切换拓扑优先。复用共同父提交轨道，压缩行高与轨距，跨页维持选择和连线。依赖 GK-009、GK-036 | TestInterleavedHistory、TestHistoryOrderKeepsSelection、TestMergeReusesPendingParent、TestPagedGraphMatchesWholeHistory 通过。Windows 96 DPI 实测 AutoGPT 1640 × 940 及 540 × 740。 |
 
 ## 更新规则
 

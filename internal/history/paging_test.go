@@ -4,8 +4,58 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
+	"time"
 )
+
+func TestInterleavedHistory(t *testing.T) {
+	repo, git := testRepo(t)
+	t.Setenv("GIT_AUTHOR_DATE", "2024-01-01T00:00:00Z")
+	commit := func(subject, date string) {
+		t.Helper()
+		t.Setenv("GIT_COMMITTER_DATE", "2025-01-01T"+date+":00Z")
+		git("commit", "--allow-empty", "-m", subject)
+	}
+	commit("base", "09:00")
+	git("branch", "topic")
+	commit("main older", "10:00")
+	commit("main latest", "12:00")
+	git("switch", "topic")
+	commit("topic change", "11:00")
+	rows, err := Read(t.Context(), repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var subjects []string
+	for _, c := range rows {
+		subjects = append(subjects, c.Subject)
+	}
+	if !slices.Equal(subjects, []string{"main latest", "topic change", "main older", "base"}) {
+		t.Errorf("date order: %v", subjects)
+	}
+	want := time.Date(2025, 1, 1, 12, 0, 0, 0, time.UTC).Local().Format("2006-01-02 15:04")
+	if len(rows) == 0 || rows[0].Date != want {
+		t.Errorf("expected local commit time %s, got %v", want, rows)
+	}
+	for _, order := range []Order{DateOrder, TopoOrder} {
+		all, err := order.Read(t.Context(), repo)
+		if err != nil || len(all) != 4 {
+			t.Fatalf("order %d: %v, %v", order, all, err)
+		}
+		if order == TopoOrder && (all[1].Subject != "main older" || all[2].Subject != "topic change") {
+			t.Fatalf("topological grouping: %v", all)
+		}
+		paged := all[:1:1]
+		err = order.Continue(t.Context(), repo, 1, all[0].ID, func(batch []Commit) error {
+			paged = append(paged, batch...)
+			return nil
+		})
+		if err != nil || !reflect.DeepEqual(paged, all) {
+			t.Errorf("order %d: resumed %v, want %v, %v", order, paged, all, err)
+		}
+	}
+}
 
 func TestContinueHistory(t *testing.T) {
 	repo, git := testRepo(t)

@@ -129,19 +129,67 @@ func TestGraphKeepsAuthorAvatars(t *testing.T) {
 			if avatar.Width <= 0 || avatar.X+avatar.Width > message.X || avatar.Y > message.Y+message.Height || avatar.Y+avatar.Height < message.Y {
 				t.Errorf("width %d: graph avatar %q at %v missing or misaligned with %q at %v", width, initial, avatar, subject, message)
 			}
+			accent := color(item.lane)
 			filled, edge := false, false
+			var ring, connector gfx.Rect
 			for _, p := range snapshot.Primitives {
-				if p.Bounds.Y == avatar.Y+2 && p.Radius == 9 && p.Color == authorShade(item.commit.Author) {
+				if p.Bounds.Y == avatar.Y+2 && p.Radius == 9 && p.Color == accent.Mix(gfx.RGB24(0xffffff), 0.35) {
 					filled = true
+				}
+				if p.Bounds.Y == avatar.Y && p.Radius == 11 && p.Color == accent {
+					ring = p.Bounds
+				}
+				if p.Bounds.Y == avatar.Y+11 && p.Bounds.Height == 1 && p.Color == accent.WithAlpha(0.45) {
+					connector = p.Bounds
 				}
 				if p.Bounds.Y == avatar.Y && p.Bounds.Width == 2 && p.Bounds.Height == 22 &&
 					p.Bounds.Right() <= message.X && p.Bounds.X > avatar.X && p.Color == color(item.lane) {
 					edge = true
 				}
 			}
-			if !filled || !edge {
-				t.Errorf("width %d: avatar %q fill=%t, lane edge=%t", width, initial, filled, edge)
+			if !filled || ring.Width != 22 || !edge || (connector.Width > 0) != (item.commit.Refs != "") {
+				t.Errorf("width %d: avatar %q fill=%t, ring=%v, lane edge=%t, connector=%v", width, initial, filled, ring, edge, connector)
 			}
+			if connector.Width > 0 && (connector.X >= ring.X || connector.Right() != ring.X+11) {
+				t.Errorf("connector %v missed node %v", connector, ring)
+			}
+		}
+	}
+	clickLabel(t, s, "second")
+	for _, p := range s.Snapshot().Primitives {
+		if p.Radius == 15 && p.Bounds.Width == 30 && p.Color == color(1).Mix(gfx.RGB24(0xffffff), 0.35) {
+			return
+		}
+	}
+	t.Error("detail avatar did not follow the selected lane")
+}
+
+func TestConsecutiveMergeNodes(t *testing.T) {
+	w := newWorkspace("", "test", "")
+	w.current.path = "sample"
+	w.history = w.historyView([]history.Commit{
+		{ID: "merge-2", Subject: "latest merge", Author: "Rae", Parents: []string{"merge-1", "topic-2"}},
+		{ID: "merge-1", Subject: "earlier merge", Author: "Rae", Parents: []string{"base", "topic-1"}},
+		{ID: "base", Subject: "base commit", Author: "Rae"},
+	}, func(context.Context, string, string) (history.Detail, error) { return history.Detail{}, nil })
+	s := openSession(t, w)
+	for _, subject := range []string{"latest merge", "earlier merge"} {
+		clickLabel(t, s, subject)
+		selected, err := s.Locate(subject)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var dots, outlines int
+		for _, p := range s.Snapshot().Primitives {
+			if p.Color == color(0) && p.Bounds.Width == 12 && p.Radius == 6 {
+				dots++
+			}
+			if p.Color == ink && p.Radius == 8 && p.Bounds.Y+8 == selected.Bounds.Y+rowHeight/2 {
+				outlines++
+			}
+		}
+		if dots != 2 || outlines != 1 {
+			t.Errorf("%s: got %d merge dots and %d selection outlines", subject, dots, outlines)
 		}
 	}
 }
@@ -674,6 +722,7 @@ func TestWideGraphKeepsCommitColumnsVisible(t *testing.T) {
 	}
 	w := newWorkspace("", "test", "")
 	w.current.path = "wide"
+	w.columns.showAuthor, w.columns.showDate = true, true
 	w.history = w.historyView(commits, func(context.Context, string, string) (history.Detail, error) { return history.Detail{}, nil })
 	s := openSession(t, w)
 	height := 660
@@ -704,11 +753,13 @@ func TestWideGraphKeepsCommitColumnsVisible(t *testing.T) {
 	checkWidth(540, "summary 1", "A. Developer", "2026-01-10")
 	checkWidth(800, "summary 1", "A. Developer", "2026-01-10")
 	checkWidth(1440, "summary 1", "summary 14", "A. Developer", "2026-01-10")
-	// With a 32px row and a persistent header, 22 visible rows need a taller viewport.
+	// The 28px rows leave room for 17 full commits above the graph scrollbar.
+	checkWidth(1440, "summary 16")
 	height = 900
 	checkWidth(1440, "summary 1", "summary 21", "A. Developer", "2026-01-10")
 	height = 660
-	checkWidth(1440, "summary 1", "summary 14")
+	w.columns.showAuthor, w.columns.showDate = false, false
+	checkWidth(1440, "summary 1", "summary 14", "轨道 1–13 / 90")
 	for _, name := range []string{"左移", "右移"} {
 		if _, err := s.Locate(name); err == nil {
 			t.Fatalf("obsolete button %s", name)
@@ -718,15 +769,19 @@ func TestWideGraphKeepsCommitColumnsVisible(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	divider, err := s.Locate("调整提交图列宽")
+	if err != nil || bar.Bounds.Right() != divider.Bounds.X || bar.Bounds.Width != 320 {
+		t.Fatalf("graph bar %v misaligned with divider %v: %v", bar.Bounds, divider.Bounds, err)
+	}
 	if err := s.Click(bar.Bounds.X+bar.Bounds.Width-2, bar.Bounds.Y+4); err != nil {
 		t.Fatal(err)
 	}
-	waitLabel(t, s, "轨道 11–20 / 90")
+	waitLabel(t, s, "轨道 14–26 / 90")
 	if err := s.ClickLabel("summary 1"); err != nil {
 		t.Fatal(err)
 	}
 	waitLabel(t, s, "tip-1")
-	waitLabel(t, s, "轨道 2–11 / 90")
+	waitLabel(t, s, "轨道 2–14 / 90")
 	if err := s.Scroll(gfx.ScrollEvent{X: 410, Y: 220, DeltaY: 38 * rowHeight, Precise: true}); err != nil {
 		t.Fatal(err)
 	}
@@ -735,8 +790,8 @@ func TestWideGraphKeepsCommitColumnsVisible(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitLabel(t, s, "tip-40")
-	waitLabel(t, s, "轨道 32–41 / 90")
-	checkWidth(540, "summary 40", "tip-40", "轨道 38–41 / 90")
+	waitLabel(t, s, "轨道 29–41 / 90")
+	checkWidth(540, "summary 40", "tip-40", "轨道 33–41 / 90")
 	bar, err = s.Locate("提交图水平滚动条")
 	if err != nil {
 		t.Fatal(err)
@@ -746,11 +801,11 @@ func TestWideGraphKeepsCommitColumnsVisible(t *testing.T) {
 	if err := s.Click(b.X+2, b.Y+4); err != nil {
 		t.Fatal(err)
 	}
-	waitLabel(t, s, "轨道 34–37 / 90")
+	waitLabel(t, s, "轨道 24–32 / 90")
 	if err := s.Click(b.X+2, b.Y+4); err != nil {
 		t.Fatal(err)
 	}
-	waitLabel(t, s, "轨道 30–33 / 90")
+	waitLabel(t, s, "轨道 15–23 / 90")
 	if err := s.Press(b.X+40, b.Y+4); err != nil {
 		t.Fatal(err)
 	}
@@ -760,7 +815,7 @@ func TestWideGraphKeepsCommitColumnsVisible(t *testing.T) {
 	if err := s.Release(b.X, b.Y+4); err != nil {
 		t.Fatal(err)
 	}
-	waitLabel(t, s, "轨道 1–4 / 90")
+	waitLabel(t, s, "轨道 1–9 / 90")
 }
 
 func waitBranch(t *testing.T, s *headless.Session, want string) {

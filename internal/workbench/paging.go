@@ -58,13 +58,13 @@ type pageJob struct {
 func (h *historyPage) startPages(w *workspace) {
 	p := &h.paging
 	p.paused, p.err = false, nil
-	repo, offset, last := h.repo, len(h.commits), h.commits[len(h.commits)-1].ID
+	key, offset, last := w.current, len(h.commits), h.commits[len(h.commits)-1].ID
 	wake := ui.CurrentPage().GetInvalidator()
 	job := &pageJob{activation: w.activation, batches: make(chan []history.Commit, 1), resume: make(chan struct{}, 1)}
 	job.load = ui.NewEffect[struct{}, int](func(ctx context.Context) (struct{}, error) {
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
-		err := history.Continue(ctx, repo, offset, last, func(batch []history.Commit) error {
+		err := key.order.Continue(ctx, key.path, offset, last, func(batch []history.Commit) error {
 			select {
 			case <-ctx.Done():
 				return ctx.Err()

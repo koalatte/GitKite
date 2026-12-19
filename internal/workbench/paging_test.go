@@ -65,6 +65,54 @@ func TestLocateBeyondFirstPage(t *testing.T) {
 	}
 }
 
+func TestHistoryOrderKeepsSelection(t *testing.T) {
+	repo, git := menuRepo(t)
+	commit := func(name, date string) {
+		t.Helper()
+		t.Setenv("GIT_COMMITTER_DATE", "2025-02-01T"+date+":00Z")
+		git("commit", "--allow-empty", "-m", name)
+	}
+	commit("base", "09:00")
+	git("branch", "side")
+	commit("older main", "10:00")
+	commit("newer main", "12:00")
+	git("switch", "side")
+	commit("side change", "11:00")
+	selected, err := history.ResolveHead(t.Context(), repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := newWorkspace(repo, "dev", "")
+	s := openSession(t, w)
+	waitLabel(t, s, "side change")
+	check := func(order history.Order, second, third string) {
+		t.Helper()
+		waitLabel(t, s, selected)
+		a, err := s.Locate(second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := s.Locate(third)
+		if err != nil || b.Bounds.Y-a.Bounds.Y != 28 || w.current.order != order {
+			t.Fatalf("order %d: %s %v, %s %v, %v", w.current.order, second, a.Bounds, third, b.Bounds, err)
+		}
+	}
+	clickLabel(t, s, "side change")
+	check(history.DateOrder, "side change", "older main")
+	if err := s.RightClickLabel("调整提交图列宽"); err != nil {
+		t.Fatal(err)
+	}
+	clickLabel(t, s, "拓扑优先")
+	check(history.TopoOrder, "older main", "side change")
+	clickLabel(t, s, "刷新")
+	check(history.TopoOrder, "older main", "side change")
+	if err := s.RightClickLabel("提交历史表头"); err != nil {
+		t.Fatal(err)
+	}
+	clickLabel(t, s, "时间优先")
+	check(history.DateOrder, "side change", "older main")
+}
+
 func TestPagedGraphMatchesWholeHistory(t *testing.T) {
 	commits := []history.Commit{
 		{ID: "merge", Parents: []string{"a", "b"}}, {ID: "a", Parents: []string{"root"}},

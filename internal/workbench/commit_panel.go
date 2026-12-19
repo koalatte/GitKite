@@ -126,7 +126,7 @@ func (p *commitPanel) pendingRow(w *workspace, h *historyPage, c columnWidths) {
 			ui.Text("工作区").Width(c.refs).Color(mint).FontSize(12)
 		}
 		if c.graph > 0 {
-			ui.Row().Width(c.graph).PadLeft(4).Children(func() { ui.Icon(commitIcon).Size(18, 18).Color(mint) })
+			ui.Row().Width(c.graph).PadLeft(firstLaneX - 9).Children(func() { ui.Icon(commitIcon).Size(18, 18).Color(mint) })
 		}
 		ui.Text(fmt.Sprintf("待提交 · %d 个文件", p.state.Count)).FontSize(13).Color(secondary).Ellipsis()
 		ui.Spacer()
