@@ -250,8 +250,9 @@ func (h *historyPage) historyRows(w *workspace, columns columnWidths, width, con
 				referenceBadge(c.Refs, color(row.Lane), columns.refs)
 			}
 		})
+		photo := w.avatars.photo(h.photoKeys[r.Index], c.Email)
 		ui.Row().Size(columns.graph, rowHeight).Shrink(0).Draw(func(d *ui.DrawContext) {
-			drawRow(d, row, h.first, count, authorInitial(c.Author), w.avatars.images[h.photoKeys[r.Index]], active)
+			drawRow(d, row, h.first, count, authorInitial(c.Author), photo, active)
 		})
 		scrollingText(c.Subject, h.subjectWidth, h.scroll.x, false, ink)
 		if columns.author > 0 {

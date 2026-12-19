@@ -172,7 +172,7 @@ func (p *detailPanel) metadata(c history.Commit, h *historyPage, w *workspace) {
 			ui.Text(c.Refs).Ellipsis().Color(blue).FontSize(12)
 		}
 		ui.Row().Gap(9).Items(ui.Center).Children(func() {
-			authorIcon(c.Author, w.avatars.images[w.avatars.path(c.Email)])
+			authorIcon(c.Author, w.avatars.photo(w.avatars.path(c.Email), c.Email))
 			ui.Column().Grow(1).Width(0).Gap(2).Children(func() {
 				ui.Text(c.Author).FontSize(13).Bold().Ellipsis()
 				ui.Text(c.Email).FontSize(12).Muted().Ellipsis()

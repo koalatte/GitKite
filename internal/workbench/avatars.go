@@ -19,10 +19,13 @@ import (
 	"github.com/vivaui/viva/ui"
 )
 
-// Author photos are local to the user. Never use a repository email as a path.
+// Local overrides and downloaded avatars have separate lifetimes.
 type avatarBook struct {
 	dir    string
 	images map[string]gfx.Bitmap
+	online bool
+	remote map[string]*remoteAvatar
+	client avatarClient
 }
 
 func (a *avatarBook) path(email string) string {
@@ -52,6 +55,10 @@ func readPhoto(name string) (*image.RGBA, error) {
 		return nil, err
 	}
 	defer f.Close()
+	return decodePhoto(f)
+}
+
+func decodePhoto(f io.Reader) (*image.RGBA, error) {
 	const limit = 10 << 20
 	data, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil {

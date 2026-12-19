@@ -136,6 +136,11 @@ func (w *workspace) repositories(m *ui.MenuItems) {
 	if w.current.path != "" && m.Item("返回主页").Icon(homeIcon).Clicked() {
 		ui.After(w.newTab)
 	}
+	if m.Item("自动加载作者头像").Checked(w.avatars.online).Description("GitHub 用户标识或 Gravatar 邮箱哈希").Clicked() {
+		if err := w.avatars.toggleOnline(); err != nil {
+			w.messages.Show("头像设置保存失败", err.Error(), ui.ToastError)
+		}
+	}
 	if len(w.recent) > 0 {
 		m.Separator()
 		m.Label("最近打开")

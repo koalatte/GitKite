@@ -63,6 +63,7 @@ func Run(repo, version string) error {
 		file = filepath.Join(dir, "GitKite", "recent.json")
 	}
 	w := newWorkspace(repo, version, file)
+	w.avatars.initOnline()
 	return desktop.Run(w.config(), w.page())
 }
 
