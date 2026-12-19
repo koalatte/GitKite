@@ -7,52 +7,84 @@ import (
 
 // Zero means automatic. Keep preferred widths separate from the clamped
 // layout so a temporary resize or a hidden side pane never loses them.
-type columnWidths struct{ refs, graph, author, date float32 }
+type columnWidths struct{ refs, graph, author, date, sha float32 }
+
 type columnSettings struct {
-	preferred     columnWidths
-	active        string
-	origin, start float32
+	preferred                        columnWidths
+	active                           string
+	origin, start                    float32
+	menu                             bool
+	hideRefs, hideGraph, hideMessage bool
+	hideAuthor, hideDate, showSHA    bool
 }
 
-func (settings *columnSettings) layout(width float32, automaticGraph float32) columnWidths {
-	pref := settings.preferred
-	result := columnWidths{refs: min(158, max(78, width*0.19)), graph: automaticGraph}
-	if width >= 445 && width-result.graph-result.refs >= 240 {
-		result.date = 106
+const headerTools = 52
+
+func (c columnWidths) occupied() float32 {
+	total := float32(11 + 18 + headerTools)
+	for _, w := range []float32{c.refs, c.graph, c.author, c.date, c.sha} {
+		if w > 0 {
+			total += w + 8
+		}
 	}
-	if width >= 655 && width-result.graph-result.refs >= 360 {
-		result.author = 95
+	return total
+}
+
+func (s *columnSettings) minimumMessage() float32 {
+	if s.hideMessage {
+		return 0
 	}
-	// Leave room for the message and the search button in every layout.
-	remaining := width - 29 - 16 - 92
-	if result.date > 0 {
-		remaining -= 8
+	return 70
+}
+
+func (s *columnSettings) layout(width float32, automaticGraph float32) columnWidths {
+	var c columnWidths
+	if !s.hideRefs {
+		c.refs = min(158, max(78, width*0.19))
 	}
-	if result.author > 0 {
-		remaining -= 8
+	if !s.hideGraph {
+		c.graph = automaticGraph
 	}
-	if pref.refs > 0 {
-		result.refs = pref.refs
+	if !s.hideDate && (s.hideMessage || width >= 445 && width-c.graph-c.refs >= 240) {
+		c.date = 106
 	}
-	if pref.graph > 0 {
-		result.graph = pref.graph
+	if !s.hideAuthor && (s.hideMessage || width >= 655 && width-c.graph-c.refs >= 360) {
+		c.author = 95
 	}
-	if result.date > 0 && pref.date > 0 {
-		result.date = pref.date
+	if s.showSHA {
+		c.sha = 70
 	}
-	if result.author > 0 && pref.author > 0 {
-		result.author = pref.author
+	for _, col := range []struct {
+		width *float32
+		pref  float32
+	}{
+		{&c.refs, s.preferred.refs}, {&c.graph, s.preferred.graph}, {&c.author, s.preferred.author}, {&c.date, s.preferred.date}, {&c.sha, s.preferred.sha},
+	} {
+		if *col.width > 0 && col.pref > 0 {
+			*col.width = col.pref
+		}
 	}
-	overflow := max(0, result.refs+result.graph+result.author+result.date-remaining)
+	overflow := c.occupied() + s.minimumMessage() - width
 	for _, entry := range []struct {
 		value   *float32
 		minimum float32
-	}{{&result.date, 68}, {&result.author, 55}, {&result.refs, 68}, {&result.graph, 50}} {
+	}{
+		{&c.date, 68}, {&c.author, 55}, {&c.refs, 60}, {&c.graph, 44}, {&c.sha, 58},
+	} {
+		if overflow <= 0 {
+			break
+		}
 		delta := min(overflow, max(0, *entry.value-entry.minimum))
 		*entry.value -= delta
 		overflow -= delta
 	}
-	return result
+	for _, col := range []*float32{&c.author, &c.date, &c.refs} {
+		if overflow > 0 && *col > 0 {
+			overflow -= *col + 8
+			*col = 0
+		}
+	}
+	return c
 }
 
 func (s *columnSettings) divider(label string, preferred *float32, value, minimum, extra, direction float32) {
@@ -87,21 +119,20 @@ func (s *columnSettings) divider(label string, preferred *float32, value, minimu
 }
 
 func (s *columnSettings) header(c columnWidths, width float32, search *commitSearch) {
-	extra := width - 29 - 16 - 92 - c.refs - c.graph
-	if c.author > 0 {
-		extra -= c.author + 8
-	}
-	if c.date > 0 {
-		extra -= c.date + 8
-	}
+	extra := width - c.occupied() - s.minimumMessage()
 	heading().PadLeft(11).PadRight(18).Gap(0).Children(func() {
-		ui.Text("分支 / 标签").Width(c.refs).Shrink(0).FontSize(12).Color(secondary)
-		s.divider("调整分支标签列宽", &s.preferred.refs, c.refs, 68, extra, 1)
-		ui.Text("提交图").Width(c.graph).Shrink(0).FontSize(12).Color(secondary)
-		s.divider("调整提交图列宽", &s.preferred.graph, c.graph, 50, extra, 1)
-		ui.Text("提交信息").Width(0).Grow(1).Ellipsis().FontSize(12).Color(secondary)
-		if tool("搜索提交信息", searchIcon, true).Size(24, 24).Tooltip("搜索提交信息或作者  Ctrl+F").Clicked() {
-			search.toggle()
+		if c.refs > 0 {
+			ui.Text("分支 / 标签").Width(c.refs).Shrink(0).FontSize(12).Color(secondary).Ellipsis()
+			s.divider("调整分支标签列宽", &s.preferred.refs, c.refs, 60, extra, 1)
+		}
+		if c.graph > 0 {
+			ui.Text("提交图").Width(c.graph).Shrink(0).FontSize(12).Color(secondary)
+			s.divider("调整提交图列宽", &s.preferred.graph, c.graph, 44, extra, 1)
+		}
+		if s.hideMessage {
+			ui.Spacer()
+		} else {
+			ui.Text("提交信息").Width(0).Grow(1).Ellipsis().FontSize(12).Color(secondary)
 		}
 		if c.author > 0 {
 			s.divider("调整作者列宽", &s.preferred.author, c.author, 55, extra, -1)
@@ -111,5 +142,46 @@ func (s *columnSettings) header(c columnWidths, width float32, search *commitSea
 			s.divider("调整时间列宽", &s.preferred.date, c.date, 68, extra, -1)
 			ui.Text("时间").Width(c.date).Shrink(0).TextEnd().FontSize(12).Color(secondary)
 		}
+		if c.sha > 0 {
+			s.divider("调整 SHA 列宽", &s.preferred.sha, c.sha, 58, extra, -1)
+			ui.Text("SHA").Width(c.sha).Shrink(0).FontSize(12).Color(secondary)
+		}
+		if tool("搜索提交信息", searchIcon, true).Size(26, 26).Tooltip("搜索提交信息或作者  Ctrl+F").Clicked() {
+			search.toggle()
+		}
+		button := tool("历史列设置", gearIcon, true).Size(26, 26)
+		if button.Clicked() {
+			s.menu = !s.menu
+		}
+		ui.Menu(button, &s.menu, s.options)
 	})
+}
+
+func (s *columnSettings) options(menu *ui.MenuItems) {
+	columns := []struct {
+		label   string
+		flag    *bool
+		visible bool
+	}{
+		{"分支 / 标签", &s.hideRefs, !s.hideRefs}, {"提交图", &s.hideGraph, !s.hideGraph},
+		{"提交信息", &s.hideMessage, !s.hideMessage}, {"作者", &s.hideAuthor, !s.hideAuthor},
+		{"时间", &s.hideDate, !s.hideDate}, {"SHA", &s.showSHA, s.showSHA},
+	}
+	count := 0
+	for _, col := range columns {
+		if col.visible {
+			count++
+		}
+	}
+	for _, col := range columns {
+		if menu.Item(col.label).Checked(col.visible).Disabled(col.visible && count == 1).Clicked() {
+			*col.flag = !*col.flag
+			ui.CurrentFrame().RequestRelayout()
+		}
+	}
+	menu.Separator()
+	if menu.Item("恢复默认列").Clicked() {
+		*s = columnSettings{}
+		ui.CurrentFrame().RequestRelayout()
+	}
 }

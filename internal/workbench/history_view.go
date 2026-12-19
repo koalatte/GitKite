@@ -110,6 +110,7 @@ func (h *historyPage) view(w *workspace) {
 	h.updatePaging(w)
 	bounds := ui.PageBounds()
 	if bounds != h.bounds {
+		h.diff.keepVisibleChange()
 		h.bounds = bounds
 		ui.CurrentFrame().RequestRelayout()
 	}
@@ -242,10 +243,14 @@ func (h *historyPage) historyList(w *workspace, width float32) {
 	ui.Column().Height(0).Grow(1).Children(func() {
 		h.historyRows(w, columns, width, selected, count)
 	})
-	if h.refWidth > int(columns.refs) || count < h.lanes {
+	if columns.refs > 0 && h.refWidth > int(columns.refs) || columns.graph > 0 && count < h.lanes {
 		ui.Row().Height(12).PadLeft(11).Gap(8).Shrink(0).Children(func() {
-			h.refBar.view("分支标签水平滚动条", columns.refs, &h.refOffset, int(columns.refs), h.refWidth)
-			h.laneBar.view("提交图水平滚动条", columns.graph, &h.first, count, h.lanes)
+			if columns.refs > 0 {
+				h.refBar.view("分支标签水平滚动条", columns.refs, &h.refOffset, int(columns.refs), h.refWidth)
+			}
+			if columns.graph > 0 {
+				h.laneBar.view("提交图水平滚动条", columns.graph, &h.first, count, h.lanes)
+			}
 		})
 	}
 }
@@ -254,7 +259,7 @@ func (h *historyPage) historyRows(w *workspace, columns columnWidths, width floa
 	today := time.Now().Format("2006-01-02")
 	area := ui.List(&h.list, len(h.commits), func(r ui.ListRow) {
 		active := r.Index == selected
-		r.Element.Height(rowHeight).Width(width).PadRight(18).Gap(8).Items(ui.Center)
+		r.Element.Height(rowHeight).Width(width).PadRight(18 + headerTools).Gap(8).Items(ui.Center)
 		if active {
 			r.Element.Background(selectedBG)
 			if h.comparison != nil && h.comparison.stash && r.Element.Clicked() {
@@ -266,26 +271,38 @@ func (h *historyPage) historyRows(w *workspace, columns columnWidths, width floa
 		if active {
 			stripe.Background(blue)
 		}
-		photo := w.avatars.photo(h.photoKeys[r.Index], c.Email)
-		accent := color(row.Lane)
-		ui.Row().Height(rowHeight).Shrink(0).Gap(8).Items(ui.Center).Draw(func(d *ui.DrawContext) {
-			drawLaneBand(d, accent)
-		}).Children(func() {
-			if c.Refs != "" {
-				parseBadge(c.Refs).view(c.Refs, accent, columns.refs, float32(h.refOffset))
-			} else {
-				ui.Row().Width(columns.refs).Shrink(0)
-			}
-			ui.Row().Size(columns.graph, rowHeight).Shrink(0).Draw(func(d *ui.DrawContext) {
-				drawRow(d, row, h.first, count, c.Author, photo, active)
+		if columns.refs+columns.graph > 0 {
+			accent := color(row.Lane)
+			ui.Row().Height(rowHeight).Shrink(0).Gap(8).Items(ui.Center).Draw(func(d *ui.DrawContext) {
+				drawLaneBand(d, accent)
+			}).Children(func() {
+				if columns.refs > 0 && c.Refs != "" {
+					parseBadge(c.Refs).view(c.Refs, accent, columns.refs, float32(h.refOffset))
+				} else if columns.refs > 0 {
+					ui.Row().Width(columns.refs).Shrink(0)
+				}
+				if columns.graph == 0 {
+					return
+				}
+				photo := w.avatars.photo(h.photoKeys[r.Index], c.Email)
+				ui.Row().Size(columns.graph, rowHeight).Shrink(0).Draw(func(d *ui.DrawContext) {
+					drawRow(d, row, h.first, count, c.Author, photo, active)
+				})
 			})
-		})
-		ui.Text(c.Subject).Width(0).Grow(1).FontSize(13).Color(ink).Ellipsis().OverflowTooltip(c.Subject)
+		}
+		if w.columns.hideMessage {
+			ui.Spacer()
+		} else {
+			ui.Text(c.Subject).Width(0).Grow(1).FontSize(13).Color(ink).Ellipsis().OverflowTooltip(c.Subject)
+		}
 		if columns.author > 0 {
 			ui.Text(c.Author).Width(columns.author).Shrink(0).Ellipsis().FontSize(12).Muted()
 		}
 		if columns.date > 0 {
 			ui.Text(strings.Replace(c.Date, today+" ", "今天  ", 1)).Width(columns.date).Shrink(0).TextEnd().FontSize(12).Muted()
+		}
+		if columns.sha > 0 {
+			ui.Text(shortID(c.ID)).Width(columns.sha).Shrink(0).Mono().FontSize(12).Color(blue).OverflowTooltip(c.ID)
 		}
 		ui.ContextMenu(r.Element, func(menu *ui.MenuItems) { h.commitMenu(w, menu, c) })
 	}).Label("提交历史").Grow(1)
@@ -393,7 +410,7 @@ func (h *historyPage) statusbar(w *workspace) {
 		}
 		if h.diff.key.id != "" {
 			ui.Text("Esc  返回历史").Muted().FontSize(12)
-		} else if h.count < h.lanes {
+		} else if !w.columns.hideGraph && h.count < h.lanes {
 			ui.Text(fmt.Sprintf("轨道 %d–%d / %d", h.first+1, h.first+h.count, h.lanes)).FontSize(12).Muted()
 		}
 	})

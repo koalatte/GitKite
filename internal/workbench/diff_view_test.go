@@ -1,0 +1,172 @@
+package workbench
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/vivaui/viva/ui"
+	"gitkite/internal/history"
+)
+
+func TestDiffControls(t *testing.T) {
+	w := newWorkspace("", "test", "")
+	w.current.path = "sample"
+	h := &historyPage{repo: "sample", diff: newDiffView(), commits: []history.Commit{{ID: "id"}}}
+	h.diff.load = ui.NewEffectKeyed(func(context.Context, diffRequest) (history.Patch, error) {
+		return history.Patch{Text: "diff --git a/file b/file\nindex aaa..bbb 100644\n--- a/file\n+++ b/file\n@@ -1,2 +1,2 @@\n same\n-old\n+new\n@@ -22 +22 @@\n-end\n+last\n"}, nil
+	})
+	h.diff.key = diffRequest{repo: h.repo, id: "id", file: history.Change{Path: "file"}}
+	w.history = func() { h.diffContent(820, w.activation) }
+	s := openSession(t, w)
+	waitLabel(t, s, "+last")
+	for _, label := range s.Snapshot().Labels {
+		switch label.Value {
+		case "双栏对比", "单栏对比", "改动附近", "显示全文", "返回历史":
+			t.Fatalf("unexpected text on diff button: %s", label.Value)
+		}
+		if strings.Contains(label.Value, "diff --git") || strings.HasPrefix(label.Value, "@@") {
+			t.Fatalf("patch header visible: %s", label.Value)
+		}
+	}
+	y := func(text string) float32 {
+		t.Helper()
+		for _, l := range s.Snapshot().Labels {
+			if l.Value == text {
+				return l.Bounds.Y
+			}
+		}
+		t.Fatalf("missing %s", text)
+		return 0
+	}
+	if y("-old") != y("+new") {
+		t.Fatal("expected aligned replacement")
+	}
+	clickLabel(t, s, "单栏对比")
+	if y("-old") >= y("+new") {
+		t.Fatal("expected unified order")
+	}
+	if y(" same") >= y("-old") {
+		t.Fatal("missing preceding context")
+	}
+	if _, err := s.Locate("差异缩略图"); err != nil {
+		t.Fatal(err)
+	}
+	clickLabel(t, s, "隐藏缩略图")
+	if _, err := s.Locate("差异缩略图"); err == nil {
+		t.Fatal("minimap still visible")
+	}
+	clickLabel(t, s, "显示缩略图")
+	clickLabel(t, s, "下一处变更")
+	waitLabel(t, s, "2 / 2")
+	clickLabel(t, s, "上一处变更")
+	waitLabel(t, s, "1 / 2")
+	if err := s.Keys("f7"); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "2 / 2")
+	clickLabel(t, s, "双栏对比")
+	if y("-old") != y("+new") {
+		t.Fatal("split lost")
+	}
+}
+
+func TestFullDiffNavigation(t *testing.T) {
+	repo, git := menuRepo(t)
+	lines := make([]string, 180)
+	for i := range lines {
+		lines[i] = fmt.Sprintf("line %03d", i+1)
+	}
+	commit := func(msg string) {
+		if err := os.WriteFile(filepath.Join(repo, "long.txt"), []byte(strings.Join(lines, "\n")), 0600); err != nil {
+			t.Fatal(err)
+		}
+		git("add", "--", "long.txt")
+		git("commit", "-m", msg)
+	}
+	commit("initial")
+	lines[14], lines[154] = "first edit", "second edit"
+	commit("updates")
+	w := newWorkspace(repo, "test", "")
+	s := openSession(t, w)
+	if err := s.Resize(1440, 820); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "long.txt")
+	clickLabel(t, s, "long.txt")
+	waitLabel(t, s, "+second edit")
+	waitLabel(t, s, "line 012")
+	absent := func(text string) {
+		t.Helper()
+		for _, l := range s.Snapshot().Labels {
+			if strings.Contains(l.Value, text) {
+				t.Fatalf("unexpected %q", text)
+			}
+		}
+	}
+	absent("line 011")
+	clickLabel(t, s, "显示全文")
+	waitLabel(t, s, "+first edit")
+	waitLabel(t, s, "line 011")
+	absent("+second edit")
+	clickLabel(t, s, "下一处变更")
+	waitLabel(t, s, "+second edit")
+	absent("+first edit")
+	clickLabel(t, s, "单栏对比")
+	waitLabel(t, s, "+second edit")
+	clickLabel(t, s, "显示空白字符")
+	waitLabel(t, s, "+second·edit")
+	clickLabel(t, s, "隐藏空白字符")
+	if err := s.Resize(540, 510); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "+second edit")
+	if err := s.Resize(1440, 820); err != nil {
+		t.Fatal(err)
+	}
+	clickLabel(t, s, "上一处变更")
+	waitLabel(t, s, "+first edit")
+	m, err := s.Locate("差异缩略图")
+	if err != nil {
+		t.Fatal(err)
+	}
+	x, y := m.Bounds.X+5, m.Bounds.Y+m.Bounds.Height/2
+	if err := s.Click(x, y); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "line 090")
+	if err := s.Press(x, y); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Move(x, m.Bounds.Bottom()-2); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Release(x, m.Bounds.Bottom()-2); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "line 180")
+	clickLabel(t, s, "改动附近")
+	waitLabel(t, s, "+second edit")
+	waitLabel(t, s, "2 / 2")
+	absent("line 180")
+	if err := s.Resize(540, 510); err != nil {
+		t.Fatal(err)
+	}
+	clickLabel(t, s, "显示全文")
+	waitLabel(t, s, "+second edit")
+	// The minimum window fits only two rows above the selected deletion.
+	// Navigate to line 151 in the full file using the map.
+	m, err = s.Locate("差异缩略图")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Click(m.Bounds.X+4, m.Bounds.Y+151.0/182*m.Bounds.Height); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "line 151")
+	clickLabel(t, s, "上一处变更")
+	waitLabel(t, s, "+first edit")
+}

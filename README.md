@@ -17,7 +17,7 @@ go run ./tools/build build
 ./bin/gitkite.exe
 ~~~
 
-双击 `bin/gitkite.exe` 进入主页。点击「选择文件夹」、按 Ctrl+O、拖入仓库文件夹，或点击最近打开的仓库。仓库有提交时显示历史列表和提交图。空仓库可在首次提交后点击「刷新」。
+双击 `bin/gitkite.exe` 进入主页。点击「选择文件夹」、按 Ctrl+O、拖入仓库文件夹，或点击最近打开的仓库。历史表头右侧可搜索和设置可见列。单栏和双栏对比都能查看全文或改动附近的上下文，通过缩略图和上下箭头定位。
 
 传入路径可直接打开指定仓库，例如 `./bin/gitkite.exe "D:/path/to/repo"`。在 PowerShell 中使用 `./bin/gitkite.exe -summary . | Out-String` 和 `./bin/gitkite.exe -version | Out-String` 查看摘要与版本。运行 `go run ./tools/build release -version 0.1.0-dev` 会检查代码，在同一位置生成发布版，验证后写入 SHA-256 校验文件。
 

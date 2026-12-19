@@ -298,3 +298,40 @@ func TestLocalAvatar(t *testing.T) {
 		t.Fatal("photo still stored")
 	}
 }
+
+func TestHistoryColumnMenu(t *testing.T) {
+	repo, git := menuRepo(t)
+	git("commit", "--allow-empty", "-m", "sample")
+	w := newWorkspace(repo, "test", "")
+	s := openSession(t, w)
+	if err := s.Resize(1440, 820); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "提交图")
+	menu := func(name string) {
+		t.Helper()
+		clickLabel(t, s, "历史列设置")
+		clickLabel(t, s, name)
+	}
+	menu("SHA")
+	waitLabel(t, s, "SHA")
+	menu("提交图")
+	if _, err := s.Locate("调整提交图列宽"); err == nil {
+		t.Fatal("graph divider still visible")
+	}
+	menu("提交信息")
+	menu("作者")
+	menu("时间")
+	menu("分支 / 标签")
+	if err := s.Resize(540, 510); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "SHA")
+	clickLabel(t, s, "搜索提交信息")
+	if err := s.Type("sample"); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "1 / 1")
+	menu("恢复默认列")
+	waitLabel(t, s, "提交图")
+}

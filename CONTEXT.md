@@ -12,8 +12,11 @@
 - [检查与构建](docs/engineering/development.md) 由 Go 标准库工具 `tools/build` 执行，GNU Make 提供快捷命令。Windows CI 运行 `go run ./tools/build verify -ci`。内存、响应时间与大型仓库容量是 [待测预算](docs/quality/performance.md)。
 - 标题栏支持多项目标签，Ctrl+T 打开主页，Ctrl+Tab 切换，Ctrl+W 关闭。各页在会话内独立保留搜索、选择、分栏、滚动位置和文件差异。Ctrl+F 查找提交，F5 刷新当前项目。分支标签和提交图各自按需在列底横滚，长摘要省略并可悬停查看。左右栏可调宽、拖窄收起并从工具栏恢复，分支分组、详情与文件、窄窗历史与详情可上下拖动分隔线。
 - 右键引用或提交可与已加载的 HEAD 做只读比较。提交可跳转到父提交和已加载的子提交。右侧变更文件可切换树形和列表，右键查看差异或复制路径。
+- 历史表头右端可以搜索和设置六列显隐，包括短 SHA。文件差异隐藏 Git 补丁头，对比栏使用纯图标按钮，单栏和双栏均可选择改动附近或全文。F7 / Shift+F7 在变更间跳转，可切换空白标记、点击和拖动缩略图，标题右端箭头返回历史。
 
 ## 验证与交接
+
+GK-033 通过 go fmt ./...、go run ./tools/build check 和 go run ./tools/build build。Windows 开发版 96 DPI，1440 × 820 核对列设置、短 SHA、纯图标对比栏、改动附近与全文，540 × 510 复测单栏、缩略图及空白标记。下一项为 GK-010 大仓库性能复测。
 
 GK-032 左栏右键「切换分支」支持检出本地分支、创建或复用跟踪所选远端的本地分支。写入完成后自动刷新当前分支和提交详情。TestSwitchBranch、TestSwitchProtectsWorktree、TestSwitchBranchMenu、go fmt、build check 和 Windows 开发构建通过。96 DPI、1440 × 820 实测从 main 右键 origin/dev，确认后检查 dev、上游和历史选择。测试使用临时仓库和本地远端。下一项为 GK-010 大仓库性能复测。
 

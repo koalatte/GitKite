@@ -33,6 +33,10 @@ func TestReadPatch(t *testing.T) {
 	git("mv", "--", name, "new.txt")
 	git("commit", "-m", "rename")
 	check(Change{OldPath: name, Path: "new.txt"}, "rename to new.txt")
+	full, err := (PatchOptions{Full: true}).Read(t.Context(), repo, "HEAD^", "HEAD", Change{OldPath: name, Path: "new.txt"})
+	if err != nil || !strings.Contains(full.Text, " old line") {
+		t.Fatalf("renamed text: %+v %v", full, err)
+	}
 	git("switch", "-c", "feature")
 	write("new.txt", "changed\n")
 	git("commit", "-m", "feature")
