@@ -59,6 +59,7 @@
 | GK-026 | [工作台](../product/workbench.md) FR-004 提交详情区分标题、说明和展开操作，按实际换行决定是否折叠。依赖 GK-007 | TestDescriptionPreview、TestDetailFollowsSelection 通过。Windows 96 DPI、1440 × 880 核对四行预览和展开按钮。 |
 | GK-027 | [工作台](../product/workbench.md) FR-004 文件栏显示分类统计，使用图标排序和切换视图，可查看并搜索全部文件。依赖 GK-019、GK-024 | TestSnapshot、TestFileBrowser、TestSnapshotSelection 通过，覆盖历史内容、排序、切换、搜索、失败重试和过期结果。Windows 96 DPI、1440 × 740、1120 × 740、540 × 740 核对两组图标和全部文件状态。 |
 | GK-028 | [工作台](../product/workbench.md) FR-004 仅全部文件树默认折叠，变更树默认展开，汇总各级变更，支持全部展开和折叠。依赖 GK-027 | TestChangedFileTree、TestFolderChangeCounts、TestFileBrowser、TestDetailFollowsSelection 通过。Windows 96 DPI、1440 × 1240 核对 AutoGPT 833a39c0 的 13 个修改和 1 个新增。 |
+| GK-029 | [工作台](../product/workbench.md) FR-002、FR-004 原生提交图分支色带、右缘分段、实心首字及 GitHub 机器人头像。依赖 GK-022、GK-025 | TestGitHubAvatarURL、TestOnlineAvatars、TestGraphKeepsAuthorAvatars 通过。Windows 96 DPI、1440 × 820 核对 AutoGPT 八条 Dependabot 分支头像、色带和离线首字，540 × 820 核对窄窗箭头。 |
 
 ## 更新规则
 

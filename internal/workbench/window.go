@@ -14,7 +14,20 @@ import (
 func color(lane int) gfx.Color { return gfx.RGB24(palette[lane%len(palette)]) }
 func x(lane int) float32       { return float32(13 + lane*24) }
 
-func drawRow(d *ui.DrawContext, row graph.Row, first, count int, initial string, photo gfx.Bitmap, selected bool) {
+func drawLaneBand(d *ui.DrawContext, accent gfx.Color) {
+	band := d.Rect.Centered(d.Rect.Width, 22)
+	edge, body := band.CutRight(2)
+	end, rest := body.CutRight(26)
+	shadow, _ := rest.CutRight(12)
+	d.Canvas.Fill(body, accent.WithAlpha(0.085))
+	d.Canvas.FillGradient(shadow, 0, 90, []gfx.GradientStop{
+		gfx.Stop(0, gfx.Color{}), gfx.Stop(1, gfx.RGB24(0x000000).WithAlpha(0.36)),
+	})
+	d.Canvas.Fill(end, accent.WithAlpha(0.045))
+	d.Canvas.Fill(edge, accent)
+}
+
+func drawRow(d *ui.DrawContext, row graph.Row, first, count int, author string, photo gfx.Bitmap, selected bool) {
 	const h = rowHeight
 	d.Canvas.Clip(d.Rect)
 	defer d.Canvas.Unclip()
@@ -49,32 +62,28 @@ func drawRow(d *ui.DrawContext, row graph.Row, first, count int, initial string,
 	}
 	if row.Lane < first || row.Lane >= first+count {
 		// Point to a commit outside the visible lanes without drawing a false node.
-		edge, step := d.Rect.Width-1, float32(-6)
+		edge, step := d.Rect.Width-5, float32(-5)
 		if row.Lane < first {
 			edge, step = 1, 6
 		}
 		draw(row.Lane, gfx.MoveTo(edge+step, h/2-4), gfx.LineTo(edge, h/2), gfx.LineTo(edge+step, h/2+4))
 		return
 	}
-	radius := float32(10)
-	if row.Merge || photo.Width > 0 {
-		radius = 11
-	}
-	dot := gfx.Rect{X: d.Rect.X + mid - radius, Y: d.Rect.Y + h/2 - radius, Width: 2 * radius, Height: 2 * radius}
+	dot := gfx.Rect{X: d.Rect.X + mid - 11, Y: d.Rect.Y + h/2 - 11, Width: 22, Height: 22}
 	accent := color(row.Lane)
-	if row.Merge {
-		d.Canvas.Rounded(gfx.Rect{X: dot.X - 1, Y: dot.Y - 1, Width: 24, Height: 24}, 5, accent)
-	}
-	fill, textColor := canvasBG, ink
 	if selected {
-		fill, textColor = accent, caption
+		d.Canvas.Rounded(dot.Inset(gfx.All(-2)), 13, ink)
 	}
-	d.Canvas.RoundedBorder(dot, radius, 1.5, accent, fill)
+	if row.Merge {
+		d.Canvas.Rounded(dot.Inset(gfx.All(-1)), 5, accent)
+	}
 	if photo.Width > 0 {
-		drawPhoto(d, photo, gfx.Rect{X: dot.X + 1.5, Y: dot.Y + 1.5, Width: dot.Width - 3, Height: dot.Height - 3})
+		d.Canvas.Rounded(dot, 11, accent)
+		drawPhoto(d, photo, dot.Inset(gfx.All(2)))
 		return
 	}
-	d.Canvas.LabelCenter(initial, dot, gfx.TextStyle{Size: 10, Weight: 600, Color: textColor})
+	d.Canvas.RoundedBorder(dot, 11, 2, accent, authorShade(author))
+	d.Canvas.LabelCenter(authorInitial(author), dot, gfx.TextStyle{Size: 11, Weight: 700, Color: caption})
 }
 
 func authorInitial(name string) string {
@@ -85,15 +94,18 @@ func authorInitial(name string) string {
 	return string(unicode.ToUpper(initial))
 }
 
+func authorShade(name string) gfx.Color {
+	h := fnv.New32a()
+	h.Write([]byte(name))
+	return color(int(h.Sum32()%uint32(len(palette)))).Mix(gfx.RGB24(0xffffff), 0.46)
+}
+
 func authorIcon(name string, photo gfx.Bitmap) {
 	if photo.Width > 0 {
 		ui.Row().Size(30, 30).Shrink(0).Draw(func(d *ui.DrawContext) { drawPhoto(d, photo, d.Rect) })
 		return
 	}
-	h := fnv.New32a()
-	h.Write([]byte(name))
-	shade := color(int(h.Sum32()%uint32(len(palette)))).Mix(gfx.RGB24(0xffffff), 0.46)
-	ui.Row().Size(30, 30).Shrink(0).Radius(15).Center().Background(shade).Children(func() {
-		ui.Text(authorInitial(name)).FontSize(14).Bold().Color(gfx.RGB24(0x1d2734))
+	ui.Row().Size(30, 30).Shrink(0).Radius(15).Center().Background(authorShade(name)).Children(func() {
+		ui.Text(authorInitial(name)).FontSize(14).Bold().Color(caption)
 	})
 }

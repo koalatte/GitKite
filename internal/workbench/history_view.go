@@ -245,14 +245,19 @@ func (h *historyPage) historyRows(w *workspace, columns columnWidths, width, con
 		if active {
 			stripe.Background(blue)
 		}
-		ui.Row().Width(columns.refs).Shrink(0).Items(ui.Center).Children(func() {
-			if c.Refs != "" {
-				referenceBadge(c.Refs, color(row.Lane), columns.refs)
-			}
-		})
 		photo := w.avatars.photo(h.photoKeys[r.Index], c.Email)
-		ui.Row().Size(columns.graph, rowHeight).Shrink(0).Draw(func(d *ui.DrawContext) {
-			drawRow(d, row, h.first, count, authorInitial(c.Author), photo, active)
+		accent := color(row.Lane)
+		ui.Row().Height(rowHeight).Shrink(0).Gap(8).Items(ui.Center).Draw(func(d *ui.DrawContext) {
+			drawLaneBand(d, accent)
+		}).Children(func() {
+			if c.Refs != "" {
+				referenceBadge(c.Refs, accent, columns.refs)
+			} else {
+				ui.Row().Width(columns.refs).Shrink(0)
+			}
+			ui.Row().Size(columns.graph, rowHeight).Shrink(0).Draw(func(d *ui.DrawContext) {
+				drawRow(d, row, h.first, count, c.Author, photo, active)
+			})
 		})
 		scrollingText(c.Subject, h.subjectWidth, h.scroll.x, false, ink)
 		if columns.author > 0 {
@@ -308,10 +313,12 @@ func (h *historyPage) historyRows(w *workspace, columns columnWidths, width, con
 func referenceBadge(refs string, accent gfx.Color, width float32) {
 	name, others, more := strings.Cut(refs, ", ")
 	symbol := branchIcon
+	iconColor := accent.Mix(ink, 0.5)
+	foreground := accent.Mix(ink, 0.8)
 	switch {
 	case strings.HasPrefix(name, "HEAD -> "):
 		name = strings.TrimPrefix(name, "HEAD -> ")
-		accent = mint
+		iconColor = mint
 	case strings.HasPrefix(name, "tag: "):
 		name = strings.TrimPrefix(name, "tag: ")
 		symbol = tagIcon
@@ -319,11 +326,11 @@ func referenceBadge(refs string, accent gfx.Color, width float32) {
 		name = strings.TrimPrefix(name, "origin/")
 		symbol = remoteIcon
 	}
-	ui.Row().Width(width).Height(22).PadX(6).Gap(4).Radius(4).Background(accent.WithAlpha(0.19)).Items(ui.Center).Children(func() {
-		ui.Icon(symbol).Size(12, 12).Shrink(0).Color(accent)
-		ui.Text(name).Width(0).Grow(1).FontSize(12).Color(accent).Ellipsis().OverflowTooltip(refs)
+	ui.Row().Width(width).Height(22).Shrink(0).PadX(6).Gap(4).Radius(3).Background(accent.WithAlpha(0.2)).Items(ui.Center).Children(func() {
+		ui.Icon(symbol).Size(12, 12).Shrink(0).Color(iconColor)
+		ui.Text(name).Width(0).Grow(1).FontSize(12).Color(foreground).Ellipsis().OverflowTooltip(refs)
 		if more {
-			ui.Text(fmt.Sprintf("+%d", 1+strings.Count(others, ", "))).FontSize(11).Shrink(0).Color(accent)
+			ui.Text(fmt.Sprintf("+%d", 1+strings.Count(others, ", "))).FontSize(11).Shrink(0).Color(foreground)
 		}
 	})
 }

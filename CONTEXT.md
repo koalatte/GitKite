@@ -15,6 +15,8 @@
 
 ## 验证与交接
 
+GK-029 原生提交图用轨道色贯穿引用、节点外圈和右缘分段，缺图时图与详情显示同色实心首字。GitHub noreply 头像匹配支持带 `[bot]` 后缀的账号。TestGitHubAvatarURL、TestOnlineAvatars、TestGraphKeepsAuthorAvatars、go fmt、build check 和 Windows 开发构建通过。96 DPI 下用 AutoGPT 的 8 条 Dependabot 分支和共同父提交 63766ead7c 在临时仓库复测，1440 × 820 核对联网头像与离线首字，540 × 820 核对离线首字和范围外箭头。
+
 GK-028 普通变更树和搜索结果默认展开，全部文件树默认折叠，两个范围独立保留手动折叠状态。TestFolderChangeCounts、TestFileBrowser、完整检查和 Windows 开发构建通过。1440 × 1240、96 DPI 实测 AutoGPT 833a39c0，全部文件树中 autogpt_platform 有 8 个修改，local_executor 有 5 个修改和 1 个新增，其中 tests 有 1 个修改和 1 个新增。
 
 GK-027 文件栏按类型统计变更，支持纯图标排序与视图切换。「查看全部文件」按需加载目标提交的文件树，支持搜索和只读预览。TestSnapshot、TestFileBrowser、TestSnapshotSelection、完整检查与 Windows 开发构建通过。Windows 96 DPI 下在 1440、1120、540 × 740 窗口核对图标和复选框，无窗口测试在 540 × 510 下核对搜索结果可见。

@@ -112,15 +112,34 @@ func TestGraphKeepsAuthorAvatars(t *testing.T) {
 			t.Fatal(err)
 		}
 		positions := make(map[string]gfx.Rect)
-		for _, label := range s.Snapshot().Labels {
+		snapshot := s.Snapshot()
+		for _, label := range snapshot.Labels {
 			if prev, ok := positions[label.Value]; !ok || label.Bounds.X < prev.X {
 				positions[label.Value] = label.Bounds
 			}
 		}
-		for initial, subject := range map[string]string{"李": "second", "M": "third"} {
+		for _, item := range []struct {
+			initial string
+			commit  history.Commit
+			lane    int
+		}{{"李", commits[1], 1}, {"M", commits[2], 0}} {
+			initial, subject := item.initial, item.commit.Subject
 			avatar, message := positions[initial], positions[subject]
 			if avatar.Width <= 0 || avatar.X+avatar.Width > message.X || avatar.Y > message.Y+message.Height || avatar.Y+avatar.Height < message.Y {
 				t.Errorf("width %d: graph avatar %q at %v missing or misaligned with %q at %v", width, initial, avatar, subject, message)
+			}
+			filled, edge := false, false
+			for _, p := range snapshot.Primitives {
+				if p.Bounds.Y == avatar.Y+2 && p.Radius == 9 && p.Color == authorShade(item.commit.Author) {
+					filled = true
+				}
+				if p.Bounds.Y == avatar.Y && p.Bounds.Width == 2 && p.Bounds.Height == 22 &&
+					p.Bounds.Right() <= message.X && p.Bounds.X > avatar.X && p.Color == color(item.lane) {
+					edge = true
+				}
+			}
+			if !filled || !edge {
+				t.Errorf("width %d: avatar %q fill=%t, lane edge=%t", width, initial, filled, edge)
 			}
 		}
 	}
