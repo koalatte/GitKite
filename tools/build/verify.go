@@ -15,7 +15,7 @@ import (
 
 func ciVersion(ctx context.Context) (string, error) {
 	ref := os.Getenv("GITHUB_REF_NAME")
-	if os.Getenv("GITHUB_REF_TYPE") == "tag" && regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`).MatchString(ref) {
+	if os.Getenv("GITHUB_REF_TYPE") == "tag" && regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[1-9][0-9]*)?$`).MatchString(ref) {
 		if _, err := output(ctx, "git", "-C", ".", "merge-base", "--is-ancestor", "HEAD", "refs/remotes/origin/main"); err != nil {
 			return "", fmt.Errorf("release commit must be on origin/main: %w", err)
 		}

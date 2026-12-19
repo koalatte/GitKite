@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"github.com/vivaui/viva/tools/debpkg"
 	"github.com/vivaui/viva/tools/linuxicon"
@@ -38,7 +39,7 @@ func packageRPM(version string) error {
 	pkg := rpmpkg.Package{
 		App: debpkg.Package{
 			Executable: m.App.Executable, Name: m.App.Name, ID: m.App.ID,
-			Version: version, Arch: runtime.GOARCH, Maintainer: m.App.Name,
+			Version: strings.Replace(version, "-", "~", 1), Arch: runtime.GOARCH, Maintainer: m.App.Name,
 			Homepage: m.Linux.Homepage, Comment: m.Linux.Comment,
 			Category: m.Linux.LinuxCategory(), Keywords: m.Linux.Keywords,
 			Program: program, Icons: icons,

@@ -25,6 +25,7 @@
 
 | 编号 | 状态 | 验收条件 | 依赖 | 负责人 / 交接 |
 | --- | --- | --- | --- | --- |
+| GK-043 | 待验收 | [发布核对](../engineering/development.md#发布核对) 推送 `vX.Y.Z-beta.N` 后验证主干归属，生成八个安装包并发布为 GitHub 预发布版，Latest 指向稳定版 | GK-041 | TestCIVersion、actionlint、完整检查和 Windows 开发构建通过。使用临时文件模拟正式版、Beta 和无效标签，核对包名、校验清单和发布参数。待首次实际发布 Beta 时核对安装包和 GitHub 标记。 |
 | GK-042 | 待验收 | [FR-001](../product/PRD.md#fr-001-主页与仓库管理) macOS 从主页或 ⌘O 选择仓库，确认后只打开一次并进入仓库，取消后可重新选择 | GK-001 | Codex / 01a28f0e。TestChooseFolderOnceBeforeRepaint 修复前打开两个标签，修复后只打开一个。TestChooseFolderDuringRepaint、TestHomeAndChooseFolder 和相关竞态检测通过。待 macOS 实机核对 Open 后无第二个弹窗、无闪退及取消后重选，记录窗口尺寸、缩放和截图。 |
 | GK-011 | 待验收 | [NFR-002](../product/PRD.md#质量要求) Windows 实测系统目录选择、取消、资源管理器拖放和跨屏缩放，附窗口尺寸、缩放与截图 | GK-001 | 已有无窗口测试和启动实测，待实机交互记录 |
 | GK-040 | 待验收 | [FR-001](../product/PRD.md#fr-001-主页与仓库管理) 无参数启动从 `session.json` 恢复全部已打开的仓库标签页，非激活标签延迟加载，会话缺失或损坏时回退 `recent.json`，修复 Windows 路径大小写匹配 | GK-018、GK-039 | 会话恢复系列测试、`TestRestoreRecentRepository`、完整检查和 Windows 开发构建通过；待 Windows 实机重启核对双仓库标签恢复与延迟切换 |

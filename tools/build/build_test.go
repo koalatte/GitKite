@@ -120,9 +120,24 @@ func TestCIVersion(t *testing.T) {
 	if version, err := ciVersion(t.Context()); err != nil || version != "1.2.3" {
 		t.Fatalf("release version = %q, %v", version, err)
 	}
+	t.Setenv("GITHUB_REF_NAME", "v1.2.4-beta.1")
+	if version, err := ciVersion(t.Context()); err != nil || version != "1.2.4-beta.1" {
+		t.Fatalf("beta version = %q, %v", version, err)
+	}
+	t.Setenv("GITHUB_SHA", "abcdef0123456789")
 	git("commit", "--allow-empty", "-m", "local only")
 	if _, err := ciVersion(t.Context()); err == nil {
+		t.Fatal("accepted beta outside origin/main")
+	}
+	t.Setenv("GITHUB_REF_NAME", "v1.2.3")
+	if _, err := ciVersion(t.Context()); err == nil {
 		t.Fatal("accepted release outside origin/main")
+	}
+	for _, tag := range []string{"v1.2.4beta1", "v1.2.4-beta", "v1.2.4-beta.0", "v1.2.4-beta.01"} {
+		t.Setenv("GITHUB_REF_NAME", tag)
+		if version, err := ciVersion(t.Context()); err != nil || version != "git-abcdef0123" {
+			t.Fatalf("non-release tag %s = %q, %v", tag, version, err)
+		}
 	}
 }
 

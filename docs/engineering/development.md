@@ -74,7 +74,7 @@ fix: 修复跨页定位 HEAD 失败的问题
 
 ## 托管流水
 
-推送、Pull Request 和手动触发都在以下 6 个原生 runner 上分别运行 `go run ./tools/build verify -ci`，随后读取 [viva.toml](../../viva.toml)。DMG、NSIS 和 DEB 由 `viva package --program` 生成。RPM 使用 `go run ./tools/build rpm -version V` 调用 Viva 的 `rpmpkg`，为 GitKite 单独声明 Git 依赖。`-ci` 从 GitHub Actions 环境变量读取版本信息，发布标签使用 `X.Y.Z`，其他构建的安装包版本字段使用占位数字 `0.0.0`。工具链由 `go.mod` 指定。同一 PR 有新提交时取消旧的 PR 检查。构建任务使用内容读取权限，各平台独立上传安装包和同名 `.sha256` 文件，并在当前 runner 上执行冒烟验证（macOS 挂载校验签名、架构与 `-version`，Windows 静默安装校验 `-version`，Linux 用 `rpm` 检查依赖并比对包内程序并实际安装 `.deb` 校验 `-version`）。[GitHub Actions 配置](../../.github/workflows/ci.yml)
+推送、Pull Request 和手动触发都在以下 6 个原生 runner 上分别运行 `go run ./tools/build verify -ci`，随后读取 [viva.toml](../../viva.toml)。DMG、NSIS 和 DEB 由 `viva package --program` 生成。RPM 使用 `go run ./tools/build rpm -version V` 调用 Viva 的 `rpmpkg`，为 GitKite 单独声明 Git 依赖。`-ci` 从 GitHub Actions 环境变量读取版本信息，发布标签使用 `vX.Y.Z` 或 `vX.Y.Z-beta.N`，其他构建的安装包版本字段使用占位数字 `0.0.0`。工具链由 `go.mod` 指定。同一 PR 有新提交时取消旧的 PR 检查。构建任务使用内容读取权限，各平台独立上传安装包和同名 `.sha256` 文件，并在当前 runner 上执行冒烟验证（macOS 挂载校验签名、架构与 `-version`，Windows 静默安装校验 `-version`，Linux 用 `rpm` 检查依赖并比对包内程序并实际安装 `.deb` 校验 `-version`）。[GitHub Actions 配置](../../.github/workflows/ci.yml)
 
 | 产物名 | 运行环境 | 生成的安装包（以版本 `V` 为例） |
 | --- | --- | --- |
@@ -91,8 +91,8 @@ fix: 修复跨页定位 HEAD 失败的问题
 
 ## 发布核对
 
-1. 在已通过验证的 main 提交上创建并推送 `v主.次.补丁` 标签。CI 检查该提交是否在 `origin/main` 历史中，并将例如 `v0.1.0` 的版本写成 `0.1.0`。其他构建的二进制版本使用 `git-<10 位提交号>`。
-2. 六个架构的验证与打包任务全部通过后，发布任务使用 `contents: write`，逐一校验 8 个安装包的 `.sha256` 并汇总生成 `SHA256SUMS`，核对标签指向后创建草稿、上传 8 个安装包和 `SHA256SUMS` 并正式发布。重跑时可继续上传未完成的草稿，已发布的版本会跳过。
+1. 在已通过验证的 main 提交上创建并推送正式版标签 `v主.次.补丁` 或预发布标签 `v主.次.补丁-beta.N`（N 从 1 开始）。CI 检查提交是否在 `origin/main` 历史中。程序版本去掉前缀 v，例如 `0.0.4-beta.1`。DEB 和 RPM 包内使用 `0.0.4~beta.1`，便于升级到正式版。其他构建的二进制版本使用 `git-<10 位提交号>`。
+2. 六个架构的验证与打包任务全部通过后，发布任务使用 `contents: write`，逐一校验 8 个安装包的 `.sha256` 并汇总生成 `SHA256SUMS`，核对标签指向后创建草稿、上传 8 个安装包和 `SHA256SUMS` 并发布。Beta 版标记为预发布，Latest 指向稳定版。重跑时可继续上传未完成的草稿，已发布的版本会跳过。
 3. 从 [Releases](https://github.com/koalatte/GitKite/releases) 下载对应平台的安装包和 `SHA256SUMS`，用 `grep 'darwin-arm64.dmg`（macOS Apple Silicon，Intel 改用 `darwin-amd64.dmg`）、`sha256sum -c --ignore-missing SHA256SUMS`（Linux）或 `Get-FileHash`（Windows）核对校验值。 SHA256SUMS | shasum -a 256 -c`（macOS）、`sha256sum -c --ignore-missing SHA256SUMS`（Linux）或 `Get-FileHash`（Windows）核对校验值。
 4. 在仓库首页核对 Releases 入口、版本号以及 9 个上传文件（8 个安装包 + `SHA256SUMS`）。
 
