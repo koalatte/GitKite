@@ -13,21 +13,19 @@ concurrency:
 
 jobs:
   verify:
-    name: Verify and package (${{ matrix.target }})
+    name: Verify and package (${{ matrix.os }}-${{ matrix.arch }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          - runner: windows-latest
-            target: windows-amd64
-          - runner: macos-15
-            target: macos-arm64
-          - runner: ubuntu-24.04
-            target: linux-amd64
+          - { runner: macos-15, os: darwin, arch: arm64, formats: dmg }
+          - { runner: macos-15-intel, os: darwin, arch: amd64, formats: dmg }
+          - { runner: windows-latest, os: windows, arch: amd64, formats: nsis }
+          - { runner: windows-11-arm, os: windows, arch: arm64, formats: nsis }
+          - { runner: ubuntu-24.04, os: linux, arch: amd64, formats: deb }
+          - { runner: ubuntu-24.04-arm, os: linux, arch: arm64, formats: deb }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
-    env:
-      PACKAGE: gitkite-${{ matrix.target }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
         with:
@@ -41,43 +39,80 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libxcb1 libpangocairo-1.0-0 libcairo2 libxkbcommon-x11-0 fonts-noto-cjk
-      - name: Check, test and verify release binary
-        run: go run ./tools/build verify -ci
-      - name: Package Windows executable
+          sudo apt-get install -y --no-install-recommends libxcb1 libpangocairo-1.0-0 libcairo2 libxkbcommon-x11-0 fonts-noto-cjk rpm rpm2cpio cpio
+      - name: Install NSIS
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Path dist
-          $archive = "dist/$env:PACKAGE.zip"
-          Compress-Archive -Path bin/gitkite.exe, bin/gitkite.exe.sha256 -DestinationPath $archive
-          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant()
-          "$hash  $env:PACKAGE.zip" | Set-Content -Encoding ascii "$archive.sha256"
-      - name: Package macOS application
+          $known = 'C:\Program Files (x86)\NSIS\makensis.exe', 'C:\Program Files\NSIS\makensis.exe'
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue) -and -not ($known | Where-Object { Test-Path $_ })) {
+            choco install nsis -y --no-progress
+          }
+      - name: Check, test and verify release binary
+        run: go run ./tools/build verify -ci
+      - name: Package with viva
+        shell: bash
+        run: |
+          # 发布标签使用 X.Y.Z；其他构建用占位版本 0.0.0，NSIS 版本资源只接受数字。
+          version=0.0.0
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
+            version=${GITHUB_REF_NAME#v}
+          fi
+          viva=$(go list -m -f '{{.Version}}' github.com/vivaui/viva)
+          test "$(go env GOARCH)" = "${{ matrix.arch }}"
+          program=bin/gitkite
+          out=dist
+          sign=()
+          case "${{ matrix.os }}" in
+            windows) program=bin/gitkite.exe ;;
+            darwin) out=dist/GitKite.app; sign=(--sign-identity -) ;;
+            linux) go run ./tools/build rpm -version "$version" ;;
+          esac
+          mkdir -p dist
+          go run "github.com/vivaui/viva/cmd/viva@$viva" package \
+            --target "${{ matrix.os }}" --arch "${{ matrix.arch }}" --format "${{ matrix.formats }}" \
+            --app-version "$version" --program "$program" -o "$out" "${sign[@]}"
+          rm -rf dist/GitKite.app
+          cd dist
+          for file in *; do
+            if [[ "$RUNNER_OS" == macOS ]]; then shasum -a 256 "$file"; else sha256sum --text "$file"; fi > "$file.sha256"
+          done
+          ls -l
+      - name: Smoke test macOS disk image
         if: runner.os == 'macOS'
         run: |
-          mkdir -p GitKite.app/Contents/MacOS GitKite.app/Contents/Resources dist
-          cp bin/gitkite GitKite.app/Contents/MacOS/GitKite
-          cp bin/gitkite.icns GitKite.app/Contents/Resources/GitKite.icns
-          cp tools/build/Info.plist GitKite.app/Contents/Info.plist
-          plutil -lint GitKite.app/Contents/Info.plist
-          codesign --force --sign - GitKite.app
-          codesign --verify --strict GitKite.app
-          GitKite.app/Contents/MacOS/GitKite -version
-          ditto -c -k --keepParent GitKite.app "dist/$PACKAGE.zip"
-          cd dist
-          shasum -a 256 "$PACKAGE.zip" > "$PACKAGE.zip.sha256"
-      - name: Package Linux executable
+          mount=$(mktemp -d)
+          hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$mount" dist/*.dmg
+          trap 'hdiutil detach "$mount" || hdiutil detach -force "$mount"' EXIT
+          codesign --verify --strict "$mount/GitKite.app"
+          lipo -archs "$mount/GitKite.app/Contents/MacOS/gitkite" | grep -qx "${{ matrix.arch == 'amd64' && 'x86_64' || 'arm64' }}"
+          test "$("$mount/GitKite.app/Contents/MacOS/gitkite" -version)" = "$(bin/gitkite -version)"
+      - name: Smoke test Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem dist/*-setup.exe | Select-Object -First 1
+          $setup = Start-Process -FilePath $installer.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "installer exited with $($setup.ExitCode)" }
+          $installed = Join-Path $env:LOCALAPPDATA 'Programs\GitKite\gitkite.exe'
+          $got = (& $installed -version | Out-String).Trim()
+          $want = (& ./bin/gitkite.exe -version | Out-String).Trim()
+          if ($got -ne $want) { throw "installed version '$got', want '$want'" }
+          $got
+      - name: Smoke test Linux packages
         if: runner.os == 'Linux'
         run: |
-          mkdir dist
-          tar -czf "dist/$PACKAGE.tar.gz" -C bin gitkite gitkite.sha256
-          cd dist
-          sha256sum "$PACKAGE.tar.gz" > "$PACKAGE.tar.gz.sha256"
-      - name: Upload package and SHA-256
+          rpm -qip --nosignature dist/*.rpm
+          rpm -qpR dist/*.rpm | grep -Fx git
+          rpm2cpio dist/*.rpm | cpio -i --to-stdout './usr/bin/gitkite' | cmp - bin/gitkite
+          dpkg-deb -f dist/*.deb Depends | grep -w git
+          sudo apt-get install -y ./dist/*.deb
+          test "$(command -v gitkite)" = /usr/bin/gitkite
+          test "$(gitkite -version)" = "$(bin/gitkite -version)"
+      - name: Upload packages and SHA-256
         uses: actions/upload-artifact@v6
         with:
-          name: ${{ env.PACKAGE }}
+          name: gitkite-${{ matrix.os }}-${{ matrix.arch }}
           path: dist/*
           compression-level: 0
           if-no-files-found: error
@@ -108,10 +143,18 @@ jobs:
             echo "Skipping non-release tag $tag"
             exit 0
           fi
-          packages=(gitkite-windows-amd64.zip gitkite-macos-arm64.zip gitkite-linux-amd64.tar.gz)
+          v=${tag#v}
+          packages=(
+            "gitkite-$v-darwin-arm64.dmg" "gitkite-$v-darwin-amd64.dmg"
+            "gitkite-$v-windows-amd64-setup.exe" "gitkite-$v-windows-arm64-setup.exe"
+            "gitkite_${v}_amd64.deb" "gitkite-$v-1.x86_64.rpm"
+            "gitkite_${v}_arm64.deb" "gitkite-$v-1.aarch64.rpm"
+          )
           for package in "${packages[@]}"; do
-            sha256sum --check "$package.sha256"
-          done
+            sha256sum --check "$package.sha256" >&2
+            cat "$package.sha256"
+          done > SHA256SUMS
+          cat SHA256SUMS
           test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
           if draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
             if [[ "$draft" == false ]]; then
@@ -119,8 +162,19 @@ jobs:
               exit 0
             fi
           else
-            gh release create "$tag" --verify-tag --draft --title "GitKite $tag" --generate-notes \
-              --notes '请按系统下载 Windows x64、macOS Apple Silicon 或 Linux x64 压缩包。运行需要系统 Git。macOS 应用使用临时签名，尚未公证。各包附有独立的 SHA-256 校验文件。'
+            cat > notes.md <<EOF
+          运行需要系统 Git。macOS 应用使用临时签名、尚未公证，首次打开需在「系统设置 → 隐私与安全性」中允许；Windows 安装程序未签名，SmartScreen 可能提示。校验值见 \`SHA256SUMS\`。
+
+          | 平台 | 包 |
+          | --- | --- |
+          | macOS (Apple Silicon) | \`gitkite-$v-darwin-arm64.dmg\` |
+          | macOS (Intel) | \`gitkite-$v-darwin-amd64.dmg\` |
+          | Windows (x64) | \`gitkite-$v-windows-amd64-setup.exe\` |
+          | Windows (ARM64) | \`gitkite-$v-windows-arm64-setup.exe\` |
+          | Linux (x64) | \`gitkite_${v}_amd64.deb\`、\`gitkite-$v-1.x86_64.rpm\` |
+          | Linux (ARM64) | \`gitkite_${v}_arm64.deb\`、\`gitkite-$v-1.aarch64.rpm\` |
+          EOF
+            gh release create "$tag" --verify-tag --draft --title "GitKite $tag" --notes-file notes.md --generate-notes
           fi
-          gh release upload "$tag" --clobber "${packages[@]}" "${packages[@]/%/.sha256}"
+          gh release upload "$tag" --clobber "${packages[@]}" SHA256SUMS
           gh release edit "$tag" --draft=false

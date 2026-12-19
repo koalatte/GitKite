@@ -13,7 +13,7 @@ import (
 	"runtime"
 )
 
-const usage = "usage: go run ./tools/build check | build [-release] [-version V] | verify [-ci | -version V] | release [-version V]"
+const usage = "usage: go run ./tools/build check | build [-release] [-version V] | verify [-ci | -version V] | release [-version V] | rpm -version V"
 
 func main() {
 	if err := dispatch(context.Background(), os.Args[1:]); err != nil {
@@ -38,6 +38,10 @@ func dispatch(ctx context.Context, args []string) error {
 		return check(ctx)
 	case "build":
 		flags.BoolVar(&release, "release", false, "build with release flags only")
+	case "rpm":
+		if runtime.GOOS != "linux" {
+			return errors.New("package the verified Linux executable on Linux")
+		}
 	case "verify", "release":
 		release = true
 		if action == "verify" {
@@ -62,6 +66,9 @@ func dispatch(ctx context.Context, args []string) error {
 	}
 	if !regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9.+_-]*$`).MatchString(version) {
 		return fmt.Errorf("invalid version %q", version)
+	}
+	if action == "rpm" {
+		return packageRPM(version)
 	}
 	if action != "build" {
 		if err := check(ctx); err != nil {

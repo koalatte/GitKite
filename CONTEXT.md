@@ -9,13 +9,15 @@
 - 后台用 `git log --all --date-order`，右键历史表头可切换拓扑优先。首批读取 500 条，首批超时 15 秒。滚动、定位和 Ctrl+F 搜索按需续读，每次续读超时 2 分钟，可取消和重试。切换仓库时取消过期请求。空仓库可刷新，读取失败可重试。中栏默认显示分支 / 标签、提交图和提交信息。引用用细线连接对应节点。普通节点和详情优先显示本地头像，默认自动从 GitHub 或 Gravatar 加载缺失头像，无图时以调亮的轨道色显示首字圆标。左上角 GitKite 菜单可关闭联网加载。合并节点显示实心小圆点。分支标签与图等列可拖动调宽、双击重置。自动图列宽度上限 320 逻辑像素，最多展示 13 轨，拉宽图列可展示更多轨道，支持左右平移并跟随选择。
 - 默认选中首条提交，右侧显示作者、完整 ID、父提交、引用和说明。`git show --raw --numstat -z` 异步读取变更状态、路径与增删统计，合并提交与第一父提交比较。树形和列表在文件左侧显示变更状态图标。变更树默认展开，勾选「查看全部文件」后快照树默认折叠，目录名旁汇总各类变更，支持全部展开或折叠。搜索直接展开匹配路径。窗口宽度低于 840 逻辑像素时详情移至下方。单击文件查看只读差异，Esc 恢复列表位置。二进制文件单独提示，文本预览上限 1 MiB。
 - 交互示例在 [工作台](docs/workbench.html)。多选、从右键拣选、按块取回、贮藏、撤销和重做均使用页内模拟数据。协作服务入口是待接入状态，终端仅展示示例查询。
-- [检查与构建](docs/engineering/development.md) 由 Go 工具 `tools/build` 执行，使用 Viva 图标打包工具生成 Windows 和 macOS 应用图标。GNU Make 提供快捷命令。GitHub Actions 分别在 Windows x64、macOS arm64、Linux x64 运行 `go run ./tools/build verify -ci`，上传压缩包和 SHA-256。内存、响应时间与大型仓库容量是 [待测预算](docs/quality/performance.md)。
+- [检查与构建](docs/engineering/development.md) 由 Go 工具 `tools/build` 执行，GNU Make 提供快捷命令。打包配置在 [viva.toml](viva.toml)，GitHub Actions 在 macOS、Windows、Linux 的 amd64 与 arm64 共 6 个原生 runner 上运行 `go run ./tools/build verify -ci`，再由 `viva package` 生成 `.dmg`、NSIS `-setup.exe`、`.deb`，`tools/build rpm` 调用 Viva 的 `rpmpkg` 生成包含 Git 依赖的 `.rpm`，发布时汇总 `SHA256SUMS`。内存、响应时间与大型仓库容量是 [待测预算](docs/quality/performance.md)。
 - 标题栏支持多项目标签，Ctrl+T 打开主页，Ctrl+Tab 切换，Ctrl+W 关闭。各页在会话内独立保留搜索、选择、分栏、滚动位置和文件差异。Ctrl+F 查找提交，F5 刷新当前项目。提交图按需在列底横滚，长引用和长摘要省略并可悬停查看。左右栏可调宽、拖窄收起并从工具栏恢复，分支分组、详情与文件、窄窗历史与详情可上下拖动分隔线。
 - 右键引用或提交可与已加载的 HEAD 做只读比较。提交可跳转到父提交和已加载的子提交。右侧变更文件可切换树形和列表，右键查看差异或复制路径。
 - 右键历史表头可设置六列显隐，包括短 SHA。右端的放大镜用于搜索提交。时间列标题和内容左对齐。文件差异隐藏 Git 补丁头，对比栏使用纯图标按钮，单栏和双栏均可选择改动附近或全文。F7 / Shift+F7 在变更间跳转，可切换空白标记、点击和拖动缩略图，标题右端箭头返回历史。
 - 中文快捷栏中间的「提交」、历史顶部「待提交」及空仓库「创建首次提交」进入[原生工作区](docs/product/workbench.md#原生工作区与提交)。可查看未暂存和已暂存差异，按整文件或整组暂存、取消暂存，预览后提交完整索引。失败保留当前标签的草稿。
 
 ## 验证与交接
+
+GK-041：新增 [viva.toml](viva.toml) 并改造 [.github/workflows/ci.yml](.github/workflows/ci.yml)，按 Motty 同款命名覆盖 macOS（arm64 / amd64 `.dmg`）、Windows（amd64 / arm64 NSIS `-setup.exe`）、Linux（amd64 / arm64 `.deb` 与 `.rpm`），均在原生 runner 上验证、冒烟测试并生成 `SHA256SUMS`（macOS 临时签名）。`tools/build` 固定 Linux/Windows `CGO_ENABLED=0`、macOS `CGO_ENABLED=1` 与 `12.0` 部署目标，移除旧的 `tools/build/Info.plist` 和 `addMacOSIcon`。本地通过 `go fmt ./...`、`go run ./tools/build check`、`go run ./tools/build build`、交叉编译 Linux/Windows arm64 及 Linux `.deb` / `.rpm` 试打，核对了 Git 依赖。Windows 重复构建使用独立临时文件，避免为同一程序重复写图标。待推送至 GitHub Actions 核对 6 个原生 runner 实跑、macOS `.dmg`、Windows NSIS 安装及标签发布。
 
 GK-040：新增 `session.json` 持久化当前已打开的仓库标签页与激活索引。无参数启动优先恢复全部仓库标签页，仅立即加载激活标签，其余标签在首次切换时延迟读取；会话缺失或损坏时回退 `recent.json`，主动关闭全部标签后停在主页；部分或全部恢复失败时跳过失效标签、保留提示并自动回退；同步修复 Windows 路径在 `recent` 重排与菜单勾选中的大小写匹配。`TestRestoreSessionTabsAndLazyLoad`、`TestRestoreSessionFallback`、`TestRestoreSessionDeduplicatesAndHandlesCase`、`TestRestoreSessionCorruptFallsBackToRecent`、`TestRestoreSessionSaveFailureKeepsTabsOpen`、`TestRestoreRecentRepository`、`go fmt ./...`、`go run ./tools/build check` 和 `go run ./tools/build build` 均通过（受沙盒临时目录权限限制，测试在标准 Windows 权限下执行）。Windows 实机窗口重启核对多标签恢复待验。
 

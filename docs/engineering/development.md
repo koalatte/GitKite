@@ -74,34 +74,31 @@ fix: 修复跨页定位 HEAD 失败的问题
 
 ## 托管流水
 
-推送、Pull Request 和手动触发都在以下原生 runner 上分别运行 `go run ./tools/build verify -ci`。`-ci` 从 GitHub Actions 环境变量读取版本信息。工具链由 `go.mod` 指定。同一 PR 有新提交时取消旧的 PR 检查。构建任务使用内容读取权限，各平台独立上传压缩包和同名 `.sha256` 文件。[GitHub Actions 配置](../../.github/workflows/ci.yml)
+推送、Pull Request 和手动触发都在以下 6 个原生 runner 上分别运行 `go run ./tools/build verify -ci`，随后读取 [viva.toml](../../viva.toml)。DMG、NSIS 和 DEB 由 `viva package --program` 生成。RPM 使用 `go run ./tools/build rpm -version V` 调用 Viva 的 `rpmpkg`，为 GitKite 单独声明 Git 依赖。`-ci` 从 GitHub Actions 环境变量读取版本信息，发布标签使用 `X.Y.Z`，其他构建的安装包版本字段使用占位数字 `0.0.0`。工具链由 `go.mod` 指定。同一 PR 有新提交时取消旧的 PR 检查。构建任务使用内容读取权限，各平台独立上传安装包和同名 `.sha256` 文件，并在当前 runner 上执行冒烟验证（macOS 挂载校验签名、架构与 `-version`，Windows 静默安装校验 `-version`，Linux 用 `rpm` 检查依赖并比对包内程序并实际安装 `.deb` 校验 `-version`）。[GitHub Actions 配置](../../.github/workflows/ci.yml)
 
-| 产物名 | 运行环境 | 解开 Actions 下载文件后的应用包 |
+| 产物名 | 运行环境 | 生成的安装包（以版本 `V` 为例） |
 | --- | --- | --- |
-| `gitkite-windows-amd64` | Windows x64 | `.zip`，内含 `gitkite.exe` 和校验文件 |
-| `gitkite-macos-arm64` | macOS Apple Silicon | `.zip`，内含经本地临时签名（ad hoc）的 `GitKite.app`，尚未公证 |
-| `gitkite-linux-amd64` | Ubuntu 24.04 x64 | `.tar.gz`，内含可执行的 `gitkite` 和校验文件 |
+| `gitkite-darwin-arm64` | macOS 15（Apple Silicon） | `gitkite-V-darwin-arm64.dmg`（临时签名，未公证） |
+| `gitkite-darwin-amd64` | macOS 15（Intel） | `gitkite-V-darwin-amd64.dmg`（临时签名，未公证） |
+| `gitkite-windows-amd64` | Windows x64 | `gitkite-V-windows-amd64-setup.exe`（NSIS，未签名） |
+| `gitkite-windows-arm64` | Windows 11 ARM64 | `gitkite-V-windows-arm64-setup.exe`（NSIS，未签名） |
+| `gitkite-linux-amd64` | Ubuntu 24.04 x64 | `gitkite_V_amd64.deb`、`gitkite-V-1.x86_64.rpm` |
+| `gitkite-linux-arm64` | Ubuntu 24.04 ARM64 | `gitkite_V_arm64.deb`、`gitkite-V-1.aarch64.rpm` |
 
-在 [GitKite Desktop](https://github.com/koalatte/GitKite/actions/workflows/ci.yml) 选择对应提交，在 Artifacts 中下载。运行客户端需要系统 Git。Linux 桌面依赖见工作流的 `Install Linux desktop libraries` 步骤。
+在 [GitKite Desktop](https://github.com/koalatte/GitKite/actions/workflows/ci.yml) 选择对应提交，在 Artifacts 中下载。运行客户端需要系统 Git。Linux 桌面依赖见工作流的 `Install Linux desktop libraries` 步骤（打包产物本身也已声明依赖）。
 
 合并前确认检查通过，UI 改动附截图和缩放比例，Git 写操作附临时仓库复现步骤。[任务模板](../../.github/ISSUE_TEMPLATE/task.md) · [PR 模板](../../.github/pull_request_template.md)
 
 ## 发布核对
 
-1. 在已通过验证的 main 提交上创建并推送 `v主.次.补丁` 标签。CI 检查该提交是否在 `origin/main` 历史中，并将例如 `v0.1.0` 的版本写成 `0.1.0`。其他构建使用 `git-<10 位提交号>`。
-2. 三端验证通过后，发布任务使用 `contents: write`，核对标签指向和三个压缩包的 SHA-256，将三个包及校验文件上传到草稿再发布。重跑时可继续上传未完成的草稿，已发布的版本会跳过。
-3. 从 [Releases](https://github.com/koalatte/GitKite/releases) 下载对应平台的压缩包和校验文件，macOS 使用 `shasum -a 256 -c gitkite-macos-arm64.zip.sha256`，Linux 使用 `sha256sum -c gitkite-linux-amd64.tar.gz.sha256`，Windows 用下方命令校验。解开应用包后运行 `-version` 核对版本，macOS 的程序位于 `GitKite.app/Contents/MacOS/GitKite`。
-4. 在仓库首页核对 Releases 入口、版本号和六个上传文件。
+1. 在已通过验证的 main 提交上创建并推送 `v主.次.补丁` 标签。CI 检查该提交是否在 `origin/main` 历史中，并将例如 `v0.1.0` 的版本写成 `0.1.0`。其他构建的二进制版本使用 `git-<10 位提交号>`。
+2. 六个架构的验证与打包任务全部通过后，发布任务使用 `contents: write`，逐一校验 8 个安装包的 `.sha256` 并汇总生成 `SHA256SUMS`，核对标签指向后创建草稿、上传 8 个安装包和 `SHA256SUMS` 并正式发布。重跑时可继续上传未完成的草稿，已发布的版本会跳过。
+3. 从 [Releases](https://github.com/koalatte/GitKite/releases) 下载对应平台的安装包和 `SHA256SUMS`，用 `grep 'darwin-arm64.dmg`（macOS Apple Silicon，Intel 改用 `darwin-amd64.dmg`）、`sha256sum -c --ignore-missing SHA256SUMS`（Linux）或 `Get-FileHash`（Windows）核对校验值。 SHA256SUMS | shasum -a 256 -c`（macOS）、`sha256sum -c --ignore-missing SHA256SUMS`（Linux）或 `Get-FileHash`（Windows）核对校验值。
+4. 在仓库首页核对 Releases 入口、版本号以及 9 个上传文件（8 个安装包 + `SHA256SUMS`）。
 
 ~~~powershell
-$expected = (Get-Content ./gitkite-windows-amd64.zip.sha256 -Raw).Split(' ')[0]
-if ((Get-FileHash ./gitkite-windows-amd64.zip -Algorithm SHA256).Hash -ne $expected) {
-    throw 'SHA-256 mismatch'
-}
-Expand-Archive ./gitkite-windows-amd64.zip -DestinationPath .
-./gitkite.exe -version | Out-String
-$expected = (Get-Content -LiteralPath ./gitkite.exe.sha256 -Raw).Split(' ')[0]
-if ((Get-FileHash -LiteralPath ./gitkite.exe -Algorithm SHA256).Hash -ne $expected) {
+$expected = (Select-String -Path ./SHA256SUMS -Pattern 'gitkite-.*-windows-amd64-setup\.exe$').Line.Split(' ')[0]
+if ((Get-FileHash ./gitkite-0.0.2-windows-amd64-setup.exe -Algorithm SHA256).Hash -ne $expected) {
     throw 'SHA-256 mismatch'
 }
 ~~~

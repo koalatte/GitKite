@@ -27,6 +27,7 @@
 | --- | --- | --- | --- | --- |
 | GK-011 | 待验收 | [NFR-002](../product/PRD.md#质量要求) Windows 实测系统目录选择、取消、资源管理器拖放和跨屏缩放，附窗口尺寸、缩放与截图 | GK-001 | 已有无窗口测试和启动实测，待实机交互记录 |
 | GK-012 | 待验收 | 在 GitHub Actions 核对分支构建、发布标签触发和下载产物的校验值，附运行链接 | GK-004 | [分支构建](https://github.com/koalatte/GitKite/actions/runs/50488686277) 通过，待核对标签自动发布及下载校验 |
+| GK-041 | 待验收 | 推送发布标签后自动产出六种平台架构的安装包：macOS arm64 / amd64 的 `.dmg`，Windows amd64 / arm64 的 NSIS 安装程序，Linux amd64 / arm64 的 `.deb` 与 `.rpm`。各架构在原生 runner 上运行验证，发布附 `SHA256SUMS` | GK-004、GK-012 | `viva.toml`、`tools/build` 与 `.github/workflows/ci.yml` 已更新；本地通过完整检查、开发构建、`windows/arm64` 交叉编译及 `viva package` 试打 Linux amd64/arm64 `.deb` 和 `.rpm`。待推送至 GitHub Actions 实跑 6 个原生 runner、macOS `.dmg`、Windows NSIS 冒烟与标签发布 |
 | GK-040 | 待验收 | [FR-001](../product/PRD.md#fr-001-主页与仓库管理) 无参数启动从 `session.json` 恢复全部已打开的仓库标签页，非激活标签延迟加载，会话缺失或损坏时回退 `recent.json`，修复 Windows 路径大小写匹配 | GK-018、GK-039 | 会话恢复系列测试、`TestRestoreRecentRepository`、完整检查和 Windows 开发构建通过；待 Windows 实机重启核对双仓库标签恢复与延迟切换 |
 
 ## 已完成

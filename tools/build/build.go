@@ -1,20 +1,46 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"debug/pe"
 	"encoding/binary"
 	"fmt"
-	"image/png"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 
-	"github.com/vivaui/viva/tools/appbundle"
 	"github.com/vivaui/viva/tools/winpkg"
 	"github.com/vivaui/viva/tools/winres"
 )
+
+// macOSMinSystem is the oldest macOS the program runs on. It must match
+// [mac] min_system in viva.toml, which viva package checks against the binary.
+const macOSMinSystem = "12.0"
+
+// buildEnv pins cgo per target. Viva reaches Cocoa through cgo on macOS, and
+// without a deployment target the program refuses older systems than the
+// builder's. Linux and Windows use purego, so cgo stays off and the Linux
+// program does not depend on the builder's glibc.
+func buildEnv(goos string, base []string) []string {
+	env := append([]string(nil), base...)
+	if goos != "darwin" {
+		return append(env, "CGO_ENABLED=0")
+	}
+	env = append(env, "CGO_ENABLED=1")
+	flag := "-mmacosx-version-min=" + macOSMinSystem
+	for _, name := range []string{"CGO_CFLAGS", "CGO_LDFLAGS"} {
+		value := flag
+		for _, entry := range base {
+			if existing, ok := strings.CutPrefix(entry, name+"="); ok && existing != "" {
+				value = existing + " " + flag
+			}
+		}
+		env = append(env, name+"="+value)
+	}
+	return env
+}
 
 func check(ctx context.Context) error {
 	files, err := output(ctx, "gofmt", "-l", "cmd", "internal", "tools")
@@ -48,23 +74,33 @@ func build(ctx context.Context, app, version string, release bool) error {
 	if err := os.MkdirAll(filepath.Dir(app), 0755); err != nil {
 		return err
 	}
+	// Go may reuse an existing output whose build ID still matches even after
+	// we add Windows resources. Always patch a fresh executable.
+	stage, err := os.MkdirTemp(filepath.Dir(app), ".build-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(stage)
+	program := filepath.Join(stage, filepath.Base(app))
+	cmd := exec.CommandContext(ctx, "go", "build", "-mod=readonly", "-trimpath", "-ldflags", flags, "-o", program, "./cmd/gitkite")
+	cmd.Env = buildEnv(runtime.GOOS, os.Environ())
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("%s: %w", cmd, err)
+	}
+	if runtime.GOOS == "windows" {
+		if err := addWindowsIcon(program); err != nil {
+			return err
+		}
+		if err := checkWindowsGUI(program); err != nil {
+			return err
+		}
+	}
 	if err := os.Remove(app + ".sha256"); err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	if err := runGo(ctx, "build", "-mod=readonly", "-trimpath", "-ldflags", flags, "-o", app, "./cmd/gitkite"); err != nil {
+	if err := os.Rename(program, app); err != nil {
 		return err
-	}
-	if runtime.GOOS == "windows" {
-		if err := addWindowsIcon(app); err != nil {
-			return err
-		}
-		if err := checkWindowsGUI(app); err != nil {
-			return err
-		}
-	} else if runtime.GOOS == "darwin" {
-		if err := addMacOSIcon(app); err != nil {
-			return err
-		}
 	}
 	fmt.Println(app, version)
 	return nil
@@ -90,22 +126,6 @@ func addWindowsIcon(app string) error {
 	}
 	binary.LittleEndian.PutUint16(patched[subsystemOffset:], pe.IMAGE_SUBSYSTEM_WINDOWS_GUI)
 	return os.WriteFile(app, patched, 0755)
-}
-
-func addMacOSIcon(app string) error {
-	data, err := os.ReadFile("internal/workbench/gitkite_coral.png")
-	if err != nil {
-		return err
-	}
-	picture, err := png.Decode(bytes.NewReader(data))
-	if err != nil {
-		return err
-	}
-	icon, _, err := appbundle.EncodeICNS(picture)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(filepath.Dir(app), "gitkite.icns"), icon, 0644)
 }
 
 func checkWindowsGUI(app string) error {

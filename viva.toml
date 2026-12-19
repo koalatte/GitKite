@@ -1,0 +1,30 @@
+# GitKite 的打包清单，由 viva package 读取。
+#
+# 发布流水线先用 go run ./tools/build verify -ci 构建并验证程序，
+# 再以 --program 传给 viva package 生成 dmg、NSIS 安装程序和 deb。
+# RPM 由 tools/build rpm 使用 Viva 的 rpmpkg 生成，并显式声明 Git 依赖。
+# 版本号由流水线的 --app-version 覆盖，这里的 version 只用于本地试打包。
+
+[app]
+name = "GitKite"
+id = "com.github.koalatte.gitkite"
+version = "0.0.0"
+executable = "gitkite"
+package = "./cmd/gitkite"
+icon = "internal/workbench/gitkite_coral.png"
+
+[mac]
+# 与 tools/build 中的 macOSMinSystem 保持一致。
+min_system = "12.0"
+category = "public.app-category.developer-tools"
+
+[windows]
+publisher = "koalatte"
+url = "https://github.com/koalatte/GitKite"
+
+[linux]
+category = "Development"
+comment = "Native Git history and workspace client"
+homepage = "https://github.com/koalatte/GitKite"
+keywords = ["git", "history", "commit", "diff"]
+depends = ["git"]

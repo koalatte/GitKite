@@ -1,12 +1,12 @@
 package main
 
 import (
-	"bytes"
 	"debug/pe"
 	"encoding/binary"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -59,18 +59,36 @@ func emptyWindowsPE() []byte {
 	return data
 }
 
-func TestAddMacOSIcon(t *testing.T) {
-	t.Chdir(filepath.Join("..", ".."))
-	app := filepath.Join(t.TempDir(), "gitkite")
-	if err := os.MkdirAll(filepath.Dir(app), 0755); err != nil {
+func TestBuildEnv(t *testing.T) {
+	base := []string{"PATH=/bin", "CGO_ENABLED=1", "CGO_CFLAGS=-O2"}
+	for _, goos := range []string{"linux", "windows"} {
+		env := buildEnv(goos, base)
+		if got := env[len(env)-1]; got != "CGO_ENABLED=0" {
+			t.Fatalf("%s: last entry = %q, want CGO_ENABLED=0", goos, got)
+		}
+	}
+	env := strings.Join(buildEnv("darwin", base), "\n")
+	for _, want := range []string{
+		"\nCGO_ENABLED=1",
+		"\nCGO_CFLAGS=-O2 -mmacosx-version-min=" + macOSMinSystem,
+		"\nCGO_LDFLAGS=-mmacosx-version-min=" + macOSMinSystem,
+	} {
+		if !strings.Contains(env, want) {
+			t.Fatalf("darwin env lacks %q:\n%s", want, env)
+		}
+	}
+	if len(base) != 3 || base[2] != "CGO_CFLAGS=-O2" {
+		t.Fatalf("base environment changed: %q", base)
+	}
+}
+
+func TestManifestMinSystem(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "viva.toml"))
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := addMacOSIcon(app); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(filepath.Join(filepath.Dir(app), "gitkite.icns"))
-	if err != nil || len(data) < 16 || !bytes.Equal(data[:4], []byte("icns")) {
-		t.Fatalf("invalid macOS icon: %v", err)
+	if want := "min_system = \"" + macOSMinSystem + "\""; !strings.Contains(string(data), want) {
+		t.Fatalf("viva.toml must declare %s to match the build's deployment target", want)
 	}
 }
 
