@@ -8,18 +8,20 @@ import (
 )
 
 func (w *workspace) view() {
-	switch {
-	case ui.Shortcut(ui.Primary, "t"):
-		w.newTab()
-	case ui.Shortcut(ui.Primary, "w"):
-		w.closeTab(w.projectTab)
-	case ui.Shortcut(ui.Ctrl, "tab"):
-		w.cycle(1)
-	case ui.Shortcut(ui.Ctrl|ui.Shift, "tab"):
-		w.cycle(-1)
-	}
-	if ui.Shortcut(ui.Primary, "o") {
-		w.choose()
+	if !w.writing {
+		switch {
+		case ui.Shortcut(ui.Primary, "t"):
+			w.newTab()
+		case ui.Shortcut(ui.Primary, "w"):
+			w.closeTab(w.projectTab)
+		case ui.Shortcut(ui.Ctrl, "tab"):
+			w.cycle(1)
+		case ui.Shortcut(ui.Ctrl|ui.Shift, "tab"):
+			w.cycle(-1)
+		}
+		if ui.Shortcut(ui.Primary, "o") {
+			w.choose()
+		}
 	}
 	if w.loading {
 		w.update()

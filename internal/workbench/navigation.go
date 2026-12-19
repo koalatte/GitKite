@@ -12,6 +12,7 @@ import (
 )
 
 type navigationData struct {
+	detachedID       string
 	checkout         history.Checkout
 	refs             history.References
 	headErr, refsErr error
@@ -22,6 +23,9 @@ func readNavigation(ctx context.Context, key request) (navigationData, error) {
 	defer cancel()
 	var data navigationData
 	data.checkout, data.headErr = history.ReadCheckout(ctx, key.path)
+	if data.checkout.DetachedID != "" {
+		data.detachedID, data.headErr = history.ResolveHead(ctx, key.path)
+	}
 	data.refs, data.refsErr = history.ReadReferences(ctx, key.path)
 	return data, nil
 }
@@ -157,6 +161,9 @@ func (n *navigation) headID(commits []history.Commit) string {
 		return ""
 	}
 	if short := n.data.checkout.DetachedID; short != "" {
+		if n.data.detachedID != "" {
+			return n.data.detachedID
+		}
 		for _, c := range commits {
 			if strings.HasPrefix(c.ID, short) {
 				return c.ID
@@ -265,6 +272,9 @@ func (w *workspace) sidebar(h *historyPage) {
 				if _, ok := h.positions[ref.ID]; ok {
 					h.locate(ref.ID, w)
 					n.browsing = g.title + ref.Name
+				} else if h.paging.more {
+					h.locate(ref.ID, w)
+					h.paging.reference = g.title + ref.Name
 				} else {
 					n.message = "目标超出已加载范围"
 				}

@@ -19,7 +19,6 @@
 
 | 编号 | 状态 | 用户操作与验收条件 | 依赖 | 负责人 / 交接 |
 | --- | --- | --- | --- | --- |
-| GK-009 | 待办 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) 滚动查看第 501 条以后的历史。分批与一次布局的提交顺序、轨道和跨页合并线一致，切换仓库取消续读 | GK-003 | — |
 | GK-010 | 待办 | [NFR-001](../product/PRD.md#质量要求) 在十万条历史样本上复测跨页合并和大文件切换，记录 Windows 发布版首屏时间、内存、CPU 和帧耗时，列出超出预算的项目 | GK-008、GK-009 | — |
 
 ## 验收与环境
@@ -36,6 +35,7 @@
 | 编号 | 交付范围 | 验证结果与证据 |
 | --- | --- | --- |
 | GK-001 | [FR-001](../product/PRD.md#fr-001-主页与仓库管理) 主页、目录选择、空仓库、重试、返回及最近记录 | Windows 无参数启动实测通过，`TestHomeAndChooseFolder` 和 `TestRecentSaveFailureKeepsRepositoryOpen` 通过。[窗口测试](../../internal/workbench/window_test.go) |
+| GK-009 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) 跨页浏览、定位和搜索 | [分页测试](../../internal/workbench/paging_test.go) 与 TestContinueHistory 通过，覆盖连续下拉自动续读、总数与展示数更新、切库取消和跨页合并线。AutoGPT 实测定位第 11,425 条并搜索到第 26,764 条。 |
 | GK-002 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) 后台读取最多 500 条提交，切库取消旧请求 | `TestReadLocalHistory` 和 `TestDropCancelsPreviousRead` 通过。[历史测试](../../internal/history/log_test.go) · [切库测试](../../internal/workbench/window_test.go) |
 | GK-003 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) 单批历史的彩色提交图、作者圆标和虚拟列表，宽图独立平移并跟随选择 | `TestGraphKeepsAuthorAvatars` 在 540、1120、1600 宽度下通过。`TestBranchJoinsAfterUnrelatedRows`、`TestHistoryWithTwoBranches` 和 `TestWideGraphKeepsCommitColumnsVisible` 通过。Windows 0.1.0-dev 默认窗口 1120 × 740 逻辑像素、约 110% 缩放下实测 AutoGPT 500 条提交、134 轨，摘要、作者与日期均可见。[图布局测试](../../internal/graph/layout_test.go) · [窗口测试](../../internal/workbench/window_test.go) |
 | GK-004 | Go 与 Makefile 构建、Windows 图形模式检查、发布校验 | 本地 `make release VERSION=0.1.0-dev` 通过，核对了版本、提交数量与 SHA-256。[构建测试](../../tools/build/build_test.go) · [验证逻辑](../../tools/build/verify.go) |
@@ -50,6 +50,9 @@
 | GK-017 | [工作台](../product/workbench.md) FR-001–004、NFR-002 一体化标题栏、主页、工具栏、三栏及搜索 | TestWorkbenchNavigation、TestRefreshFollowsCommitID、TestWideGraphKeepsCommitColumnsVisible 通过。Windows 106 DPI 实测 1120 × 740 主页、1600 × 900 三栏和 600 × 740 窄窗。跨屏验收见 GK-011。 |
 | GK-018 | [工作台](../product/workbench.md) FR-001–004、FR-011 子集、NFR-002 多项目标签、双向滚动、右键跳转、复制和 HEAD 比较 | TestTabsAndScrollbars、TestWideGraphKeepsCommitColumnsVisible、TestComparisonMenu 通过。Windows 106 DPI、1440 × 840 实测 GitKite 与 AutoGPT 双项目。 |
 | GK-019 | [工作台](../product/workbench.md) FR-004 变更文件切换树形与列表，保留折叠、文件选择和差异 | TestChangedFileTree、TestFileDiffReturnsToHistory 通过。Windows 106 DPI、1440 × 840 核对 55 个变更文件的列表，600 × 740 核对窄窗树形。 |
+| GK-020 | [工作台](../product/workbench.md) FR-002–004 分支标签独立列、本地头像、提交与变更搜索 | TestLocalAvatar、TestGraphKeepsAuthorAvatars、TestMatchChanges、TestComparisonMenu 通过。 |
+| GK-021 | [工作台](../product/workbench.md) FR-001、FR-006、FR-009 自定义快捷栏与基础写入 | TestQuickBarCentered、TestQuickBarSettings、TestQuickActions、TestQuickSync 通过。Windows 96 DPI 验证宽窄窗口居中，106 DPI、860 × 740 验证设置。同步使用本地临时远端。 |
+| GK-022 | [工作台](../product/workbench.md) FR-002、NFR-002 表头调宽与重置、轨道同步 | TestColumnDrag、TestWideGraphKeepsCommitColumnsVisible 通过。Windows 106 DPI、1440 × 860 拖宽两列，可见轨道从 4 增加至 6。 |
 
 ## 更新规则
 

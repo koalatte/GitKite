@@ -12,43 +12,45 @@ import (
 )
 
 type historyPage struct {
-	repo                              string
-	diff                              *diffView
-	scroll                            scrollPosition
-	subjectWidth, refWidth            float32
-	commits                           []history.Commit
-	rows                              []graph.Row
-	positions                         map[string]int
-	children                          map[string][]string
-	comparison                        *comparison
-	list                              ui.ListState
-	panel                             *detailPanel
-	lanes, first, previous, count     int
-	barFirst, barCount, barActivation int
-	initialLanes                      int
-	bounds                            gfx.Rect
-	search                            commitSearch
+	paging                        historyPaging
+	layout                        graph.Layout
+	measured                      int
+	repo                          string
+	diff                          *diffView
+	scroll                        scrollPosition
+	subjectWidth                  float32
+	photoKeys                     []string
+	commits                       []history.Commit
+	rows                          []graph.Row
+	positions                     map[string]int
+	children                      map[string][]string
+	comparison                    *comparison
+	list                          ui.ListState
+	panel                         *detailPanel
+	lanes, first, previous, count int
+	laneDragging                  bool
+	laneGrab                      float32
+	initialLanes                  int
+	bounds                        gfx.Rect
+	search                        commitSearch
+	trail                         []string
+	cursor                        int
+	action                        actionDialog
 }
 
 func (w *workspace) historyView(commits []history.Commit, read detailReader) func() {
 	h := &historyPage{
+		trail:    []string{commits[0].ID},
+		action:   newActionDialog(),
 		children: make(map[string][]string),
-		repo:     w.current.path, diff: newDiffView(), commits: commits,
-		rows: make([]graph.Row, len(commits)), positions: make(map[string]int, len(commits)),
-		panel: newDetailPanel(w.current.path, read), previous: -1,
+		repo:     w.current.path, diff: newDiffView(),
+		positions: make(map[string]int, len(commits)),
+		panel:     newDetailPanel(w.current.path, read), previous: -1,
 	}
-	var layout graph.Layout
-	for i, c := range commits {
-		h.positions[c.ID] = i
-		for _, parent := range c.Parents {
-			h.children[parent] = append(h.children[parent], c.ID)
-		}
-		row := layout.Next(c.ID, c.Parents)
-		h.rows[i] = row
-		h.lanes = max(h.lanes, row.Lane+1)
-		for _, edge := range row.Links {
-			h.lanes = max(h.lanes, edge.Lane+1)
-		}
+	h.appendCommits(commits, &w.avatars)
+	h.paging.more = len(commits) == history.PageSize
+	if h.paging.more {
+		h.paging.count = ui.NewEffectKeyed(countHistory)
 	}
 	// Keep the column stable while scrolling. Expand it only for an explicit
 	// pan or selection outside the compact initial range.
@@ -58,15 +60,42 @@ func (w *workspace) historyView(commits []history.Commit, read detailReader) fun
 			h.initialLanes = max(h.initialLanes, edge.Lane+1)
 		}
 	}
-	h.list.Label = func(i int) string { return commits[i].Subject }
+	h.list.Label = func(i int) string { return h.commits[i].Subject }
 	return func() { h.view(w) }
+}
+
+func (h *historyPage) appendCommits(commits []history.Commit, avatars *avatarBook) {
+	for _, c := range commits {
+		h.photoKeys = append(h.photoKeys, avatars.path(c.Email))
+		h.positions[c.ID] = len(h.rows)
+		for _, parent := range c.Parents {
+			h.children[parent] = append(h.children[parent], c.ID)
+		}
+		row := h.layout.Next(c.ID, c.Parents)
+		h.rows = append(h.rows, row)
+		h.lanes = max(h.lanes, row.Lane+1)
+		for _, edge := range row.Links {
+			h.lanes = max(h.lanes, edge.Lane+1)
+		}
+	}
+	h.commits = append(h.commits, commits...)
 }
 
 func (h *historyPage) selected() history.Commit { return h.commits[max(0, h.list.Selected())] }
 
 func (h *historyPage) locate(id string, w *workspace) {
+	h.paging.stopJump()
+	h.search.awaitFirst = false
 	pos, ok := h.positions[id]
 	if !ok {
+		if id != "" && h.paging.more {
+			h.endComparison()
+			h.paging.target, h.paging.from = id, h.selected().ID
+			h.paging.paused = false
+			w.nav.message = ""
+			ui.CurrentFrame().RequestRelayout()
+			return
+		}
 		w.messages.Show("目标超出已加载范围", "", ui.ToastInfo)
 		return
 	}
@@ -79,18 +108,34 @@ func (h *historyPage) locate(id string, w *workspace) {
 }
 
 func (h *historyPage) view(w *workspace) {
+	h.updatePaging(w)
 	bounds := ui.PageBounds()
 	if bounds != h.bounds {
 		h.bounds = bounds
 		ui.CurrentFrame().RequestRelayout()
 	}
 	width := bounds.Width
+	if !w.writing && ui.Shortcut(ui.Primary, "f") {
+		h.closeDiff()
+		h.search.open, h.search.focus = true, true
+	}
+	if !w.writing && ui.Shortcut(ui.Primary|ui.Shift, "f") {
+		w.hideDetail = false
+		h.panel.search.open, h.panel.search.focus = true, true
+	}
 	if (h.diff.key.id != "" || h.comparison != nil) && ui.Shortcut(0, "escape") {
 		if h.diff.key.id != "" {
 			h.closeDiff()
 		} else {
 			h.endComparison()
 		}
+	}
+	if id := h.selected().ID; h.trail[h.cursor] != id {
+		h.trail = append(h.trail[:h.cursor+1], id)
+		if len(h.trail) > 200 {
+			h.trail = h.trail[1:]
+		}
+		h.cursor = len(h.trail) - 1
 	}
 	h.toolbar(w, width)
 	ui.Divider()
@@ -105,6 +150,7 @@ func (h *historyPage) view(w *workspace) {
 		ui.Column().Width(0).Grow(1).FillHeight().Children(func() { h.content(w, width) })
 	})
 	h.statusbar(w)
+	h.action.view(w, h)
 }
 
 func (h *historyPage) content(w *workspace, width float32) {
@@ -152,6 +198,10 @@ func (h *historyPage) historyList(w *workspace, width float32) {
 	if h.first == 0 && h.rows[selected].Lane < max(4, h.initialLanes) {
 		count = min(count, max(4, h.initialLanes))
 	}
+	columns := w.columns.layout(width, max(50, x(count-1)+14))
+	if w.columns.preferred.graph > 0 || columns.graph < x(count-1)+14 {
+		count = min(h.lanes, max(1, int((columns.graph-3)/24)))
+	}
 	if h.previous != h.list.Selected() || h.count > count {
 		lane := h.rows[selected].Lane
 		h.first = min(lane, max(h.first, lane-count+1))
@@ -159,39 +209,24 @@ func (h *historyPage) historyList(w *workspace, width float32) {
 	}
 	h.count = count
 	h.first = min(h.first, h.lanes-count)
-	graphWidth := max(float32(50), x(count-1)+12)
-	author := width >= 655
-	date := width >= 445
-	if h.subjectWidth == 0 {
-		for _, c := range h.commits {
+	if h.measured < len(h.commits) {
+		for _, c := range h.commits[h.measured:] {
 			length := ui.CurrentFrame().Surface.TextWidth(c.Subject, 13) + 6
 			h.subjectWidth = max(h.subjectWidth, length)
-			if c.Refs != "" {
-				h.refWidth = max(h.refWidth, length)
-			}
 		}
+		h.measured = len(h.commits)
 	}
-	textWidth := h.subjectWidth
-	if width >= 420 && h.refWidth > 0 {
-		textWidth = max(textWidth, h.refWidth+min(174, width*0.22)+8)
+	content := columns.refs + columns.graph + h.subjectWidth + 45
+	if columns.author > 0 {
+		content += columns.author + 8
 	}
-	content := graphWidth + textWidth + 40
-	if author {
-		content += 103
+	if columns.date > 0 {
+		content += columns.date + 8
 	}
-	if date {
-		content += 114
+	if h.search.open {
+		h.searchField(w)
 	}
-	heading().PadLeft(8).PadRight(18).Gap(8).Children(func() {
-		ui.Text("提交图").Width(graphWidth).FontSize(12).Color(secondary)
-		ui.Text("提交信息").Grow(1).FontSize(12).Color(secondary)
-		if author {
-			ui.Text("作者").Width(95).FontSize(12).Color(secondary)
-		}
-		if date {
-			ui.Text("时间").Width(106).TextEnd().FontSize(12).Color(secondary)
-		}
-	})
+	w.columns.header(columns, width, &h.search)
 	today := time.Now().Format("2006-01-02")
 	area := ui.List(&h.list, len(h.commits), func(r ui.ListRow) {
 		active := r.Index == selected
@@ -204,16 +239,20 @@ func (h *historyPage) historyList(w *workspace, width float32) {
 		if active {
 			stripe.Background(blue)
 		}
-		ui.Row().Size(graphWidth-3, rowHeight).Shrink(0).Draw(func(d *ui.DrawContext) { drawRow(d, row, h.first, count, authorInitial(c.Author), active) })
-		if c.Refs != "" && width >= 420 {
-			referenceBadge(c.Refs, color(row.Lane), width)
-		}
+		ui.Row().Width(columns.refs).Shrink(0).Items(ui.Center).Children(func() {
+			if c.Refs != "" {
+				referenceBadge(c.Refs, color(row.Lane), columns.refs)
+			}
+		})
+		ui.Row().Size(columns.graph, rowHeight).Shrink(0).Draw(func(d *ui.DrawContext) {
+			drawRow(d, row, h.first, count, authorInitial(c.Author), w.avatars.images[h.photoKeys[r.Index]], active)
+		})
 		scrollingText(c.Subject, h.subjectWidth, h.scroll.x, false, ink)
-		if author {
-			ui.Text(c.Author).Width(95).Shrink(0).Ellipsis().FontSize(12).Muted()
+		if columns.author > 0 {
+			ui.Text(c.Author).Width(columns.author).Shrink(0).Ellipsis().FontSize(12).Muted()
 		}
-		if date {
-			ui.Text(strings.Replace(c.Date, today+" ", "今天  ", 1)).Width(106).Shrink(0).TextEnd().FontSize(12).Muted()
+		if columns.date > 0 {
+			ui.Text(strings.Replace(c.Date, today+" ", "今天  ", 1)).Width(columns.date).Shrink(0).TextEnd().FontSize(12).Muted()
 		}
 		ui.ContextMenu(r.Element, func(menu *ui.MenuItems) { h.commitMenu(w, menu, c) })
 	}).Label("提交历史").Grow(1)
@@ -222,6 +261,21 @@ func (h *historyPage) historyList(w *workspace, width float32) {
 		area.PadBottom(10)
 	}
 	h.scroll.track(area, w.activation)
+	state := area.ScrollState()
+	nearEnd := state.Viewport > 0 && state.Offset+state.Viewport >= float32(len(h.commits)-20)*rowHeight
+	if nearEnd && !h.paging.nearEnd {
+		h.paging.paused = false
+	}
+	h.paging.nearEnd = nearEnd
+	if h.list.Changed() {
+		h.paging.stopJump()
+		h.search.awaitFirst = false
+	}
+	h.finishJump(w)
+	if h.search.jump != "" {
+		h.locate(h.search.jump, w)
+		h.search.jump = ""
+	}
 	if area.Shortcut(ui.Primary, "c") {
 		w.copyText(h.selected().ID)
 	}
@@ -245,9 +299,9 @@ func referenceBadge(refs string, accent gfx.Color, width float32) {
 		name = strings.TrimPrefix(name, "origin/")
 		symbol = remoteIcon
 	}
-	ui.Row().MaxWidth(min(174, width*0.22)).Height(21).PadX(6).Gap(4).Radius(4).Background(accent.WithAlpha(0.14)).Items(ui.Center).Children(func() {
+	ui.Row().Width(width).Height(22).PadX(6).Gap(4).Radius(4).Background(accent.WithAlpha(0.19)).Items(ui.Center).Children(func() {
 		ui.Icon(symbol).Size(12, 12).Shrink(0).Color(accent)
-		ui.Text(name).FontSize(12).Color(accent).Ellipsis().OverflowTooltip(refs)
+		ui.Text(name).Width(0).Grow(1).FontSize(12).Color(accent).Ellipsis().OverflowTooltip(refs)
 		if more {
 			ui.Text(fmt.Sprintf("+%d", 1+strings.Count(others, ", "))).FontSize(11).Shrink(0).Color(accent)
 		}
@@ -257,7 +311,8 @@ func referenceBadge(refs string, accent gfx.Color, width float32) {
 func (h *historyPage) statusbar(w *workspace) {
 	ui.Divider()
 	ui.Row().Height(28).Shrink(0).PadX(12).Items(ui.Center).Gap(7).Background(headerBG).Children(func() {
-		ui.Text(fmt.Sprintf("已加载 %d 条提交", len(h.commits))).FontSize(12).Color(secondary)
+		ui.Text(h.paging.progress(len(h.commits))).FontSize(12).Color(secondary).Shrink(0)
+		h.pageControls(w)
 		if h.bounds.Width >= 780 {
 			separator()
 			ui.Text(w.current.path).FontSize(12).Muted().Ellipsis().Width(0).Grow(1)
@@ -265,10 +320,9 @@ func (h *historyPage) statusbar(w *workspace) {
 			ui.Spacer()
 		}
 		if h.diff.key.id != "" {
-			h.barActivation = 0
 			ui.Text("Esc  返回历史").Muted().FontSize(12)
 		} else if h.count < h.lanes {
-			h.laneBar(w.activation)
+			h.laneBar()
 			ui.Text(fmt.Sprintf("轨道 %d–%d / %d", h.first+1, h.first+h.count, h.lanes)).FontSize(12).Muted()
 			if ui.Button("左移").Ghost().Disabled(h.first == 0).Height(24).PadX(6).FontSize(12).Clicked() {
 				h.first = max(0, h.first-h.count+1)
@@ -280,17 +334,42 @@ func (h *historyPage) statusbar(w *workspace) {
 	})
 }
 
-// Keep page buttons, selection-following and the draggable thumb in sync.
-func (h *historyPage) laneBar(activation int) {
-	width := min(float32(190), h.bounds.Width/5)
-	step := width / float32(h.count)
-	area := scrollbars(ui.Scroll(), "提交图").Size(width, 11).Sideways().MinContentWidth(step * float32(h.lanes))
-	s := area.ScrollState()
-	if h.barFirst != h.first || h.barCount != h.count || h.barActivation != activation || s.ViewportWidth != width {
-		s.ScrollToX(float32(h.first) * step)
-	} else if first := min(h.lanes-h.count, int(s.OffsetX/step+0.5)); first != h.first {
-		h.first = first
-		ui.CurrentFrame().RequestRelayout()
-	}
-	h.barFirst, h.barCount, h.barActivation = h.first, h.count, activation
+// A discrete scrollbar keeps the thumb and the lane range tied to the same
+// position. Each track click pages once, independent of repaint timing.
+func (h *historyPage) laneBar() {
+	id := ui.ID()
+	ui.Row().Size(min(190, h.bounds.Width/5), 12).Shrink(0).HitWith(id, "提交图水平滚动条", gfx.HitOptions{Role: gfx.RoleSlider}).Draw(func(d *ui.DrawContext) {
+		bar := d.Rect
+		total := h.lanes - h.count
+		thumb := max(float32(18), bar.Width*float32(h.count)/float32(h.lanes))
+		step := (bar.Width - thumb) / float32(total)
+		left := bar.X + step*float32(h.first)
+		if e, ok := d.Canvas.PointerOn(id); ok {
+			switch {
+			case e.Kind == gfx.PointerDown && e.Button <= gfx.PointerButtonPrimary:
+				switch {
+				case e.X < left:
+					h.first = max(0, h.first-h.count)
+				case e.X > left+thumb:
+					h.first = min(total, h.first+h.count)
+				default:
+					h.laneDragging = true
+					h.laneGrab = e.X - left
+				}
+				d.Canvas.Consume()
+			case e.Kind == gfx.PointerMove && h.laneDragging:
+				h.first = max(0, min(total, int((e.X-bar.X-h.laneGrab)/step+0.5)))
+				d.Canvas.Consume()
+			case e.Kind == gfx.PointerUp:
+				h.laneDragging = false
+				d.Canvas.Consume()
+			}
+		}
+		shade := subtle
+		if h.laneDragging || d.Canvas.Hovered() == id {
+			shade = blue
+		}
+		d.Canvas.Rounded(gfx.Rect{X: bar.X, Y: bar.Y + 4, Width: bar.Width, Height: 4}, 2, rule)
+		d.Canvas.Rounded(gfx.Rect{X: left, Y: bar.Y + 2, Width: thumb, Height: 8}, 4, shade)
+	})
 }

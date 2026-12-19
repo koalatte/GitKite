@@ -20,6 +20,7 @@ type detailRequest struct {
 }
 
 type detailPanel struct {
+	search          contentSearch
 	scroll          scrollPosition
 	load            *ui.EffectState[history.Detail, detailRequest]
 	key             detailRequest
@@ -32,7 +33,7 @@ type detailPanel struct {
 
 func newDetailPanel(repo string, read detailReader) *detailPanel {
 	// Each history view owns its repository and effect. Viva cancels obsolete requests.
-	p := &detailPanel{}
+	p := &detailPanel{search: newContentSearch(repo)}
 	p.load = ui.NewEffectKeyed(func(ctx context.Context, key detailRequest) (history.Detail, error) {
 		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
@@ -58,6 +59,7 @@ func (p *detailPanel) view(w *workspace, h *historyPage, stacked bool) {
 		p.showMetadata = false
 		p.data, p.err = history.Detail{}, nil
 		p.files = nil
+		p.search.key.id = ""
 	}
 	if !p.ready {
 		ui.Effect(p.load, p.key)
@@ -150,8 +152,18 @@ func (p *detailPanel) view(w *workspace, h *historyPage, stacked bool) {
 				w.flatFiles = !w.flatFiles
 				ui.CurrentFrame().RequestRelayout()
 			}
+			if tool("搜索变更文件", searchIcon, true).Size(24, 24).Tooltip("搜索路径和增删行  Ctrl+Shift+F").Clicked() {
+				p.search.toggle()
+			}
 		})
-		p.files.view(w, func(file history.Change) { h.openDiff(id, file) })
+		if tree := p.searchedFiles(); tree != nil {
+			tree.view(w, func(file history.Change) {
+				if tree != p.files {
+					p.files.selectPath(file.Path)
+				}
+				h.openDiff(id, file)
+			})
+		}
 	}
 }
 
@@ -177,7 +189,7 @@ func (p *detailPanel) metadata(c history.Commit, h *historyPage, w *workspace) {
 			ui.Text(c.Refs).Ellipsis().Color(blue).FontSize(12)
 		}
 		ui.Row().Gap(9).Items(ui.Center).Children(func() {
-			authorIcon(c.Author)
+			authorIcon(c.Author, w.avatars.images[w.avatars.path(c.Email)])
 			ui.Column().Grow(1).Width(0).Gap(2).Children(func() {
 				ui.Text(c.Author).FontSize(13).Bold().Ellipsis()
 				ui.Text(c.Email).FontSize(12).Muted().Ellipsis()

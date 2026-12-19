@@ -1,0 +1,117 @@
+package workbench
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/vivaui/viva/ui"
+	"gitkite/internal/history"
+)
+
+type contentRequest struct {
+	base, id, query string
+	sequence        uint64
+}
+
+type contentSearch struct {
+	searchBox
+	key     contentRequest
+	load    *ui.EffectState[map[string]bool, contentRequest]
+	results *changeTree
+	ready   bool
+	err     error
+}
+
+func newContentSearch(repo string) contentSearch {
+	return contentSearch{load: ui.NewEffectKeyed(func(ctx context.Context, key contentRequest) (map[string]bool, error) {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(220 * time.Millisecond):
+		}
+		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		return history.MatchChanges(ctx, repo, key.base, key.id, key.query)
+	})}
+}
+
+func (s *contentSearch) field() {
+	ui.Row().Height(38).Shrink(0).PadX(8).Gap(4).Items(ui.Center).Children(func() {
+		field := ui.TextField(&s.query, "搜索提交内容", "文件路径或增删行内容").Icon(searchIcon).Width(0).Grow(1).Height(29).FontSize(12)
+		if s.focus {
+			field.RequestFocus()
+			s.focus = false
+		}
+		if s.query != "" {
+			field.Action(closeIcon, "清除内容搜索")
+			if field.ActionClicked() {
+				s.query = ""
+			}
+		}
+		if field.Shortcut(0, "escape") || tool("关闭内容搜索", closeIcon, true).Size(23, 23).Clicked() {
+			s.toggle()
+		}
+	})
+}
+
+func (p *detailPanel) searchedFiles() *changeTree {
+	s := &p.search
+	if s.open {
+		s.field()
+	}
+	query := strings.TrimSpace(s.query)
+	if query == "" {
+		return p.files
+	}
+	if s.key.query != query || s.key.id != p.key.id || s.key.base != p.key.base {
+		s.key = contentRequest{id: p.key.id, base: p.key.base, query: query, sequence: s.key.sequence + 1}
+		s.ready, s.results, s.err = false, nil, nil
+	}
+	if !s.ready {
+		ui.Effect(s.load, s.key)
+		if paths, err, ok := s.load.Take(); ok {
+			s.ready, s.err = true, err
+			needle := strings.ToLower(query)
+			var matches []history.Change
+			for _, file := range p.data.Files {
+				if paths[file.Path] || strings.Contains(strings.ToLower(file.Path), needle) || strings.Contains(strings.ToLower(file.OldPath), needle) {
+					matches = append(matches, file)
+				}
+			}
+			s.results = newChangeTree(matches)
+			if n := p.files.selected; n != nil {
+				s.results.selectPath(n.file.Path)
+			}
+		}
+	}
+	if !s.ready {
+		ui.Text("正在搜索变更…").Pad(10).Muted()
+		return nil
+	}
+	ui.Row().PadX(12).Height(24).Shrink(0).Items(ui.Center).Children(func() {
+		if s.err != nil {
+			ui.Text("内容搜索失败，仅显示路径匹配").FontSize(12).Color(amber).Ellipsis()
+			if ui.Button("重试搜索").Ghost().Height(22).Clicked() {
+				s.key.sequence++
+				s.ready = false
+			}
+		} else {
+			ui.Text(fmt.Sprintf("匹配 %d 个文件", len(s.results.leaves))).FontSize(12).Muted()
+		}
+	})
+	if len(s.results.leaves) == 0 {
+		return nil
+	}
+	return s.results
+}
+
+func (t *changeTree) selectPath(path string) {
+	for _, node := range t.leaves {
+		if node.file.Path == path {
+			t.selected = node
+			return
+		}
+	}
+}

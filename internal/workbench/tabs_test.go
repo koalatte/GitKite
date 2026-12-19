@@ -85,6 +85,11 @@ func TestTabsAndScrollbars(t *testing.T) {
 }
 
 func TestComparisonMenu(t *testing.T) {
+	t.Setenv("GIT_CONFIG_COUNT", "4")
+	for i, entry := range [][2]string{{"user.name", "GitKite"}, {"user.email", "test@example.invalid"}, {"commit.gpgSign", "false"}, {"core.hooksPath", t.TempDir()}} {
+		t.Setenv(fmt.Sprintf("GIT_CONFIG_KEY_%d", i), entry[0])
+		t.Setenv(fmt.Sprintf("GIT_CONFIG_VALUE_%d", i), entry[1])
+	}
 	repo := t.TempDir()
 	git := func(args ...string) {
 		t.Helper()
@@ -108,6 +113,18 @@ func TestComparisonMenu(t *testing.T) {
 	s := openSession(t, w)
 	waitLabel(t, s, "当前分支  main")
 	waitLabel(t, s, "initial")
+	waitLabel(t, s, "example[1].txt")
+	clickLabel(t, s, "搜索变更文件")
+	if err := s.Type("changed"); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "匹配 1 个文件")
+	if err := s.Type("-missing"); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "匹配 0 个文件")
+	clickLabel(t, s, "关闭内容搜索")
+	waitLabel(t, s, "example[1].txt")
 	if err := s.RightClickLabel("changed"); err != nil {
 		t.Fatal(err)
 	}
@@ -137,4 +154,15 @@ func TestComparisonMenu(t *testing.T) {
 	clickLabel(t, s, "结束比较")
 	waitLabel(t, s, "提交图")
 	waitLabel(t, s, w.nav.headID(nil))
+	clickLabel(t, s, "Branch")
+	clickLabel(t, s, "新分支名")
+	if err := s.Type("review"); err != nil {
+		t.Fatal(err)
+	}
+	clickLabel(t, s, "预览")
+	waitLabel(t, s, "创建分支 review")
+	clickLabel(t, s, "确认 Branch")
+	waitLabel(t, s, "当前分支  main")
+	waitLabel(t, s, "Branch 已完成")
+	waitLabel(t, s, "review")
 }

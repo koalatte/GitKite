@@ -24,6 +24,9 @@ type request struct {
 }
 
 type workspace struct {
+	writing bool
+	quick   quickBar
+	avatars avatarBook
 	*projectTab
 	tabs                []*projectTab
 	nextID              int
@@ -37,6 +40,7 @@ type workspace struct {
 }
 
 type projectTab struct {
+	columns               columnSettings
 	id                    int
 	activation            int
 	current               request
@@ -62,6 +66,11 @@ func Run(repo, version string) error {
 
 func newWorkspace(path, version, file string) *workspace {
 	w := &workspace{version: version, recentFile: file}
+	if file != "" {
+		w.avatars.dir = filepath.Join(filepath.Dir(file), "avatars")
+	}
+	w.avatars.load()
+	w.quick.load(file)
 	w.newTab()
 	if data, err := os.ReadFile(file); err == nil {
 		var paths []string
@@ -82,6 +91,27 @@ func newWorkspace(path, version, file string) *workspace {
 }
 
 const recentLimit = 5
+
+func saveConfig(name string, data []byte) error {
+	dir := filepath.Dir(name)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, ".gitkite-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	_, err = f.Write(data)
+	closeErr := f.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(f.Name(), name)
+}
 
 func (w *workspace) saveRecent() {
 	if w.recentFile == "" {
@@ -184,8 +214,16 @@ func (w *workspace) choose() {
 
 func (w *workspace) config() app.Config {
 	return app.Config{Title: "GitKite", Width: 1120, Height: 740, MinWidth: 540, MinHeight: 510,
+		OnCloseRequest: func(allow func()) {
+			if !w.writing {
+				allow()
+			}
+		},
 		WindowMode: app.WindowCustomTitlebar, TitlebarHeight: titleHeight, ClearColor: app.Color{Red: 16.0 / 255, Green: 20.0 / 255, Blue: 28.0 / 255, Alpha: 1}, Icon: windowIcon(),
 		OnFileDrop: func(e gfx.FileDropEvent) gfx.EventResult {
+			if w.writing {
+				return gfx.EventResult{Handled: true}
+			}
 			if e.Phase == gfx.FileDropDrop {
 				if len(e.Paths) == 1 {
 					w.open(e.Paths[0])

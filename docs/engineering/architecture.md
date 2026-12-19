@@ -34,7 +34,7 @@ Viva 能复用的部分集中在列表、画布和代码对比。GitKite 自行�
 
 ## 提交图的内存边界
 
-以引用尖端 ID 集合、拓扑顺序和过滤条件标识一次历史查询。优先流式读取同一轮遍历，分批交给 UI。长时间暂停后可释放进程，续读时沿用原尖端并比对分页接缝。浅克隆边界与筛选隐藏的父提交用断点区分。选中键使用完整对象 ID。
+首批读取 500 条。续读使用 `--skip` 回看上一批末条，核对完整提交 ID 后按 500 条一批追加。定位与搜索共用流式读取逻辑，UI 消费一批后通知后台继续。切换标签时取消对应进程。接缝错位或提交重复时提示刷新。浅克隆边界与筛选隐藏的父提交用断点区分。选中键使用完整对象 ID。
 
 图布局输入为每行的提交 ID 和有序父 ID，输出为轨道、节点类型、颜色及延伸到相邻行的线段。每隔约 200 行存一次轨道检查点，以最近检查点重算当前视口。视口上下各预绘一屏。布局和 Diff 各用按字节限制的最近最少使用缓存。缩放只重新计算像素坐标，引用重排才使相关布局失效。
 
@@ -45,6 +45,8 @@ Viva 能复用的部分集中在列表、画布和代码对比。GitKite 自行�
 多条支线在同一祖先汇合时，使用 2 像素直线和半径 8 的二次曲线，圆角后沿行中心水平接入。交叉点仅在存在提交时绘制圆标。分支颜色绑定活动轨道，空闲轨道可复用。隐藏左右栏或调整列宽时保留首个可见提交 ID 及相对偏移。左侧标签、节点、正文按各自的命中区域触发引用菜单、提交菜单和详情。
 
 ## 一次操作的数据流
+
+原生快捷操作由 `internal/history/action.go` 读取预览并执行。进程内的写操作共用一把锁，覆盖共享 common-dir 的工作树。预览记录 HEAD、分支、目标对象、索引条目和已跟踪文件差异的摘要。远端地址只以摘要参与复核。取消或超时后使用单独的限时上下文核实结果。
 
 1. 窗口保存工作树路径、HEAD、引用快照、索引指纹、选择和请求序号。点击文件将比较双方、路径和序号一起送往后台。通过 Git 查询实际 git-dir 和 common-dir，支持链接工作树。
 2. 读取任务允许取消并合并重复请求。结果送回 UI 线程时，核对工作树、对象和序号。窗口失焦后降低刷新频率，恢复焦点时补查一次。监视器溢出后执行完整状态刷新。
@@ -63,7 +65,7 @@ Viva 能复用的部分集中在列表、画布和代码对比。GitKite 自行�
 
 核对版本 [483c205f9a](https://github.com/JetpackDuba/Gitnuro/blob/483c205f9af26f8288743ae2cc724a31f206bd72/LICENSE)，许可证为 GPLv3。项目用 Go 与 Viva 独立实现绘制和 Git 读取。
 
-- [GraphLogGenerator.kt](https://github.com/JetpackDuba/Gitnuro/blob/483c205f9af26f8288743ae2cc724a31f206bd72/domain/src/main/kotlin/com/jetpackduba/gitnuro/domain/GraphLogGenerator.kt) 按等待的父对象保留轨道，并记录穿越、分叉与合并。GitKite 的 internal/graph 用一个跨行 Layout 保存父 ID，把行数据留给渲染层。后续分页可延续该状态。
+- [GraphLogGenerator.kt](https://github.com/JetpackDuba/Gitnuro/blob/483c205f9af26f8288743ae2cc724a31f206bd72/domain/src/main/kotlin/com/jetpackduba/gitnuro/domain/GraphLogGenerator.kt) 按等待的父对象保留轨道，并记录穿越、分叉与合并。GitKite 的 internal/graph 用一个跨行 Layout 保存父 ID，把行数据留给渲染层。分页时复用同一布局实例。
 - [Log.kt](https://github.com/JetpackDuba/Gitnuro/blob/483c205f9af26f8288743ae2cc724a31f206bd72/app/src/main/kotlin/com/jetpackduba/gitnuro/ui/log/Log.kt) 分离图列宽度和轨道间距。GitKite 原生视图用固定中心距，随活动列数扩展行宽。原型根据窗口宽度调整间距。
 - [CherryPickCommitGitAction.kt](https://github.com/JetpackDuba/Gitnuro/blob/483c205f9af26f8288743ae2cc724a31f206bd72/data/src/main/kotlin/com/jetpackduba/gitnuro/data/git/log/CherryPickCommitGitAction.kt) 先解析源提交再交给 JGit。GitKite 对应的系统 Git 队列设计见 [拣选规格](../specs/pick.md)。
 
