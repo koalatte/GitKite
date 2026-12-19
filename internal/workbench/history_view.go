@@ -138,22 +138,29 @@ func (h *historyPage) view(w *workspace) {
 	}
 	h.toolbar(w, width)
 	ui.Divider()
+	stacked := width < 840
 	ui.Row().Height(0).Grow(1).Children(func() {
 		if w.nav.visible(width) {
-			side := min(w.leftSplit.Pos, width-342)
-			ui.Column().Width(side).FillHeight().Shrink(0).Background(panelBG).Children(func() { w.sidebar(h) })
-			ui.Splitter(&w.leftSplit).SplitterThickness(handleWidth).Mins(172, 336).Maxs(360, 0)
+			// Viva requires a non-empty interval to clamp the nested splitter.
+			remaining := float32(minHistoryWidth + 1)
+			if !stacked && !w.hideDetail {
+				remaining += handleWidth + minDetailWidth
+			}
+			side := min(w.leftSplit.Pos, width-handleWidth-remaining)
+			ui.Column().Width(side).FillHeight().Shrink(0).Background(panelBG).Children(func() { w.sidebar(h, side) })
+			w.leftSplit.divider("调整左栏宽度", minSidebarWidth, remaining,
+				func(x float32) bool { return x <= minSidebarWidth },
+				func() { w.nav.setVisible(bounds.Width, false) })
 			width -= side + handleWidth
 		}
 		ui.Part("history")
-		ui.Column().Width(0).Grow(1).FillHeight().Children(func() { h.content(w, width) })
+		ui.Column().Width(0).Grow(1).FillHeight().Children(func() { h.content(w, width, stacked) })
 	})
 	h.statusbar(w)
 	h.action.view(w, h)
 }
 
-func (h *historyPage) content(w *workspace, width float32) {
-	stacked := width < 840
+func (h *historyPage) content(w *workspace, width float32, stacked bool) {
 	split := ui.Row
 	if stacked {
 		split = ui.Column
@@ -161,10 +168,16 @@ func (h *historyPage) content(w *workspace, width float32) {
 	listWidth := width
 	if !stacked && !w.hideDetail {
 		span := width - handleWidth
-		listWidth = max(460, span-520, min(span-288, w.rightSplit.Ratio*span))
+		listWidth = max(minHistoryWidth, min(span-minDetailWidth, w.rightSplit.Ratio*span))
 	}
 	split().Grow(1).Children(func() {
-		ui.Column().Basis(0).Grow(1).Background(canvasBG).Children(func() {
+		list := ui.Column().Background(canvasBG)
+		if w.hideDetail {
+			list.Basis(0).Grow(1)
+		} else if !stacked {
+			list.Width(listWidth).Shrink(0)
+		}
+		list.Children(func() {
 			if h.comparison == nil && h.diff.key.id != "" && h.diff.key.id != h.selected().ID {
 				h.closeDiff()
 				h.scroll = scrollPosition{activation: w.activation}
@@ -182,12 +195,18 @@ func (h *historyPage) content(w *workspace, width float32) {
 			return
 		}
 		if stacked {
-			ui.Divider()
-			ui.Column().Height(h.panel.stackedHeight(ui.PageBounds().Height)).Background(panelBG).Shrink(0).Children(func() { h.panel.view(w, h, true) })
+			minList := float32(headerHeight + rowHeight + 12)
+			if h.search.open {
+				minList += 38
+			}
+			minPanel := headerHeight + minMetadataHeight + handleWidth + h.panel.fileAreaHeight() + 1
+			ui.Splitter(&w.stackSplit).Label("调整历史与详情高度").SplitterThickness(handleWidth).Mins(minList, minPanel)
 		} else {
-			ui.Splitter(&w.rightSplit).SplitterThickness(handleWidth).Mins(460, 288).Maxs(0, 520)
-			ui.Column().Width(width - listWidth - handleWidth).Shrink(0).Background(panelBG).Children(func() { h.panel.view(w, h, false) })
+			w.rightSplit.divider("调整详情宽度", minHistoryWidth, minDetailWidth,
+				func(x float32) bool { return x >= h.bounds.Width-minDetailWidth },
+				func() { w.hideDetail = true })
 		}
+		ui.Column().Basis(0).Grow(1).Background(panelBG).Children(func() { h.panel.view(w, h, stacked) })
 	})
 }
 

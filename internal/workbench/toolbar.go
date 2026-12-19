@@ -41,11 +41,7 @@ func (h *historyPage) toolbar(w *workspace, width float32) {
 				left = "收起左栏"
 			}
 			if tool(left, leftIcon, true).Clicked() {
-				if width < sidebarBreakpoint {
-					w.nav.narrowOpen = !w.nav.narrowOpen
-				} else {
-					w.nav.hidden = !w.nav.hidden
-				}
+				w.nav.setVisible(width, !w.nav.visible(width))
 				ui.CurrentFrame().RequestRelayout()
 			}
 			separator()

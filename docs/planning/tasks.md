@@ -60,6 +60,7 @@
 | GK-027 | [工作台](../product/workbench.md) FR-004 文件栏显示分类统计，使用图标排序和切换视图，可查看并搜索全部文件。依赖 GK-019、GK-024 | TestSnapshot、TestFileBrowser、TestSnapshotSelection 通过，覆盖历史内容、排序、切换、搜索、失败重试和过期结果。Windows 96 DPI、1440 × 740、1120 × 740、540 × 740 核对两组图标和全部文件状态。 |
 | GK-028 | [工作台](../product/workbench.md) FR-004 仅全部文件树默认折叠，变更树默认展开，汇总各级变更，支持全部展开和折叠。依赖 GK-027 | TestChangedFileTree、TestFolderChangeCounts、TestFileBrowser、TestDetailFollowsSelection 通过。Windows 96 DPI、1440 × 1240 核对 AutoGPT 833a39c0 的 13 个修改和 1 个新增。 |
 | GK-029 | [工作台](../product/workbench.md) FR-002、FR-004 原生提交图分支色带、右缘分段、实心首字及 GitHub 机器人头像。依赖 GK-022、GK-025 | TestGitHubAvatarURL、TestOnlineAvatars、TestGraphKeepsAuthorAvatars 通过。Windows 96 DPI、1440 × 820 核对 AutoGPT 八条 Dependabot 分支头像、色带和离线首字，540 × 820 核对窄窗箭头。 |
+| GK-030 | [工作台](../product/workbench.md) FR-002–004 原生历史分列横向滚动，摘要省略，分组与详情上下拖动，左右栏自由调宽、拖窄收起并可恢复。依赖 GK-018、GK-022、GK-029 | TestTabsAndScrollbars、TestPanelDrag、TestWideGraphKeepsCommitColumnsVisible 通过。Windows 96 DPI 实测 1440、1840 和 540 × 820，核对分列滚动、左栏拉宽收起与上下拖动。 |
 
 ## 更新规则
 

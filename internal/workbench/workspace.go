@@ -40,21 +40,23 @@ type workspace struct {
 }
 
 type projectTab struct {
-	columns               columnSettings
-	id                    int
-	activation            int
-	current               request
-	nav                   navigation
-	loading               bool
-	history               func()
-	problem               string
-	notice                string
-	leftSplit, rightSplit ui.SplitterState
-	hideDetail            bool
-	flatFiles             bool
-	filesDescending       bool
-	allFiles              bool
-	restoreID             string
+	columns                     columnSettings
+	id                          int
+	activation                  int
+	current                     request
+	nav                         navigation
+	loading                     bool
+	history                     func()
+	problem                     string
+	notice                      string
+	leftSplit, rightSplit       sideSplit
+	stackSplit                  ui.SplitterState
+	metadataSplit, compactSplit heightSplit
+	hideDetail                  bool
+	flatFiles                   bool
+	filesDescending             bool
+	allFiles                    bool
+	restoreID                   string
 }
 
 func Run(repo, version string) error {
@@ -151,6 +153,7 @@ func (w *workspace) newTab() {
 	tab := &projectTab{id: w.nextID}
 	tab.leftSplit.Pos = 236
 	tab.rightSplit.Ratio = 0.68
+	tab.stackSplit.Ratio = 0.5
 	w.tabs = append(w.tabs, tab)
 	w.activate(tab)
 }
@@ -196,7 +199,7 @@ func (w *workspace) open(path string) {
 func (w *workspace) reload(id string) {
 	w.sequence++
 	w.current.sequence = w.sequence
-	w.nav = navigation{}
+	w.nav = navigation{hidden: w.nav.hidden, narrowOpen: w.nav.narrowOpen}
 	w.restoreID = id
 	w.repoMenu = false
 	w.loading, w.history = true, nil

@@ -7,10 +7,149 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/vivaui/viva/gfx"
 	"gitkite/internal/history"
 )
+
+func TestPanelDrag(t *testing.T) {
+	w := newWorkspace("", "dev", "")
+	w.current.path = t.TempDir()
+	var refs history.References
+	for i := range 24 {
+		refs.Local = append(refs.Local, history.Reference{Name: fmt.Sprintf("local-%d", i), ID: "first"})
+		refs.Remote = append(refs.Remote, history.Reference{Name: fmt.Sprintf("remote-%d", i), ID: "second"})
+		refs.Tags = append(refs.Tags, history.Reference{Name: fmt.Sprintf("v%d", i), ID: "first"})
+	}
+	w.nav.setData(navigationData{refs: refs})
+	w.history = w.historyView([]history.Commit{{ID: "first", Subject: "initial"}, {ID: "second", Subject: "next commit"}}, func(context.Context, string, string) (history.Detail, error) {
+		return history.Detail{Body: strings.Repeat("description ", 80), Files: []history.Change{{Path: "notes.txt", Status: "M"}}}, nil
+	})
+	s := openSession(t, w)
+	resize := func(width, height int) {
+		t.Helper()
+		if err := s.Resize(width, height); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bounds := func(name string) gfx.Rect {
+		t.Helper()
+		hit, err := s.Locate(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return hit.Bounds
+	}
+	drag := func(label string, dx, dy float32) {
+		t.Helper()
+		b := bounds(label)
+		x, y := b.X+b.Width/2, b.Y+b.Height/2
+		if err := s.Press(x, y); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Move(x+dx, y+dy); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Release(x+dx, y+dy); err != nil {
+			t.Fatal(err)
+		}
+	}
+	resize(1840, 900)
+	waitLabel(t, s, "notes.txt")
+	if _, err := s.Locate("分支标签水平滚动条"); err == nil {
+		t.Fatal("empty references have a scrollbar")
+	}
+	clickLabel(t, s, "next commit")
+	waitLabel(t, s, "second")
+	const left, right = "调整左栏宽度", "调整详情宽度"
+	drag(left, 620, 0)
+	wide := bounds(left).X
+	wideGraph := bounds("调整提交图列宽")
+	if wide < 840 || bounds(right).X < wide+270 {
+		t.Fatalf("three panes: %v %v", wide, bounds(right))
+	}
+	resize(1100, 820)
+	if panel := bounds(right); panel.X < bounds(left).Right()+260 || panel.Right() > 1100-260 {
+		t.Fatalf("panes clipped after shrinking: %v", panel)
+	}
+	resize(1840, 900)
+	graph := bounds("调整提交图列宽")
+	if bounds(left).X != wide || graph.X != wideGraph.X || graph.Right() > bounds(right).X {
+		t.Fatalf("sidebar or columns failed to restore: %v -> %v", wideGraph, graph)
+	}
+	drag(left, -wide+48, 0)
+	if w.nav.visible(1840) {
+		t.Fatal("sidebar not collapsed")
+	}
+	clickLabel(t, s, "展开左栏")
+	if got := bounds(left).X; got != wide {
+		t.Fatalf("left width lost: %v -> %v", wide, got)
+	}
+	drag(left, -620, 0)
+	drag(right, -320, 0)
+	rightX := bounds(right).X
+	if 1840-rightX < 780 {
+		t.Fatalf("detail still capped: %v", rightX)
+	}
+	drag(right, 1800-rightX, 0)
+	if !w.hideDetail {
+		t.Fatal("detail not collapsed")
+	}
+	clickLabel(t, s, "展开详情")
+	if got := bounds(right).X; got != rightX {
+		t.Fatalf("detail width lost: %v -> %v", rightX, got)
+	}
+	checkHeight := func(label string, dy float32) {
+		t.Helper()
+		before := bounds(label).Y
+		drag(label, 0, dy)
+		if move := bounds(label).Y - before; move < dy-2 || move > dy+2 {
+			t.Fatalf("%s moved %v, want %v (start %v)", label, move, dy, before)
+		}
+	}
+	checkHeight("调整本地分支高度", -68)
+	checkHeight("调整远端分支高度", -40)
+	checkHeight("调整本地分支高度", 80)
+	drag("调整本地分支高度", 0, 900)
+	if tag := bounds("v0"); tag.Bottom() > 900-28 {
+		t.Fatalf("tag clipped at maximum local list height: %v", tag)
+	}
+	drag("调整本地分支高度", 0, -250)
+	if tag := bounds("v0"); tag.Bottom() > 900-28 {
+		t.Fatalf("tag clipped: %v", tag)
+	}
+	checkHeight("调整提交详情与文件高度", -80)
+	checkHeight("调整提交详情与文件高度", 160)
+	waitLabel(t, s, "notes.txt")
+	resize(540, 820)
+	checkHeight("调整历史与详情高度", -75)
+	clickLabel(t, s, "展开提交详情")
+	checkHeight("调整提交详情与文件高度", 60)
+	waitLabel(t, s, "notes.txt")
+	resize(540, 510)
+	if row := bounds("notes.txt"); row.Bottom() > 510-28 {
+		t.Fatalf("file clipped: %v", row)
+	}
+	clickLabel(t, s, "搜索提交信息")
+	clickLabel(t, s, "搜索变更文件")
+	if row := bounds("notes.txt"); row.Bottom() > 510-28 {
+		t.Fatalf("file clipped with both searches: %v", row)
+	}
+	if err := s.Type("notes"); err != nil {
+		t.Fatal(err)
+	}
+	// The temporary directory has no Git history. Path matches stay visible on fallback.
+	waitLabel(t, s, "内容搜索失败")
+	if row := bounds("notes.txt"); row.Bottom() > 510-28 {
+		t.Fatalf("search result clipped: %v", row)
+	}
+	clickLabel(t, s, "关闭内容搜索")
+	clickLabel(t, s, "关闭提交搜索")
+	resize(1840, 900)
+	waitLabel(t, s, "second")
+}
 
 func TestColumnDrag(t *testing.T) {
 	w := newWorkspace("", "dev", "")

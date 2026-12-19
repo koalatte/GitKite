@@ -52,15 +52,14 @@ func newDetailPanel(repo string, read detailReader) *detailPanel {
 
 func (p *detailPanel) fileAreaHeight() float32 {
 	// File heading, two rows of controls, wrapped counts and one file row.
-	const minimum = 143
+	minimum := float32(143)
 	if p.search.open {
-		return minimum + 38 + 24 // search field and result count
+		minimum += 38
+		if strings.TrimSpace(p.search.query) != "" {
+			minimum += 24
+		}
 	}
 	return minimum
-}
-
-func (p *detailPanel) stackedHeight(height float32) float32 {
-	return max(height*0.44, headerHeight+79+p.fileAreaHeight())
 }
 
 func (p *detailPanel) view(w *workspace, h *historyPage, stacked bool) {
@@ -104,8 +103,6 @@ func (p *detailPanel) view(w *workspace, h *historyPage, stacked bool) {
 			ui.Text(shortID(base) + " → " + shortID(id)).Mono().FontSize(12).Muted()
 		})
 	} else {
-		height := ui.PageBounds().Height
-		maxHeight := min(height*0.52, height-titleHeight-50-28-headerHeight-4-p.fileAreaHeight())
 		if !stacked {
 			heading().Children(func() {
 				ui.Text("提交详情").Bold().FontSize(13).Color(secondary)
@@ -117,7 +114,6 @@ func (p *detailPanel) view(w *workspace, h *historyPage, stacked bool) {
 			})
 		}
 		if stacked {
-			maxHeight = min(height*0.16, p.stackedHeight(height)-headerHeight-p.fileAreaHeight())
 			heading().Children(func() {
 				label, arrow := "展开提交详情", nextIcon
 				if p.showMetadata {
@@ -134,10 +130,20 @@ func (p *detailPanel) view(w *workspace, h *historyPage, stacked bool) {
 			})
 		}
 		if !stacked || p.showMetadata {
-			meta := ui.Scroll().MaxHeight(maxHeight).Shrink(0)
-			scrollbars(meta, "提交详情")
-			p.scroll.track(meta, w.activation)
-			meta.Children(func() { p.metadata(c, h, w) })
+			split := &w.metadataSplit
+			maxHeight := ui.PageBounds().Height * 0.52
+			if stacked {
+				split = &w.compactSplit
+				maxHeight = ui.PageBounds().Height * 0.16
+			}
+			ui.Column().Height(0).Grow(1).Children(func() {
+				meta := scrollbars(ui.Scroll(), "提交详情").MaxHeight(maxHeight).Shrink(1)
+				p.scroll.track(meta, w.activation)
+				meta.Children(func() { p.metadata(c, h, w) })
+				split.divider(meta, "调整提交详情与文件高度", minMetadataHeight, p.fileAreaHeight())
+				ui.Column().Basis(0).Grow(1).MinHeight(p.fileAreaHeight()).Children(func() { p.changes(w, h) })
+			})
+			return
 		} else {
 			ui.Row().PadX(14).Height(34).Gap(10).Items(ui.Center).Children(func() {
 				ui.Text(c.Author).FontSize(13).Ellipsis()
@@ -146,6 +152,10 @@ func (p *detailPanel) view(w *workspace, h *historyPage, stacked bool) {
 		}
 	}
 	ui.Divider()
+	p.changes(w, h)
+}
+
+func (p *detailPanel) changes(w *workspace, h *historyPage) {
 	switch {
 	case !p.ready:
 		ui.Text("正在读取变更…").Pad(12).Muted()

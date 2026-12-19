@@ -46,6 +46,7 @@ type refGroup struct {
 	title          string
 	refs, matching []history.Reference
 	list           ui.ListState
+	split          heightSplit
 	collapsed      bool
 }
 
@@ -143,6 +144,14 @@ func (n *navigation) visible(width float32) bool {
 	return !n.hidden
 }
 
+func (n *navigation) setVisible(width float32, visible bool) {
+	if width < sidebarBreakpoint {
+		n.narrowOpen = visible
+	} else {
+		n.hidden = !visible
+	}
+}
+
 func (n *navigation) headLabel() string {
 	switch {
 	case n.data.headErr != nil:
@@ -179,8 +188,7 @@ func (n *navigation) headID(commits []history.Commit) string {
 	return ""
 }
 
-func (w *workspace) sidebar(h *historyPage) {
-	selectedID := h.selected().ID
+func (w *workspace) sidebar(h *historyPage, width float32) {
 	n := &w.nav
 	ui.Row().Pad(10).Children(func() {
 		ui.TextField(&n.query, "筛选引用", "搜索分支或标签").Icon(searchIcon).FillWidth().Height(31)
@@ -201,7 +209,12 @@ func (w *workspace) sidebar(h *historyPage) {
 	if n.message != "" {
 		ui.Wrap(n.message).PadX(10).PadY(6).FontSize(12).Color(amber)
 	}
-	for i := range n.groups {
+	w.sidebarGroups(h, width, 0)
+}
+
+func (w *workspace) sidebarGroups(h *historyPage, width float32, start int) {
+	n := &w.nav
+	for i := start; i < len(n.groups); i++ {
 		g := &n.groups[i]
 		ui.Key(g.title)
 		arrow := downIcon
@@ -221,99 +234,134 @@ func (w *workspace) sidebar(h *historyPage) {
 		if g.collapsed || len(g.matching) == 0 {
 			continue
 		}
-		ui.Key(g.title + "列表")
-		if g.width == 0 {
-			for _, ref := range g.rows {
-				padding := float32(56)
-				if ref.nested {
-					padding += 16
-				}
-				if ref.count > 0 || i == 0 && ref.Name == n.data.checkout.Branch {
-					padding += 44
-				}
-				g.width = max(g.width, ui.CurrentFrame().Surface.TextWidth(ref.label, 13)+padding)
-			}
-		}
-		box := ui.List(&g.list, len(g.rows), func(row ui.ListRow) {
-			ref := g.rows[row.Index]
-			row.Element.Height(29).Items(ui.Center).PadX(14).Gap(7)
-			if ref.count > 0 {
-				arrow := nextIcon
-				if g.expanded[ref.Name] {
-					arrow = downIcon
-				}
-				ui.Icon(arrow).Size(13, 13).Color(subtle)
-				ui.Row().Size(15, 13).Shrink(0).Draw(folder)
-				ui.Text(ref.label).FontSize(13).Width(0).Grow(1).Ellipsis()
-				ui.Text(strconv.Itoa(ref.count)).FontSize(11).Muted()
-				if row.Element.Clicked() {
-					ui.After(func() {
-						g.expanded[ref.Name] = !g.expanded[ref.Name]
-						g.rebuild(true)
-						g.resized = true
-					})
-				}
+		// The splitter owns just the list and the remaining groups. Headers
+		// and the filter must not count towards the space it can distribute.
+		ui.Key(g.title + "分区")
+		ui.Column().Height(0).Grow(1).Children(func() {
+			box := w.refList(h, width, i)
+			if i+1 == len(n.groups) {
 				return
 			}
+			minimum := float32(0)
+			content := float32(0)
+			for j := i + 1; j < len(n.groups); j++ {
+				next := &n.groups[j]
+				minimum += headerHeight
+				if !next.collapsed && len(next.rows) > 0 {
+					minimum += 40 + handleWidth
+					content += float32(len(next.rows)-1) * 29
+					if next.split.manual {
+						content = max(content, next.split.state.Pos)
+					}
+				}
+			}
+			g.split.divider(box, "调整"+g.title+"高度", 29, minimum)
+			rest := ui.Column().Height(0).Grow(1).MinHeight(minimum)
+			if !g.split.manual {
+				rest.MaxHeight(minimum + content)
+			}
+			rest.Children(func() { w.sidebarGroups(h, width, i+1) })
+		})
+		return
+	}
+}
+
+func (w *workspace) refList(h *historyPage, width float32, i int) ui.Box {
+	n := &w.nav
+	g := &n.groups[i]
+	selectedID := h.selected().ID
+	ui.Key(g.title + "列表")
+	if g.width == 0 {
+		for _, ref := range g.rows {
+			padding := float32(56)
 			if ref.nested {
-				row.Element.PadLeft(30)
+				padding += 16
 			}
-			if ref.ID == selectedID && n.browsing == g.title+ref.Name {
-				row.Element.Background(selectedBG)
+			if ref.count > 0 || i == 0 && ref.Name == n.data.checkout.Branch {
+				padding += 44
 			}
-			active := i == 0 && ref.Name == n.data.checkout.Branch
-			if active {
-				ui.Text("✓").Width(12).Color(mint)
+			g.width = max(g.width, ui.CurrentFrame().Surface.TextWidth(ref.label, 13)+padding)
+		}
+	}
+	box := ui.List(&g.list, len(g.rows), func(row ui.ListRow) {
+		ref := g.rows[row.Index]
+		row.Element.Height(29).Items(ui.Center).PadX(14).Gap(7)
+		if ref.count > 0 {
+			arrow := nextIcon
+			if g.expanded[ref.Name] {
+				arrow = downIcon
+			}
+			ui.Icon(arrow).Size(13, 13).Color(subtle)
+			ui.Row().Size(15, 13).Shrink(0).Draw(folder)
+			ui.Text(ref.label).FontSize(13).Width(0).Grow(1).Ellipsis()
+			ui.Text(strconv.Itoa(ref.count)).FontSize(11).Muted()
+			if row.Element.Clicked() {
+				ui.After(func() {
+					g.expanded[ref.Name] = !g.expanded[ref.Name]
+					g.rebuild(true)
+					g.resized = true
+				})
+			}
+			return
+		}
+		if ref.nested {
+			row.Element.PadLeft(30)
+		}
+		if ref.ID == selectedID && n.browsing == g.title+ref.Name {
+			row.Element.Background(selectedBG)
+		}
+		active := i == 0 && ref.Name == n.data.checkout.Branch
+		if active {
+			ui.Text("✓").Width(12).Color(mint)
+		} else {
+			ui.Icon([]gfx.Icon{branchIcon, branchIcon, tagIcon}[i]).Size(13, 13).Color(subtle)
+		}
+		name := ui.Text(ref.label).Width(0).Grow(1).FontSize(13).Ellipsis().Color(secondary).OverflowTooltip(ref.Name)
+		locate := func() {
+			if _, ok := h.positions[ref.ID]; ok {
+				h.locate(ref.ID, w)
+				n.browsing = g.title + ref.Name
+			} else if h.paging.more {
+				h.locate(ref.ID, w)
+				h.paging.reference = g.title + ref.Name
 			} else {
-				ui.Icon([]gfx.Icon{branchIcon, branchIcon, tagIcon}[i]).Size(13, 13).Color(subtle)
+				n.message = "目标超出已加载范围"
 			}
-			name := ui.Text(ref.label).Width(0).Grow(1).FontSize(13).Ellipsis().Color(secondary).OverflowTooltip(ref.Name)
-			locate := func() {
-				if _, ok := h.positions[ref.ID]; ok {
-					h.locate(ref.ID, w)
-					n.browsing = g.title + ref.Name
-				} else if h.paging.more {
-					h.locate(ref.ID, w)
-					h.paging.reference = g.title + ref.Name
-				} else {
-					n.message = "目标超出已加载范围"
-				}
-			}
-			ui.ContextMenu(row.Element, func(menu *ui.MenuItems) {
-				if menu.Item("定位提交").Icon(locateIcon).Clicked() {
-					locate()
-				}
-				h.compareMenu(w, menu, ref.ID, ref.Name)
-				if menu.Item("查看提交详情").Icon(rightIcon).Clicked() {
-					w.hideDetail = false
-					locate()
-				}
-				menu.Separator()
-				if menu.Item("复制引用名").Icon(copyIcon).Clicked() {
-					w.copyText(ref.Name)
-				}
-				w.copyIDs(menu, ref.ID)
-			})
-			if active {
-				name.Color(mint)
-				ui.Text("HEAD").Color(mint).FontSize(10).Bold()
-			}
-			if row.Element.Clicked() || row.Selected() && g.list.Changed() {
+		}
+		ui.ContextMenu(row.Element, func(menu *ui.MenuItems) {
+			if menu.Item("定位提交").Icon(locateIcon).Clicked() {
 				locate()
 			}
-		}).Label(g.title + "列表").Basis(0).Grow(1).MaxHeight(float32(len(g.rows) * 29))
-		scrollbars(box, g.title).Sideways().MinContentWidth(g.width)
-		if g.width > w.leftSplit.Pos {
-			box.PadBottom(10).MaxHeight(float32(len(g.rows)*29 + 10))
+			h.compareMenu(w, menu, ref.ID, ref.Name)
+			if menu.Item("查看提交详情").Icon(rightIcon).Clicked() {
+				w.hideDetail = false
+				locate()
+			}
+			menu.Separator()
+			if menu.Item("复制引用名").Icon(copyIcon).Clicked() {
+				w.copyText(ref.Name)
+			}
+			w.copyIDs(menu, ref.ID)
+		})
+		if active {
+			name.Color(mint)
+			ui.Text("HEAD").Color(mint).FontSize(10).Bold()
 		}
-		g.scroll.track(box, w.activation)
-		if i == 1 {
-			box.Grow(2)
+		if row.Element.Clicked() || row.Selected() && g.list.Changed() {
+			locate()
 		}
-		if g.resized {
-			g.resized = false
-			ui.CurrentFrame().RequestRelayout()
-		}
-		ui.Divider()
+	}).Label(g.title + "列表").Height(0).Grow(1).MaxHeight(float32(len(g.rows) * 29))
+	scrollbars(box, g.title).Sideways().MinContentWidth(g.width)
+	if g.width > width {
+		box.PadBottom(10).MaxHeight(float32(len(g.rows)*29 + 10))
 	}
+	g.scroll.track(box, w.activation)
+	if i == 1 {
+		box.Grow(2)
+	}
+	if g.resized {
+		g.resized = false
+		ui.CurrentFrame().RequestRelayout()
+	}
+	return box
 }
