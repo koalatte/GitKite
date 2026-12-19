@@ -90,17 +90,23 @@ func (p *detailPanel) view(w *workspace, h *historyPage, stacked bool) {
 		}
 	}
 	if cmp := h.comparison; cmp != nil {
+		title, closeLabel := "与 HEAD 比较", "结束比较"
+		name, from := "HEAD  →  "+cmp.name, shortID(base)
+		if cmp.stash {
+			title, closeLabel = "贮藏详情", "关闭贮藏详情"
+			name, from = cmp.name, "贮藏基准"
+		}
 		heading().Children(func() {
-			ui.Text("与 HEAD 比较").Bold().FontSize(13)
+			ui.Text(title).Bold().FontSize(13)
 			ui.Spacer()
-			if tool("结束比较", closeIcon, true).Height(24).Clicked() {
+			if tool(closeLabel, closeIcon, true).Height(24).Clicked() {
 				h.endComparison()
 				ui.CurrentFrame().RequestRelayout()
 			}
 		})
 		ui.Column().Pad(12).Gap(5).Children(func() {
-			ui.Text("HEAD  →  " + cmp.name).FontSize(13).Color(blue).Ellipsis()
-			ui.Text(shortID(base) + " → " + shortID(id)).Mono().FontSize(12).Muted()
+			ui.Text(name).FontSize(13).Color(blue).Ellipsis().OverflowTooltip(name)
+			ui.Text(from + " → " + shortID(id)).Mono().FontSize(12).Muted()
 		})
 	} else {
 		if !stacked {

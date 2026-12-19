@@ -51,8 +51,16 @@ func TestLocateBeyondFirstPage(t *testing.T) {
 	waitLabel(t, s, "共 1,010 条提交 · 已展示 1,010 条")
 	clickLabel(t, s, "刷新")
 	waitLabel(t, s, "change-0001")
+	// History and the sidebar reload independently.
+	waitLabel(t, s, "当前分支  main")
 	clickLabel(t, s, "older-tag")
 	waitLabel(t, s, "change-0510")
+	clickLabel(t, s, "全部折叠引用")
+	clickLabel(t, s, "定位当前分支")
+	waitLabel(t, s, "change-0001")
+	if w.nav.browsing != "本地分支main" {
+		t.Fatalf("HEAD reference: %q", w.nav.browsing)
+	}
 }
 
 func TestPagedGraphMatchesWholeHistory(t *testing.T) {

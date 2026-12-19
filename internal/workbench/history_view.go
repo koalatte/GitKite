@@ -257,6 +257,9 @@ func (h *historyPage) historyRows(w *workspace, columns columnWidths, width floa
 		r.Element.Height(rowHeight).Width(width).PadRight(18).Gap(8).Items(ui.Center)
 		if active {
 			r.Element.Background(selectedBG)
+			if h.comparison != nil && h.comparison.stash && r.Element.Clicked() {
+				h.endComparison()
+			}
 		}
 		row, c := h.rows[r.Index], h.commits[r.Index]
 		stripe := ui.Row().Size(3, rowHeight).Shrink(0)

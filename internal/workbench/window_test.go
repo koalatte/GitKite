@@ -189,6 +189,130 @@ func TestSidebarSearchAndRange(t *testing.T) {
 	waitLabel(t, s, "feature/cache")
 }
 
+func TestSidebarGroupActions(t *testing.T) {
+	w := newWorkspace("", "test", "")
+	w.current.path = "sample"
+	refs := history.References{Tags: []history.Reference{{Name: "v1", ID: "first"}}}
+	for i := range 40 {
+		refs.Local = append(refs.Local, history.Reference{Name: fmt.Sprintf("local-%02d", i), ID: "same"})
+		refs.Remote = append(refs.Remote, history.Reference{Name: fmt.Sprintf("origin/topic/%02d", i), ID: "first"})
+	}
+	w.nav.setData(navigationData{checkout: history.Checkout{Branch: "local-38"}, refs: refs})
+	w.history = w.historyView([]history.Commit{{ID: "first", Subject: "other"}, {ID: "same", Subject: "shared tip"}}, func(context.Context, string, string) (history.Detail, error) { return history.Detail{}, nil })
+	s := openSession(t, w)
+	waitLabel(t, s, "贮藏")
+	clickLabel(t, s, "全部展开引用")
+	waitLabel(t, s, "origin/topic")
+	if _, err := s.Locate("origin/topic/00"); err != nil {
+		t.Fatal(err)
+	}
+	clickLabel(t, s, "全部折叠引用")
+	for _, name := range []string{"local-00", "origin/topic", "v1"} {
+		if _, err := s.Locate(name); err == nil {
+			t.Fatalf("%s still visible", name)
+		}
+	}
+	clickLabel(t, s, "远端分支")
+	waitLabel(t, s, "origin/topic")
+	if _, err := s.Locate("origin/topic/00"); err == nil {
+		t.Fatal("directory still expanded")
+	}
+	clickLabel(t, s, "筛选引用")
+	if err := s.Type("topic"); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "origin/topic/00")
+	clickLabel(t, s, "定位当前分支")
+	waitLabel(t, s, "same")
+	if _, err := s.Locate("local-38"); err != nil || w.nav.query != "" || w.nav.browsing != "本地分支local-38" {
+		t.Fatalf("locate: %v %q %q", err, w.nav.query, w.nav.browsing)
+	}
+}
+
+func TestSidebarDetachedWithStashFailure(t *testing.T) {
+	w := newWorkspace("", "test", "")
+	w.current.path = "sample"
+	w.nav.setData(navigationData{
+		checkout: history.Checkout{DetachedID: "abcd"}, detachedID: "abcdef",
+		refs:     history.References{Local: []history.Reference{{Name: "main", ID: "abcdef"}}},
+		stashErr: context.DeadlineExceeded,
+	})
+	commits := []history.Commit{{ID: "first", Subject: "tip"}, {ID: "abcdef", Subject: "base"}}
+	w.history = w.historyView(commits, func(context.Context, string, string) (history.Detail, error) { return history.Detail{}, nil })
+	s := openSession(t, w)
+	waitLabel(t, s, "读取失败")
+	waitLabel(t, s, "分离 HEAD  abcd")
+	clickLabel(t, s, "定位当前分支")
+	waitLabel(t, s, "abcdef")
+	if w.nav.browsing != "" {
+		t.Fatalf("detached HEAD selected a branch: %q", w.nav.browsing)
+	}
+}
+
+func TestSidebarStashPreview(t *testing.T) {
+	repo := t.TempDir()
+	git := func(args ...string) string {
+		t.Helper()
+		flags := []string{"-C", repo, "-c", "user.name=GitKite", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=" + repo}
+		data, err := exec.CommandContext(t.Context(), "git", append(flags, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatal(err, string(data))
+		}
+		return string(data)
+	}
+	git("init", "-b", "main")
+	write := func(content string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(repo, "note.txt"), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("base")
+	git("add", "--", "note.txt")
+	git("commit", "-m", "base version")
+	write("older text")
+	git("stash", "push", "-m", "草稿")
+	write("newest text")
+	git("stash", "push", "-m", "review")
+	write("index")
+	git("add", "--", "note.txt")
+	write("working")
+	state := func() string {
+		return git("symbolic-ref", "HEAD") + git("rev-parse", "HEAD") + git("ls-files", "--stage") + git("diff", "--", "note.txt") + git("stash", "list", "--format=%H %gs")
+	}
+	before := state()
+	w := newWorkspace(repo, "test", "")
+	s := openSession(t, w)
+	waitLabel(t, s, "stash@{0}  On main: review")
+	clickLabel(t, s, "全部折叠引用")
+	if _, err := s.Locate("stash@{1}  On main: 草稿"); err == nil {
+		t.Fatal("stash still visible after collapse")
+	}
+	clickLabel(t, s, "全部展开引用")
+	waitLabel(t, s, "stash@{1}  On main: 草稿")
+	clickLabel(t, s, "筛选引用")
+	if err := s.Type("草稿"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Locate("stash@{0}  On main: review"); err == nil {
+		t.Fatal("filter still shows newest stash")
+	}
+	clickLabel(t, s, "stash@{1}  On main: 草稿")
+	waitLabel(t, s, "贮藏详情")
+	waitLabel(t, s, "note.txt")
+	clickLabel(t, s, "note.txt")
+	waitLabel(t, s, "+older text")
+	for range 2 {
+		if err := s.Keys("escape"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waitLabel(t, s, "提交详情")
+	if after := state(); after != before {
+		t.Fatalf("preview changed repository: %q -> %q", before, after)
+	}
+}
+
 func TestDetailFollowsSelection(t *testing.T) {
 	commits := []history.Commit{
 		{ID: "first-id", Subject: "earlier"},

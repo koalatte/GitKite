@@ -5,7 +5,10 @@ import (
 	"gitkite/internal/history"
 )
 
-type comparison struct{ base, target, name, selection string }
+type comparison struct {
+	base, target, name, selection string
+	stash                         bool
+}
 
 func shortID(id string) string { return id[:min(8, len(id))] }
 

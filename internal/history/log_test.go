@@ -23,6 +23,40 @@ func testRepo(t *testing.T) (string, func(...string)) {
 	return repo, git
 }
 
+func TestReadStashes(t *testing.T) {
+	repo, git := testRepo(t)
+	if refs, err := ReadStashes(t.Context(), repo); err != nil || len(refs) != 0 {
+		t.Fatalf("empty stash: %v, %v", refs, err)
+	}
+	git("commit", "--allow-empty", "-m", "base")
+	for _, name := range []string{"旧草稿", "another: draft"} {
+		if err := os.WriteFile(filepath.Join(repo, "notes"), []byte(name), 0600); err != nil {
+			t.Fatal(err)
+		}
+		git("add", "--", "notes")
+		git("stash", "push", "-m", name)
+	}
+	refs, err := ReadStashes(t.Context(), repo)
+	if err != nil || len(refs) != 2 {
+		t.Fatalf("stash: %v, %v", refs, err)
+	}
+	for i, name := range []string{"stash@{0}  On main: another: draft", "stash@{1}  On main: 旧草稿"} {
+		selector, _, _ := strings.Cut(name, " ")
+		id, err := readGit(t.Context(), repo, "rev-parse", "--verify", selector)
+		if err != nil || refs[i].Name != name || refs[i].ID != strings.TrimSpace(string(id)) {
+			t.Fatalf("%s: %v, %v", selector, refs[i], err)
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := ReadStashes(ctx, repo); err != context.Canceled {
+		t.Fatalf("cancelled: %v", err)
+	}
+	if _, err := ReadStashes(t.Context(), t.TempDir()); err == nil {
+		t.Fatal("expected stash read failure")
+	}
+}
+
 func TestReadCheckout(t *testing.T) {
 	repo, git := testRepo(t)
 	check := func(want Checkout) {

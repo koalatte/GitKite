@@ -162,6 +162,8 @@ func (h *historyPage) diffContent(width float32, activation int) {
 	}
 	if d.key.base != "" {
 		from = shortID(d.key.base)
+	} else if h.comparison != nil && h.comparison.stash {
+		from = "贮藏基准"
 	}
 	snapshot := d.key.file.ObjectID != ""
 	ui.Row().PadX(12).Height(30).Gap(8).Items(ui.Center).Children(func() {

@@ -15,6 +15,8 @@ type navigationData struct {
 	detachedID       string
 	checkout         history.Checkout
 	refs             history.References
+	stashes          []history.Reference
+	stashErr         error
 	headErr, refsErr error
 }
 
@@ -27,6 +29,7 @@ func readNavigation(ctx context.Context, key request) (navigationData, error) {
 		data.detachedID, data.headErr = history.ResolveHead(ctx, key.path)
 	}
 	data.refs, data.refsErr = history.ReadReferences(ctx, key.path)
+	data.stashes, data.stashErr = history.ReadStashes(ctx, key.path)
 	return data, nil
 }
 
@@ -38,6 +41,7 @@ type refRow struct {
 }
 
 type refGroup struct {
+	icon           gfx.Icon
 	scroll         scrollPosition
 	width          float32
 	rows           []refRow
@@ -50,10 +54,18 @@ type refGroup struct {
 	collapsed      bool
 }
 
+const (
+	localGroup = iota
+	remoteGroup
+	tagGroup
+	stashGroup
+	groupCount
+)
+
 type navigation struct {
 	data               navigationData
 	ready              bool
-	groups             [3]refGroup
+	groups             [groupCount]refGroup
 	query, filtered    string
 	hidden, narrowOpen bool
 	browsing, message  string
@@ -61,10 +73,11 @@ type navigation struct {
 
 func (n *navigation) setData(data navigationData) {
 	n.data, n.ready = data, true
-	n.groups = [3]refGroup{
-		{title: "本地分支", refs: data.refs.Local},
-		{title: "远端分支", refs: data.refs.Remote},
-		{title: "标签", refs: data.refs.Tags},
+	n.groups = [groupCount]refGroup{
+		localGroup:  {title: "本地分支", icon: branchIcon, refs: data.refs.Local},
+		remoteGroup: {title: "远端分支", icon: remoteIcon, refs: data.refs.Remote},
+		tagGroup:    {title: "标签", icon: tagIcon, refs: data.refs.Tags},
+		stashGroup:  {title: "贮藏", icon: actions["Stash"].icon, refs: data.stashes},
 	}
 	for i := range n.groups {
 		group := &n.groups[i]
@@ -84,7 +97,7 @@ func (n *navigation) filter() {
 				group.matching = append(group.matching, ref)
 			}
 		}
-		group.rebuild(i == 1 && query == "")
+		group.rebuild(i == remoteGroup && query == "")
 		group.scroll = scrollPosition{}
 		group.list.Select(-1)
 		group.list.ScrollTo(0, ui.ListStart)
@@ -92,6 +105,22 @@ func (n *navigation) filter() {
 			group.collapsed = false
 		}
 	}
+}
+
+func (n *navigation) setCollapsed(collapsed bool) {
+	for i := range n.groups {
+		n.groups[i].collapsed = collapsed
+	}
+	remote := &n.groups[remoteGroup]
+	remote.expanded = make(map[string]bool)
+	if !collapsed {
+		for _, ref := range remote.refs {
+			dir := ref.Name[:strings.LastIndex(ref.Name, "/")+1]
+			remote.expanded[dir] = true
+		}
+	}
+	remote.rebuild(strings.TrimSpace(n.query) == "")
+	ui.CurrentFrame().RequestRelayout()
 }
 
 // Keep the Git sort order within each directory. Search always shows full names.
@@ -188,10 +217,62 @@ func (n *navigation) headID(commits []history.Commit) string {
 	return ""
 }
 
+func (w *workspace) locateHead(h *historyPage) {
+	n := &w.nav
+	if !n.ready {
+		w.messages.Show("正在读取当前分支，请稍后重试", "", ui.ToastInfo)
+		return
+	}
+	id := n.headID(h.commits)
+	if id == "" {
+		w.messages.Show("无法获取 HEAD 提交，请刷新仓库", "", ui.ToastInfo)
+		return
+	}
+	h.locate(id, w)
+	branch := n.data.checkout.Branch
+	if branch == "" {
+		return
+	}
+	if !strings.Contains(strings.ToLower(branch), strings.ToLower(strings.TrimSpace(n.query))) {
+		n.query = ""
+		n.filter()
+	}
+	g := &n.groups[localGroup]
+	g.collapsed = false
+	for i, row := range g.rows {
+		if row.Name == branch {
+			g.scroll = scrollPosition{}
+			g.list.ScrollTo(i, ui.ListCenter)
+			if h.paging.target == id {
+				h.paging.reference = g.title + branch
+			} else if h.selected().ID == id {
+				n.browsing = g.title + branch
+			}
+			break
+		}
+	}
+}
+
 func (w *workspace) sidebar(h *historyPage, width float32) {
 	n := &w.nav
-	ui.Row().Pad(10).Children(func() {
-		ui.TextField(&n.query, "筛选引用", "搜索分支或标签").Icon(searchIcon).FillWidth().Height(31)
+	ui.Row().PadX(8).PadY(10).Items(ui.Center).Gap(2).Children(func() {
+		placeholder := "搜索引用"
+		if width < 208 {
+			placeholder = "搜索"
+		}
+		field := ui.TextField(&n.query, "筛选引用", placeholder).Width(0).Grow(1).Height(31).Tooltip("搜索分支、标签和贮藏")
+		if width >= 184 {
+			field.Icon(searchIcon)
+		}
+		if tool("全部折叠引用", collapseAllIcon, true).Size(25, 27).Disabled(!n.ready).Clicked() {
+			n.setCollapsed(true)
+		}
+		if tool("全部展开引用", expandAllIcon, true).Size(25, 27).Disabled(!n.ready).Clicked() {
+			n.setCollapsed(false)
+		}
+		if tool("定位当前分支", locateIcon, true).Size(25, 27).Disabled(!n.ready || n.data.headErr != nil).Clicked() {
+			w.locateHead(h)
+		}
 	})
 	if !n.ready {
 		ui.Text("正在读取引用…").Pad(12).Muted()
@@ -221,12 +302,20 @@ func (w *workspace) sidebarGroups(h *historyPage, width float32, start int) {
 		if g.collapsed {
 			arrow = nextIcon
 		}
-		if ui.Button(g.title).Ghost().Height(32).FillWidth().PadX(10).Gap(6).Items(ui.Center).Children(func() {
+		header := ui.Button(g.title).Ghost().Height(32).FillWidth().PadX(10).Gap(6).Items(ui.Center)
+		if i == stashGroup {
+			header.Tooltip("贮藏 (Stashes)")
+		}
+		if header.Children(func() {
 			ui.Icon(arrow).Size(13, 13).Color(subtle)
-			ui.Icon([]gfx.Icon{branchIcon, remoteIcon, tagIcon}[i]).Size(15, 15).Color(secondary)
+			ui.Icon(g.icon).Size(15, 15).Color(secondary)
 			ui.Text(g.title).Bold().FontSize(13)
 			ui.Spacer()
-			ui.Text(strconv.Itoa(len(g.matching))).FontSize(12).Muted()
+			if i == stashGroup && n.data.stashErr != nil {
+				ui.Text("读取失败").FontSize(12).Color(amber).OverflowTooltip(n.data.stashErr.Error())
+			} else {
+				ui.Text(strconv.Itoa(len(g.matching))).FontSize(12).Muted()
+			}
 		}).Clicked() {
 			g.collapsed = !g.collapsed
 			ui.CurrentFrame().RequestRelayout()
@@ -277,7 +366,7 @@ func (w *workspace) refList(h *historyPage, width float32, i int) ui.Box {
 			if ref.nested {
 				padding += 16
 			}
-			if ref.count > 0 || i == 0 && ref.Name == n.data.checkout.Branch {
+			if ref.count > 0 || i == localGroup && ref.Name == n.data.checkout.Branch {
 				padding += 44
 			}
 			g.width = max(g.width, ui.CurrentFrame().Surface.TextWidth(ref.label, 13)+padding)
@@ -307,14 +396,22 @@ func (w *workspace) refList(h *historyPage, width float32, i int) ui.Box {
 		if ref.nested {
 			row.Element.PadLeft(30)
 		}
-		if ref.ID == selectedID && n.browsing == g.title+ref.Name {
+		if i == stashGroup {
+			w.stashRow(h, row, ref, g)
+			return
+		}
+		if ref.ID == selectedID && n.browsing == g.title+ref.Name && (h.comparison == nil || !h.comparison.stash) {
 			row.Element.Background(selectedBG)
 		}
-		active := i == 0 && ref.Name == n.data.checkout.Branch
+		active := i == localGroup && ref.Name == n.data.checkout.Branch
 		if active {
 			ui.Text("✓").Width(12).Color(mint)
 		} else {
-			ui.Icon([]gfx.Icon{branchIcon, branchIcon, tagIcon}[i]).Size(13, 13).Color(subtle)
+			icon := g.icon
+			if i == remoteGroup {
+				icon = branchIcon
+			}
+			ui.Icon(icon).Size(13, 13).Color(subtle)
 		}
 		name := ui.Text(ref.label).Width(0).Grow(1).FontSize(13).Ellipsis().Color(secondary).OverflowTooltip(ref.Name)
 		locate := func() {
@@ -356,7 +453,7 @@ func (w *workspace) refList(h *historyPage, width float32, i int) ui.Box {
 		box.PadBottom(10).MaxHeight(float32(len(g.rows)*29 + 10))
 	}
 	g.scroll.track(box, w.activation)
-	if i == 1 {
+	if i == remoteGroup {
 		box.Grow(2)
 	}
 	if g.resized {
@@ -364,4 +461,31 @@ func (w *workspace) refList(h *historyPage, width float32, i int) ui.Box {
 		ui.CurrentFrame().RequestRelayout()
 	}
 	return box
+}
+
+func (w *workspace) stashRow(h *historyPage, row ui.ListRow, ref refRow, g *refGroup) {
+	if cmp := h.comparison; cmp != nil && cmp.stash && cmp.name == ref.Name && cmp.target == ref.ID {
+		row.Element.Background(selectedBG)
+	}
+	ui.Icon(g.icon).Size(13, 13).Color(subtle)
+	ui.Text(ref.Name).FontSize(13).Color(secondary).Ellipsis().OverflowTooltip(ref.Name)
+	preview := func() {
+		h.paging.stopJump()
+		h.search.awaitFirst = false
+		h.closeDiff()
+		// An empty base uses the commit reader's first-parent comparison.
+		h.comparison = &comparison{stash: true, target: ref.ID, name: ref.Name, selection: h.selected().ID}
+		w.hideDetail = false
+		w.nav.message = ""
+		ui.CurrentFrame().RequestRelayout()
+	}
+	ui.ContextMenu(row.Element, func(menu *ui.MenuItems) {
+		if menu.Item("查看贮藏详情").Icon(rightIcon).Clicked() {
+			preview()
+		}
+		w.copyIDs(menu, ref.ID)
+	})
+	if row.Element.Clicked() || row.Selected() && g.list.Changed() {
+		preview()
+	}
 }

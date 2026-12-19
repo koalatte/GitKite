@@ -14,6 +14,9 @@ func panelGlyph(x float32) gfx.Icon {
 }
 
 var (
+	expandAllIcon   = glyph(gfx.MoveTo(6, 9), gfx.LineTo(12, 3), gfx.LineTo(18, 9), gfx.MoveTo(6, 15), gfx.LineTo(12, 21), gfx.LineTo(18, 15))
+	collapseAllIcon = glyph(gfx.MoveTo(6, 3), gfx.LineTo(12, 9), gfx.LineTo(18, 3), gfx.MoveTo(6, 21), gfx.LineTo(12, 15), gfx.LineTo(18, 21))
+
 	documentIcon  = glyph(gfx.MoveTo(5, 2), gfx.LineTo(14, 2), gfx.LineTo(20, 8), gfx.LineTo(20, 22), gfx.LineTo(5, 22), gfx.ClosePath(), gfx.MoveTo(14, 2), gfx.LineTo(14, 8), gfx.LineTo(20, 8))
 	backToTopIcon = glyph(gfx.MoveTo(4, 4), gfx.LineTo(20, 4), gfx.MoveTo(12, 21), gfx.LineTo(12, 8), gfx.MoveTo(7, 13), gfx.LineTo(12, 8), gfx.LineTo(17, 13))
 	listIcon      = glyph(gfx.MoveTo(3, 5), gfx.LineTo(4, 5), gfx.MoveTo(8, 5), gfx.LineTo(21, 5), gfx.MoveTo(3, 12), gfx.LineTo(4, 12), gfx.MoveTo(8, 12), gfx.LineTo(21, 12), gfx.MoveTo(3, 19), gfx.LineTo(4, 19), gfx.MoveTo(8, 19), gfx.LineTo(21, 19))

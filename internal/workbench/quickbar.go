@@ -163,13 +163,7 @@ func (q *quickBar) buttons(w *workspace, h *historyPage, width float32) {
 			id := h.selected().ID
 			ui.After(func() { w.reload(id) })
 		case "定位 HEAD":
-			if !w.nav.ready {
-				w.messages.Show("正在读取当前分支，请稍后重试", "", ui.ToastInfo)
-			} else if head := w.nav.headID(h.commits); head != "" {
-				h.locate(head, w)
-			} else {
-				w.messages.Show("无法获取 HEAD 提交，请刷新仓库", "", ui.ToastInfo)
-			}
+			w.locateHead(h)
 		case "复制提交 ID":
 			w.copyText(h.selected().ID)
 		case "打开仓库":

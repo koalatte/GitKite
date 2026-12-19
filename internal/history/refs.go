@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os/exec"
+	"strconv"
 	"strings"
 )
 
@@ -39,6 +40,26 @@ func ResolveHead(ctx context.Context, repo string) (string, error) {
 
 type References struct {
 	Local, Remote, Tags []Reference
+}
+
+// Older stash entries live in the reflog and may be absent from log --all.
+func ReadStashes(ctx context.Context, repo string) ([]Reference, error) {
+	data, err := readGit(ctx, repo, "stash", "list", "--no-color", "--no-show-signature", "--no-notes", "-z", "--format=%H%x00%gs")
+	if err != nil || len(data) == 0 {
+		return nil, err
+	}
+	var refs []Reference
+	for rest := string(data); rest != ""; {
+		id, fields, ok := strings.Cut(rest, "\x00")
+		subject, next, complete := strings.Cut(fields, "\x00")
+		if !ok || !complete || id == "" {
+			return nil, errors.New("贮藏记录不完整")
+		}
+		name := "stash@{" + strconv.Itoa(len(refs)) + "}  " + subject
+		refs = append(refs, Reference{Name: name, ID: id})
+		rest = next
+	}
+	return refs, nil
 }
 
 func ReadReferences(ctx context.Context, repo string) (References, error) {
