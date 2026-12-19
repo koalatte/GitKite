@@ -26,8 +26,6 @@
 | 编号 | 状态 | 验收条件 | 依赖 | 负责人 / 交接 |
 | --- | --- | --- | --- | --- |
 | GK-011 | 待验收 | [NFR-002](../product/PRD.md#质量要求) Windows 实测系统目录选择、取消、资源管理器拖放和跨屏缩放，附窗口尺寸、缩放与截图 | GK-001 | 已有无窗口测试和启动实测，待实机交互记录 |
-| GK-012 | 待验收 | 在 GitHub Actions 核对分支构建、发布标签触发和下载产物的校验值，附运行链接 | GK-004 | [分支构建](https://github.com/koalatte/GitKite/actions/runs/50488686277) 通过，待核对标签自动发布及下载校验 |
-| GK-041 | 待验收 | 推送发布标签后自动产出六种平台架构的安装包：macOS arm64 / amd64 的 `.dmg`，Windows amd64 / arm64 的 NSIS 安装程序，Linux amd64 / arm64 的 `.deb` 与 `.rpm`。各架构在原生 runner 上运行验证，发布附 `SHA256SUMS` | GK-004、GK-012 | `viva.toml`、`tools/build` 与 `.github/workflows/ci.yml` 已更新；本地通过完整检查、开发构建、`windows/arm64` 交叉编译及 `viva package` 试打 Linux amd64/arm64 `.deb` 和 `.rpm`。待推送至 GitHub Actions 实跑 6 个原生 runner、macOS `.dmg`、Windows NSIS 冒烟与标签发布 |
 | GK-040 | 待验收 | [FR-001](../product/PRD.md#fr-001-主页与仓库管理) 无参数启动从 `session.json` 恢复全部已打开的仓库标签页，非激活标签延迟加载，会话缺失或损坏时回退 `recent.json`，修复 Windows 路径大小写匹配 | GK-018、GK-039 | 会话恢复系列测试、`TestRestoreRecentRepository`、完整检查和 Windows 开发构建通过；待 Windows 实机重启核对双仓库标签恢复与延迟切换 |
 
 ## 已完成
@@ -73,6 +71,8 @@
 | GK-036 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) [原生历史](../product/workbench.md) 默认三列、加宽提交图、引用细线、长引用省略并移除引用横滚、轨道色头像与合并圆点。依赖 GK-029、GK-030、GK-033 | TestGraphKeepsAuthorAvatars、TestConsecutiveMergeNodes、TestHistoryColumnMenu、TestTabsAndScrollbars、TestWideGraphKeepsCommitColumnsVisible、TestColumnDrag 通过。Windows 96 DPI 实测 1440 × 820 和 540 × 740。 |
 | GK-037 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) [原生历史](../product/workbench.md) 默认按提交时间排列，表头可切换拓扑优先。复用共同父提交轨道，压缩行高与轨距，跨页维持选择和连线。依赖 GK-009、GK-036 | TestInterleavedHistory、TestHistoryOrderKeepsSelection、TestMergeReusesPendingParent、TestPagedGraphMatchesWholeHistory 通过。Windows 96 DPI 实测 AutoGPT 1640 × 940 及 540 × 740。 |
 | GK-038 | [托管流水](../engineering/development.md#托管流水) 推送、PR 或手动运行时分别验证 Windows、macOS、Linux 原生构建，上传应用包和校验文件。依赖 GK-004 | actionlint、Windows 检查和 WSL Ubuntu 测试通过。[三端构建](https://github.com/koalatte/GitKite/actions/runs/50488686277) 全部成功，产物已上传。 |
+| GK-012 | 验证分支构建、发布标签触发和下载产物校验值。依赖 GK-004 | [主干](https://github.com/koalatte/GitKite/actions/runs/50500234959)与[标签](https://github.com/koalatte/GitKite/actions/runs/50500767883)均通过。下载的 `SHA256SUMS` 与八个发布附件的 GitHub 摘要逐项一致。 |
+| GK-041 | 六个原生任务打包 macOS、Windows 和 Linux 的 x64、ARM64 版本。依赖 GK-004、GK-012 | [v0.0.2](https://github.com/koalatte/GitKite/releases/tag/v0.0.2) 已发布两个 DMG、两个 NSIS、两个 DEB、两个 RPM 和 `SHA256SUMS`。DMG 挂载、NSIS 静默安装、DEB 安装、RPM 依赖及程序比对均通过。 |
 
 ## 更新规则
 

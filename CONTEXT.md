@@ -17,7 +17,7 @@
 
 ## 验证与交接
 
-GK-041：新增 [viva.toml](viva.toml) 并改造 [.github/workflows/ci.yml](.github/workflows/ci.yml)，按 Motty 同款命名覆盖 macOS（arm64 / amd64 `.dmg`）、Windows（amd64 / arm64 NSIS `-setup.exe`）、Linux（amd64 / arm64 `.deb` 与 `.rpm`），均在原生 runner 上验证、冒烟测试并生成 `SHA256SUMS`（macOS 临时签名）。`tools/build` 固定 Linux/Windows `CGO_ENABLED=0`、macOS `CGO_ENABLED=1` 与 `12.0` 部署目标，移除旧的 `tools/build/Info.plist` 和 `addMacOSIcon`。本地通过 `go fmt ./...`、`go run ./tools/build check`、`go run ./tools/build build`、交叉编译 Linux/Windows arm64 及 Linux `.deb` / `.rpm` 试打，核对了 Git 依赖。Windows 重复构建使用独立临时文件，避免为同一程序重复写图标。待推送至 GitHub Actions 核对 6 个原生 runner 实跑、macOS `.dmg`、Windows NSIS 安装及标签发布。
+GK-041 已在 [v0.0.2](https://github.com/koalatte/GitKite/releases/tag/v0.0.2) 发布。提交 `256485c` 通过[主干验证](https://github.com/koalatte/GitKite/actions/runs/50500234959)和[标签验证](https://github.com/koalatte/GitKite/actions/runs/50500767883)。六个原生任务验证了 DMG 挂载与临时签名、NSIS 静默安装、DEB 安装和 RPM 依赖及程序内容。八个安装包的 GitHub 摘要与下载的 `SHA256SUMS` 一致。Windows 与 Linux 构建关闭 cgo，macOS 启用 cgo 并指定最低系统 12.0。Windows 重复构建使用独立临时文件，避免重复写入图标。
 
 GK-040：新增 `session.json` 持久化当前已打开的仓库标签页与激活索引。无参数启动优先恢复全部仓库标签页，仅立即加载激活标签，其余标签在首次切换时延迟读取；会话缺失或损坏时回退 `recent.json`，主动关闭全部标签后停在主页；部分或全部恢复失败时跳过失效标签、保留提示并自动回退；同步修复 Windows 路径在 `recent` 重排与菜单勾选中的大小写匹配。`TestRestoreSessionTabsAndLazyLoad`、`TestRestoreSessionFallback`、`TestRestoreSessionDeduplicatesAndHandlesCase`、`TestRestoreSessionCorruptFallsBackToRecent`、`TestRestoreSessionSaveFailureKeepsTabsOpen`、`TestRestoreRecentRepository`、`go fmt ./...`、`go run ./tools/build check` 和 `go run ./tools/build build` 均通过（受沙盒临时目录权限限制，测试在标准 Windows 权限下执行）。Windows 实机窗口重启核对多标签恢复待验。
 
