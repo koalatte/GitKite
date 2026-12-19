@@ -13,7 +13,6 @@ type columnSettings struct {
 	preferred                        columnWidths
 	active                           string
 	origin, start                    float32
-	menu                             bool
 	hideRefs, hideGraph, hideMessage bool
 	hideAuthor, hideDate, showSHA    bool
 }
@@ -21,9 +20,8 @@ type columnSettings struct {
 const (
 	headerButton = 26
 	headerGap    = 6
-	headerLeft   = 5
+	historyLeft  = 11
 	headerRight  = 12
-	historyLeft  = headerLeft + headerButton + headerGap
 	historyRight = headerRight + headerButton + headerGap
 )
 
@@ -123,17 +121,15 @@ func (s *columnSettings) divider(label string, preferred *float32, value, minimu
 		line, thickness = blue, 2
 	}
 	grip.Center().Children(func() { ui.Row().Size(thickness, 20).Background(line) })
+	ui.ContextMenu(grip, s.options)
 }
 
 func (s *columnSettings) header(c columnWidths, width float32, search *commitSearch) {
 	extra := width - c.occupied() - s.minimumMessage()
-	heading().PadLeft(headerLeft).PadRight(headerRight).Gap(0).Children(func() {
-		button := tool("历史列设置", gearIcon, true).Size(headerButton, headerButton)
-		if button.Clicked() {
-			s.menu = !s.menu
-		}
-		ui.Menu(button, &s.menu, s.options)
-		ui.Row().Width(headerGap).Shrink(0)
+	ui.Key("提交历史表头")
+	header := heading().PadLeft(historyLeft).PadRight(headerRight).Gap(0).
+		HitWith(ui.ID(), "提交历史表头", gfx.HitOptions{Role: gfx.RoleColumnHeader})
+	header.Children(func() {
 		if c.refs > 0 {
 			ui.Text("分支 / 标签").Width(c.refs).Shrink(0).FontSize(12).Color(secondary).Ellipsis()
 			s.divider("调整分支标签列宽", &s.preferred.refs, c.refs, 60, extra, 1)
@@ -164,6 +160,7 @@ func (s *columnSettings) header(c columnWidths, width float32, search *commitSea
 			search.toggle()
 		}
 	})
+	ui.ContextMenu(header, s.options)
 }
 
 func (s *columnSettings) options(menu *ui.MenuItems) {

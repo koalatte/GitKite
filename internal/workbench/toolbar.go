@@ -4,7 +4,13 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
+)
+
+const (
+	toolbarPadding = 8
+	toolbarGap     = 3
 )
 
 type searchBox struct {
@@ -33,8 +39,8 @@ type commitSearch struct {
 
 func (h *historyPage) toolbar(w *workspace, width float32) {
 	refresh := !w.writing && ui.Shortcut(0, "f5")
-	ui.Row().Height(50).Shrink(0).PadX(8).Gap(3).Background(panelBG).Items(ui.Center).Children(func() {
-		// Equal flexible sides keep the actions centered even with more controls on the right.
+	side, button, compact := w.quick.layout(width)
+	ui.Row().Height(50).Shrink(0).PadX(toolbarPadding).Gap(toolbarGap).Background(panelBG).Items(ui.Center).Children(func() {
 		ui.Row().Width(0).Grow(1).Gap(4).Items(ui.Center).Children(func() {
 			left := "展开左栏"
 			if w.nav.visible(width) {
@@ -44,16 +50,9 @@ func (h *historyPage) toolbar(w *workspace, width float32) {
 				w.nav.setVisible(width, !w.nav.visible(width))
 				ui.CurrentFrame().RequestRelayout()
 			}
-			separator()
-			button := tool("提交", commitIcon, width < 975).Tooltip("工作区与提交")
-			if w.commit.active {
-				button.Color(blue).Background(selectedBG)
-			}
-			if button.Clicked() {
-				h.openCommit(w)
-			}
+			w.selectors(h, side-36)
 		})
-		w.quick.buttons(w, h, width)
+		w.quick.buttons(w, h, button, compact)
 		ui.Row().Width(0).Grow(1).Gap(4).Items(ui.Center).Justify(ui.End).Children(func() {
 			if tool("自定义快捷栏", settingsIcon, true).Clicked() {
 				w.quick.edit()
@@ -73,6 +72,108 @@ func (h *historyPage) toolbar(w *workspace, width float32) {
 	if refresh {
 		id := h.selected().ID
 		ui.After(func() { w.reload(id) })
+	}
+}
+
+func selector(label, value, hint string, icon gfx.Icon, color gfx.Color, width float32, open *bool) ui.Box {
+	button := ui.Button(label).Ghost().Size(width, 32).Shrink(0).PadX(6).Gap(5).Items(ui.Center).Tooltip(hint)
+	if width < 66 {
+		button.PadX(1).Gap(1).Justify(ui.Center)
+	}
+	if button.Clicked() {
+		*open = !*open
+	}
+	arrow := downIcon
+	if *open {
+		arrow = upIcon
+		button.Background(selectedBG)
+	}
+	return button.Children(func() {
+		if width < 44 || width >= 80 {
+			ui.Icon(icon).Size(16, 16).Shrink(0).Color(color)
+		}
+		if width >= 44 {
+			ui.Text(value).Width(0).Grow(1).FontSize(13).Color(ink).Ellipsis()
+			ui.Icon(arrow).Size(12, 12).Shrink(0).Color(subtle)
+		}
+	})
+}
+
+func (w *workspace) selectors(h *historyPage, width float32) {
+	n := &w.nav
+	name, head := w.name(), n.headLabel()
+	// Allow for padding, two icons and their gaps. Short names keep the arrow close.
+	surface := ui.CurrentFrame().Surface
+	repoWidth := min(154, max(80, surface.TextWidth(name, 13)+56))
+	branchWidth := min(204, max(80, surface.TextWidth(head, 13)+56))
+	const divider = 4 + 1 + 4
+	if width < 172 || n.data.headErr != nil && width < branchWidth+divider+80 {
+		repoWidth = 28
+	} else {
+		repoWidth = min(repoWidth, max(80, width-divider-branchWidth))
+	}
+	repo := selector("选择仓库", name, w.current.path, openIcon, secondary, repoWidth, &n.repoMenu)
+	ui.Menu(repo, &n.repoMenu, func(m *ui.MenuItems) {
+		w.openRepositoryItem(m)
+		w.recentRepositories(m)
+	})
+	separator()
+	branchWidth = min(branchWidth, width-repoWidth-divider)
+	branch := selector("选择分支", head, head, branchIcon, mint, branchWidth, &n.branchMenu)
+	ui.Menu(branch, &n.branchMenu, func(m *ui.MenuItems) {
+		m.WidthRange(224, 380)
+		m.RowHeight(30)
+		switch {
+		case !n.ready || n.data.refsErr != nil || h == nil:
+			m.Label(head)
+			if n.data.refsErr != nil {
+				m.Label("引用读取失败")
+			}
+			return
+		case n.data.headErr != nil:
+			m.Label(head)
+		case n.data.checkout.DetachedID != "":
+			if m.Item(head).Icon(locateIcon).Clicked() {
+				w.locateHead(h)
+			}
+		}
+		if len(n.data.refs.Local)+len(n.data.refs.Remote) == 0 {
+			m.Label("暂无分支")
+			return
+		}
+		m.Sub("切换分支", func(sub *ui.MenuItems) {
+			w.branchItems(h, sub, true)
+		}).Icon(branchIcon).Disabled(w.writing || n.data.headErr != nil)
+		m.Separator()
+		w.branchItems(h, m, false)
+	})
+}
+
+func (w *workspace) branchItems(h *historyPage, m *ui.MenuItems, switching bool) {
+	m.WidthRange(224, 380)
+	for _, index := range []int{localGroup, remoteGroup} {
+		group := &w.nav.groups[index]
+		if len(group.refs) == 0 {
+			continue
+		}
+		m.Label(group.title)
+		for _, ref := range group.refs {
+			active := index == localGroup && ref.Name == w.nav.data.checkout.Branch
+			item := m.Item(ref.Name).Disabled(switching && active)
+			if active {
+				item.Checked(true)
+			} else {
+				item.Icon(group.icon)
+			}
+			if !item.Clicked() {
+				continue
+			}
+			if switching {
+				h.switchBranch(ref, index == remoteGroup)
+			} else {
+				w.locateRef(h, group, ref)
+			}
+		}
 	}
 }
 

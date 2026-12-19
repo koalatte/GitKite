@@ -126,6 +126,59 @@ func menuRepo(t *testing.T) (string, func(...string)) {
 	return repo, git
 }
 
+func TestToolbarSelectors(t *testing.T) {
+	repo, git := menuRepo(t)
+	git("commit", "--allow-empty", "-m", "base commit")
+	git("branch", "topic")
+	git("update-ref", "refs/remotes/origin/topic", "HEAD")
+	git("commit", "--allow-empty", "-m", "new commit")
+	w := newWorkspace(repo, "test", "")
+	s := openSession(t, w)
+	waitBranch(t, s, "main")
+	for _, label := range s.Snapshot().Labels {
+		if label.Bounds.Y < titleHeight && strings.Contains(label.Value, "main") {
+			t.Fatalf("checkout in title bar: %q", label.Value)
+		}
+	}
+	if err := s.Resize(540, 510); err != nil {
+		t.Fatal(err)
+	}
+	waitBranch(t, s, "main")
+	clickLabel(t, s, "选择分支")
+	clickLabel(t, s, "origin/topic")
+	if w.nav.browsing != "远端分支origin/topic" {
+		t.Fatalf("browsing %q", w.nav.browsing)
+	}
+	waitBranch(t, s, "main")
+	if err := s.Resize(1440, 820); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, w.nav.data.refs.Remote[0].ID)
+	clickLabel(t, s, "选择分支")
+	clickLabel(t, s, "切换分支")
+	clickLabel(t, s, "topic")
+	waitLabel(t, s, "切换到本地分支 topic")
+	clickLabel(t, s, "取消")
+	if current, err := history.ReadCheckout(t.Context(), repo); err != nil || current.Branch != "main" {
+		t.Fatal(current, err)
+	}
+	other, otherGit := menuRepo(t)
+	otherGit("branch", "-m", "trunk")
+	if err := s.Driver().QueueOpenDirectory(other, nil); err != nil {
+		t.Fatal(err)
+	}
+	clickLabel(t, s, "选择仓库")
+	clickLabel(t, s, "打开仓库")
+	waitBranch(t, s, "trunk")
+	waitLabel(t, s, "创建首次提交")
+	clickLabel(t, s, "选择仓库")
+	clickLabel(t, s, filepath.Base(repo))
+	waitBranch(t, s, "main")
+	if w.current.path != repo || len(w.tabs) != 2 || w.nav.browsing != "远端分支origin/topic" {
+		t.Fatalf("return to %q: %d tabs, browsing %q", w.current.path, len(w.tabs), w.nav.browsing)
+	}
+}
+
 func TestSwitchBranchMenu(t *testing.T) {
 	repo, git := menuRepo(t)
 	git("commit", "--allow-empty", "-m", "first commit")
@@ -136,13 +189,14 @@ func TestSwitchBranchMenu(t *testing.T) {
 	git("tag", "v1")
 	w := newWorkspace(repo, "dev", "")
 	s := openSession(t, w)
-	waitLabel(t, s, "当前分支  main")
+	waitBranch(t, s, "main")
 	menu := func(name string) {
 		t.Helper()
 		if err := s.RightClickLabel(name); err != nil {
 			t.Fatal(err)
 		}
 	}
+	clickLabel(t, s, "标签")
 	menu("v1")
 	if _, err := s.Locate("切换分支"); err == nil {
 		t.Fatal("tag has switch action")
@@ -157,17 +211,18 @@ func TestSwitchBranchMenu(t *testing.T) {
 	if current, err := history.ReadCheckout(t.Context(), repo); err != nil || current.Branch != "main" {
 		t.Fatal(current, err)
 	}
+	clickLabel(t, s, "远端分支")
 	menu("origin/feature/dev")
 	clickLabel(t, s, "切换分支")
 	waitLabel(t, s, "创建并切换到本地分支 feature/dev")
 	clickLabel(t, s, "确认切换")
-	waitLabel(t, s, "当前分支  feature/dev")
+	waitBranch(t, s, "feature/dev")
 	waitLabel(t, s, w.nav.headID(nil))
 	menu("main")
 	clickLabel(t, s, "切换分支")
 	waitLabel(t, s, "切换到本地分支 main")
 	clickLabel(t, s, "确认切换")
-	waitLabel(t, s, "当前分支  main")
+	waitBranch(t, s, "main")
 	waitLabel(t, s, w.nav.headID(nil))
 }
 
@@ -185,7 +240,7 @@ func TestComparisonMenu(t *testing.T) {
 	}
 	w := newWorkspace(repo, "dev", "")
 	s := openSession(t, w)
-	waitLabel(t, s, "当前分支  main")
+	waitBranch(t, s, "main")
 	waitLabel(t, s, "initial")
 	waitLabel(t, s, "example[1].txt")
 	clickLabel(t, s, "搜索变更文件")
@@ -228,15 +283,15 @@ func TestComparisonMenu(t *testing.T) {
 	clickLabel(t, s, "结束比较")
 	waitLabel(t, s, "提交图")
 	waitLabel(t, s, w.nav.headID(nil))
-	clickLabel(t, s, "Branch")
+	clickLabel(t, s, "分支")
 	clickLabel(t, s, "新分支名")
 	if err := s.Type("review"); err != nil {
 		t.Fatal(err)
 	}
 	clickLabel(t, s, "预览")
 	waitLabel(t, s, "创建分支 review")
-	clickLabel(t, s, "确认 Branch")
-	waitLabel(t, s, "当前分支  main")
-	waitLabel(t, s, "Branch 已完成")
+	clickLabel(t, s, "确认创建")
+	waitBranch(t, s, "main")
+	waitLabel(t, s, "已创建分支 review")
 	waitLabel(t, s, "review")
 }

@@ -40,18 +40,28 @@ type quickBar struct {
 	editing      bool
 }
 
+// Names are persisted in toolbar.json and also identify Git actions.
 var defaultTools = []quickItem{
-	{"Undo", true}, {"Redo", true}, {"Pull", true}, {"Push", true}, {"Branch", true}, {"Stash", true}, {"Pop", true},
+	{"Undo", true}, {"Redo", true}, {"Pull", true}, {"Push", true},
+	{"提交", true}, {"Branch", true}, {"Stash", true}, {"Pop", true},
 	{"刷新", true}, {"定位 HEAD", true}, {"复制提交 ID", false}, {"打开仓库", false},
 }
 var actions = map[string]struct {
-	icon gfx.Icon
-	hint string
+	icon        gfx.Icon
+	label, hint string
 }{
-	"Undo": {undoIcon, "返回上次浏览的提交"}, "Redo": {redoIcon, "前进到下次浏览的提交"},
-	"Pull": {pullIcon, "拉取上游更新"}, "Push": {pushIcon, "推送当前分支"}, "Branch": {branchIcon, "从所选提交新建分支"},
-	"Stash": {transferIcon(false, true), "贮藏已跟踪的变更"}, "Pop": {transferIcon(true, true), "弹出最近的贮藏"},
-	"刷新": {refreshIcon, "刷新仓库  F5"}, "定位 HEAD": {locateIcon, "定位 HEAD"}, "复制提交 ID": {copyIcon, "复制提交 ID"}, "打开仓库": {openIcon, "打开仓库  Ctrl+O"},
+	"Undo":    {undoIcon, "后退", "返回上次浏览的提交"},
+	"Redo":    {redoIcon, "前进", "前进到下次浏览的提交"},
+	"Pull":    {pullIcon, "拉取", "拉取上游更新"},
+	"Push":    {pushIcon, "推送", "推送当前分支"},
+	"提交":      {commitIcon, "提交", "工作区与提交"},
+	"Branch":  {branchIcon, "分支", "从所选提交新建分支"},
+	"Stash":   {transferIcon(false, true), "贮藏", "贮藏已跟踪的变更"},
+	"Pop":     {transferIcon(true, true), "弹出", "弹出最近的贮藏"},
+	"刷新":      {refreshIcon, "刷新", "刷新仓库  F5"},
+	"定位 HEAD": {locateIcon, "定位", "定位当前检出点"},
+	"复制提交 ID": {copyIcon, "复制编号", "复制完整提交编号"},
+	"打开仓库":    {openIcon, "打开仓库", "打开仓库  Ctrl+O"},
 }
 
 func (q *quickBar) load(file string) {
@@ -65,7 +75,13 @@ func (q *quickBar) load(file string) {
 		}
 	}
 	seen := map[string]bool{}
+	hasCommit := slices.ContainsFunc(stored, func(item quickItem) bool { return item.Name == "提交" })
 	for _, item := range append(stored, defaultTools...) {
+		// Place the previously fixed commit action beside Branch in older layouts.
+		if !hasCommit && item.Name == "Branch" && !seen["提交"] {
+			q.items = append(q.items, quickItem{"提交", true})
+			seen["提交"] = true
+		}
 		if _, ok := actions[item.Name]; ok && !seen[item.Name] {
 			q.items = append(q.items, item)
 			seen[item.Name] = true
@@ -79,15 +95,16 @@ func (q *quickBar) settings(w *workspace) {
 		scrollbars(ui.Scroll(), "快捷栏选项").Height(min(363, ui.PageBounds().Height-190)).Children(func() {
 			for i := range q.draft {
 				item := &q.draft[i]
+				action := actions[item.Name]
 				ui.Key(item.Name)
 				ui.Row().FillWidth().Height(33).PadRight(14).Gap(6).Items(ui.Center).Children(func() {
-					ui.Icon(actions[item.Name].icon).Size(16, 16).Color(secondary)
-					ui.Checkbox(&item.Visible, item.Name)
+					ui.Icon(action.icon).Size(16, 16).Color(secondary)
+					ui.Checkbox(&item.Visible, action.label)
 					ui.Spacer()
-					if tool("上移 "+item.Name, pushIcon, true).Disabled(i == 0).Height(26).Clicked() {
+					if tool("上移 "+action.label, pushIcon, true).Disabled(i == 0).Height(26).Clicked() {
 						ui.After(func() { q.draft[i], q.draft[i-1] = q.draft[i-1], q.draft[i] })
 					}
-					if tool("下移 "+item.Name, pullIcon, true).Disabled(i == len(q.draft)-1).Height(26).Clicked() {
+					if tool("下移 "+action.label, pullIcon, true).Disabled(i == len(q.draft)-1).Height(26).Clicked() {
 						ui.After(func() { q.draft[i], q.draft[i+1] = q.draft[i+1], q.draft[i] })
 					}
 				})
@@ -112,15 +129,45 @@ func (q *quickBar) settings(w *workspace) {
 	})
 }
 
-func (q *quickBar) buttons(w *workspace, h *historyPage, width float32) {
-	compact := width < 880
+func (q *quickBar) layout(width float32) (side, button float32, compact bool) {
+	count, dividers := 0, 0
+	for _, item := range q.items {
+		if !item.Visible {
+			continue
+		}
+		if count > 0 && startsGroup(item.Name) {
+			dividers++
+		}
+		count++
+	}
+	// Reserve equal side panels, including the gap on each side of the group.
+	const minSide, preferredSide = 130, 292
+	space := width - 2*toolbarPadding - float32(count+1)*toolbarGap
+	lines := float32(dividers) * (1 + toolbarGap)
+	buttons := float32(max(count, 1))
+	compact = width < 880 || space-lines < 2*minSide+buttons*50
+	if compact {
+		button = min(31, (space-2*minSide)/buttons)
+	} else {
+		space -= lines
+		button = min(60, max(50, (space-2*preferredSide)/buttons))
+	}
+	side = (space - float32(count)*button) / 2
+	return side, button, compact
+}
+
+func startsGroup(name string) bool {
+	return name == "Pull" || name == "提交" || name == "Stash" || name == "刷新"
+}
+
+func (q *quickBar) buttons(w *workspace, h *historyPage, buttonWidth float32, compact bool) {
 	hasButton := false
 	for _, item := range q.items {
 		if !item.Visible {
 			continue
 		}
 		name := item.Name
-		if hasButton && !compact && (name == "Pull" || name == "Stash" || name == "刷新") {
+		if hasButton && !compact && startsGroup(name) {
 			separator()
 		}
 		hasButton = true
@@ -131,14 +178,15 @@ func (q *quickBar) buttons(w *workspace, h *historyPage, width float32) {
 			labelColor, iconColor = subtle.WithAlpha(0.48), subtle.WithAlpha(0.48)
 		}
 		ui.Key(name)
-		button := ui.Button(name).Ghost().Disabled(blocked).Tooltip(a.hint).Pad(0).Height(44).Width(60)
-		if compact {
-			button.Width(31)
+		button := ui.Button(a.label).Ghost().Disabled(blocked).Tooltip(a.hint).Pad(0).Height(44).Width(buttonWidth)
+		if name == "提交" && w.commit.active {
+			button.Background(selectedBG)
+			labelColor, iconColor = blue, blue
 		}
 		button.Children(func() {
 			ui.Column().Fill().Center().Gap(3).Children(func() {
 				if !compact {
-					ui.Text(name).FontSize(11).Color(labelColor).Ellipsis()
+					ui.Text(a.label).FontSize(12).Color(labelColor).Ellipsis()
 				}
 				ui.Icon(a.icon).Size(17, 17).Color(iconColor)
 			})
@@ -152,6 +200,8 @@ func (q *quickBar) buttons(w *workspace, h *historyPage, width float32) {
 			continue
 		}
 		switch name {
+		case "提交":
+			h.openCommit(w)
 		case "Undo", "Redo":
 			if name == "Undo" {
 				h.cursor--

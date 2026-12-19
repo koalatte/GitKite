@@ -41,12 +41,13 @@ func TestWorkbenchNavigation(t *testing.T) {
 	w.nav.setData(navigationData{checkout: history.Checkout{Branch: "main"}, refs: refs})
 	w.history = w.historyView(commits, func(context.Context, string, string) (history.Detail, error) { return history.Detail{}, nil })
 	s := openSession(t, w)
+	clickLabel(t, s, "远端分支")
 	clickLabel(t, s, "origin/mobile")
 	waitLabel(t, s, "task-3")
 	clickLabel(t, s, "origin/mobile/task-3")
 	waitLabel(t, s, "id-3")
-	waitLabel(t, s, "当前分支  main")
-	clickLabel(t, s, "定位 HEAD")
+	waitBranch(t, s, "main")
+	clickLabel(t, s, "定位")
 	waitLabel(t, s, "id-2")
 	if ok, err := s.Driver().ShortcutChord(ui.Primary, 'f'); err != nil || !ok {
 		t.Fatalf("search shortcut %v, %v", ok, err)
@@ -148,7 +149,7 @@ func TestFileDiffReturnsToHistory(t *testing.T) {
 		t.Fatalf("switch: %v %v", handled, err)
 	}
 	waitLabel(t, s, "仓库还没有提交")
-	waitLabel(t, s, "当前分支  second")
+	waitBranch(t, s, "second")
 	for _, label := range s.Snapshot().Labels {
 		switch label.Value {
 		case "+real change", "doc.txt", "返回历史", commits[0].ID:

@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -109,6 +110,7 @@ func TestPanelDrag(t *testing.T) {
 			t.Fatalf("%s moved %v, want %v (start %v)", label, move, dy, before)
 		}
 	}
+	clickLabel(t, s, "全部展开引用")
 	checkHeight("调整本地分支高度", -68)
 	checkHeight("调整远端分支高度", -40)
 	checkHeight("调整本地分支高度", 80)
@@ -220,7 +222,8 @@ func TestColumnDrag(t *testing.T) {
 
 func TestQuickBarCentered(t *testing.T) {
 	w := newWorkspace("", "dev", "")
-	w.current.path = "demo"
+	w.current.path = strings.Repeat("long-project", 12)
+	w.nav.setData(navigationData{checkout: history.Checkout{Branch: strings.Repeat("feature/long-name", 10)}})
 	w.history = w.historyView([]history.Commit{{ID: "one"}}, func(context.Context, string, string) (history.Detail, error) { return history.Detail{}, nil })
 	s := openSession(t, w)
 	check := func(width int, first, last string) {
@@ -241,19 +244,53 @@ func TestQuickBarCentered(t *testing.T) {
 			t.Fatal(err)
 		}
 		end := right.Bounds.X + right.Bounds.Width
+		branch, err := s.Locate("选择分支")
+		if err != nil || branch.Bounds.Right() > left.Bounds.X || branch.Bounds.Width < 44 {
+			t.Fatalf("width %d: branch %v, first action %v, %v", width, branch.Bounds, left.Bounds, err)
+		}
+		repo, err := s.Locate("选择仓库")
+		if err != nil || repo.Bounds.Right() > branch.Bounds.X || repo.Bounds.Width < 24 {
+			t.Fatalf("width %d: repo %v, branch %v, %v", width, repo.Bounds, branch.Bounds, err)
+		}
 		if delta := left.Bounds.X + end - float32(width); delta < -1 || delta > 1 || end >= settings.Bounds.X {
 			t.Errorf("width %d: actions [%g, %g], settings at %g", width, left.Bounds.X, end, settings.Bounds.X)
 		}
 	}
-	check(1440, "Undo", "定位 HEAD")
-	check(860, "Undo", "定位 HEAD")
+	for _, width := range []int{1440, 1120, 860, 540} {
+		check(width, "后退", "定位")
+		check(width, "提交", "分支")
+		var end float32
+		hits := s.Snapshot().Hits
+		for _, label := range []string{"后退", "前进", "拉取", "推送", "提交", "分支", "贮藏", "弹出", "刷新", "定位"} {
+			i := slices.IndexFunc(hits, func(button gfx.Hit) bool {
+				return button.Label == label && button.Bounds.Y >= titleHeight && button.Bounds.Y < titleHeight+50
+			})
+			if i < 0 || hits[i].Bounds.X < end {
+				t.Fatalf("width %d: missing or misplaced toolbar action %q", width, label)
+			}
+			end = hits[i].Bounds.Right()
+		}
+	}
 	for i := range w.quick.items {
 		w.quick.items[i].Visible = true
 	}
-	check(540, "Undo", "打开仓库")
-	check(880, "Undo", "打开仓库")
+	check(540, "后退", "打开仓库")
+	check(880, "后退", "打开仓库")
 	w.quick.items = []quickItem{{"刷新", true}, {"Pull", false}, {"Push", true}}
-	check(1120, "刷新", "Push")
+	check(1120, "刷新", "推送")
+}
+
+func TestQuickBarLegacyCommit(t *testing.T) {
+	dir := t.TempDir()
+	config := []byte(`[{"Name":"Push","Visible":true},{"Name":"Branch","Visible":true},{"Name":"Undo","Visible":false}]`)
+	if err := os.WriteFile(filepath.Join(dir, "toolbar.json"), config, 0600); err != nil {
+		t.Fatal(err)
+	}
+	w := newWorkspace("", "test", filepath.Join(dir, "recent.json"))
+	want := []quickItem{{"Push", true}, {"提交", true}, {"Branch", true}, {"Undo", false}}
+	if len(w.quick.items) != len(defaultTools) || !slices.Equal(w.quick.items[:len(want)], want) {
+		t.Fatalf("legacy settings: %v", w.quick.items)
+	}
 }
 
 func TestQuickBarSettings(t *testing.T) {
@@ -265,9 +302,9 @@ func TestQuickBarSettings(t *testing.T) {
 	s := openSession(t, w)
 	clickLabel(t, s, "second")
 	waitLabel(t, s, "two")
-	clickLabel(t, s, "Undo")
+	clickLabel(t, s, "后退")
 	waitLabel(t, s, "one")
-	clickLabel(t, s, "Redo")
+	clickLabel(t, s, "前进")
 	waitLabel(t, s, "two")
 	clickLabel(t, s, "搜索提交信息")
 	if err := s.Type("details"); err != nil {
@@ -275,11 +312,11 @@ func TestQuickBarSettings(t *testing.T) {
 	}
 	waitLabel(t, s, "one")
 	clickLabel(t, s, "自定义快捷栏")
-	clickLabel(t, s, "下移 Undo")
-	clickLabel(t, s, "Pull")
+	clickLabel(t, s, "下移 后退")
+	clickLabel(t, s, "拉取")
 	clickLabel(t, s, "保存")
 	restored := newWorkspace("", "dev", file)
-	if restored.quick.items[0].Name != "Redo" || restored.quick.items[2].Visible {
+	if restored.quick.items[0].Name != "Redo" || restored.quick.items[2].Visible || restored.quick.items[4].Name != "提交" {
 		t.Fatalf("settings: %+v", restored.quick.items)
 	}
 }
@@ -324,33 +361,34 @@ func TestHistoryColumnMenu(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitLabel(t, s, "提交图")
-	checkHeader := func(columns ...string) {
-		t.Helper()
-		settings, err := s.Locate("历史列设置")
-		if err != nil {
-			t.Fatal(err)
-		}
-		search, err := s.Locate("搜索提交信息")
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, name := range columns {
-			waitLabel(t, s, name)
-			for _, label := range s.Snapshot().Labels {
-				if label.Value == name && (settings.Bounds.Right() > label.Bounds.X || search.Bounds.X <= label.Bounds.X) {
-					t.Fatalf("header order: settings %v, %s %v, search %v", settings.Bounds, name, label.Bounds, search.Bounds)
-				}
-			}
-		}
+	if _, err := s.Locate("历史列设置"); err == nil {
+		t.Fatal("column settings button still visible")
 	}
-	checkHeader("分支 / 标签", "时间")
 	menu := func(name string) {
 		t.Helper()
-		clickLabel(t, s, "历史列设置")
+		header, err := s.Locate("提交历史表头")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.RightClick(header.Bounds.X+30, header.Bounds.Y+header.Bounds.Height/2); err != nil {
+			t.Fatal(err)
+		}
 		clickLabel(t, s, name)
 	}
-	menu("SHA")
+	if err := s.RightClickLabel("调整时间列宽"); err != nil {
+		t.Fatal(err)
+	}
+	clickLabel(t, s, "SHA")
 	waitLabel(t, s, "SHA")
+	search, err := s.Locate("搜索提交信息")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, label := range s.Snapshot().Labels {
+		if label.Value == "SHA" && label.Bounds.Right() > search.Bounds.X {
+			t.Fatal("search must be to the right of the last column")
+		}
+	}
 	menu("提交图")
 	if _, err := s.Locate("调整提交图列宽"); err == nil {
 		t.Fatal("graph divider still visible")
@@ -363,7 +401,6 @@ func TestHistoryColumnMenu(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitLabel(t, s, "SHA")
-	checkHeader("SHA")
 	clickLabel(t, s, "搜索提交信息")
 	if err := s.Type("sample"); err != nil {
 		t.Fatal(err)

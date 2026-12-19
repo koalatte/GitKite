@@ -44,10 +44,6 @@ func (w *workspace) titlebar() {
 		if w.current.path != "" && w.history == nil {
 			budget -= 40
 		}
-		showHead := available >= 625 && w.current.path != "" && w.problem == ""
-		if showHead {
-			budget -= 190
-		}
 		count := min(len(w.tabs), max(1, int(budget/128)))
 		if count < len(w.tabs) {
 			budget -= 36
@@ -73,10 +69,6 @@ func (w *workspace) titlebar() {
 			})
 		}
 		ui.Row().Grow(1).FillHeight().MovesWindow()
-		if showHead {
-			ui.Icon(branchIcon).Size(16, 16).Color(mint)
-			ui.Text(w.nav.headLabel()).MaxWidth(158).FontSize(13).Color(mint).Ellipsis()
-		}
 		if w.current.path != "" && w.history == nil && tool("返回主页", homeIcon, true).Clicked() {
 			ui.After(w.newTab)
 		}
@@ -126,10 +118,7 @@ func (w *workspace) tabButton(tab *projectTab, width float32) {
 }
 
 func (w *workspace) repositories(m *ui.MenuItems) {
-	m.WidthRange(240, 390)
-	if m.Item("打开仓库").Icon(openIcon).Keys(ui.Primary, "o").Clicked() {
-		w.choose()
-	}
+	w.openRepositoryItem(m)
 	if w.current.path != "" && m.Item("复制仓库路径").Icon(copyIcon).Description(w.current.path).Clicked() {
 		w.copyText(w.current.path)
 	}
@@ -141,12 +130,23 @@ func (w *workspace) repositories(m *ui.MenuItems) {
 			w.messages.Show("头像设置保存失败", err.Error(), ui.ToastError)
 		}
 	}
+	w.recentRepositories(m)
+}
+
+func (w *workspace) openRepositoryItem(m *ui.MenuItems) {
+	m.WidthRange(240, 390)
+	if m.Item("打开仓库").Icon(openIcon).Keys(ui.Primary, "o").Clicked() {
+		ui.After(w.choose)
+	}
+}
+
+func (w *workspace) recentRepositories(m *ui.MenuItems) {
 	if len(w.recent) > 0 {
 		m.Separator()
 		m.Label("最近打开")
 		for _, path := range w.recent {
 			if m.Item(filepath.Base(path)).Description(path).Checked(path == w.current.path).Clicked() {
-				w.open(path)
+				ui.After(func() { w.open(path) })
 			}
 		}
 	}

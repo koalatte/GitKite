@@ -15,7 +15,6 @@ func panelGlyph(x float32) gfx.Icon {
 
 var (
 	paragraphIcon   = glyph(gfx.MoveTo(20, 4), gfx.LineTo(10, 4), gfx.CubicTo(2, 4, 2, 14, 10, 14), gfx.LineTo(12, 14), gfx.MoveTo(12, 4), gfx.LineTo(12, 21), gfx.MoveTo(17, 4), gfx.LineTo(17, 21))
-	gearIcon        = glyph(gfx.MoveTo(10, 2), gfx.LineTo(14, 2), gfx.LineTo(15, 5), gfx.LineTo(18, 5), gfx.LineTo(21, 8), gfx.LineTo(19, 11), gfx.LineTo(19, 13), gfx.LineTo(21, 16), gfx.LineTo(18, 19), gfx.LineTo(15, 19), gfx.LineTo(14, 22), gfx.LineTo(10, 22), gfx.LineTo(9, 19), gfx.LineTo(6, 19), gfx.LineTo(3, 16), gfx.LineTo(5, 13), gfx.LineTo(5, 11), gfx.LineTo(3, 8), gfx.LineTo(6, 5), gfx.LineTo(9, 5), gfx.ClosePath(), gfx.MoveTo(15.5, 12), gfx.CubicTo(15.5, 16.7, 8.5, 16.7, 8.5, 12), gfx.CubicTo(8.5, 7.3, 15.5, 7.3, 15.5, 12))
 	expandAllIcon   = glyph(gfx.MoveTo(6, 9), gfx.LineTo(12, 3), gfx.LineTo(18, 9), gfx.MoveTo(6, 15), gfx.LineTo(12, 21), gfx.LineTo(18, 15))
 	collapseAllIcon = glyph(gfx.MoveTo(6, 3), gfx.LineTo(12, 9), gfx.LineTo(18, 3), gfx.MoveTo(6, 21), gfx.LineTo(12, 15), gfx.LineTo(18, 21))
 

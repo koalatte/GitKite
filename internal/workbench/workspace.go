@@ -137,6 +137,7 @@ func (w *workspace) saveRecent() {
 
 func (w *workspace) activate(tab *projectTab) {
 	w.repoMenu, w.tabMenu = false, false
+	tab.nav.repoMenu, tab.nav.branchMenu = false, false
 	if tab != w.projectTab {
 		w.projectTab = tab
 		tab.activation++

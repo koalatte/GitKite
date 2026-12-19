@@ -41,9 +41,12 @@ func (d *actionDialog) start(kind, repo, id string) {
 
 func (d *actionDialog) view(w *workspace, h *historyPage) {
 	switching := d.draft.Kind == "Switch"
-	title, confirm := actions[d.draft.Kind].hint, "确认 "+d.draft.Kind
+	action := actions[d.draft.Kind]
+	title, confirm := action.hint, "确认"+action.label
 	if switching {
 		title, confirm = "切换分支", "确认切换"
+	} else if d.draft.Kind == "Branch" {
+		confirm = "确认创建"
 	}
 	if d.running {
 		d.open = true
@@ -62,8 +65,10 @@ func (d *actionDialog) view(w *workspace, h *historyPage) {
 				} else if switching {
 					id = d.preview.Target
 					w.messages.Show("已切换到 "+d.preview.Name, "", ui.ToastSuccess)
+				} else if d.draft.Kind == "Branch" {
+					w.messages.Show("已创建分支 "+d.preview.Name, "", ui.ToastSuccess)
 				} else {
-					w.messages.Show(d.draft.Kind+" 已完成", "", ui.ToastSuccess)
+					w.messages.Show(action.label+"已完成", "", ui.ToastSuccess)
 				}
 				if d.draft.Kind == "Pull" || d.draft.Kind == "Pop" {
 					id = ""

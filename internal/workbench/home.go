@@ -45,6 +45,12 @@ func (w *workspace) view() {
 		}
 		ui.KeyInt(w.id)
 		ui.Column().Height(0).Grow(1).FillWidth().Children(func() {
+			if w.current.path != "" && w.history == nil && w.problem == "" {
+				ui.Row().Height(50).Shrink(0).PadX(toolbarPadding).Gap(4).Background(panelBG).Items(ui.Center).Children(func() {
+					w.selectors(nil, 286)
+				})
+				ui.Divider()
+			}
 			switch {
 			case w.current.path == "":
 				w.home()

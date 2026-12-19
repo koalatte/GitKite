@@ -52,6 +52,7 @@ type refGroup struct {
 	list           ui.ListState
 	split          heightSplit
 	collapsed      bool
+	beforeSearch   bool
 }
 
 const (
@@ -63,21 +64,22 @@ const (
 )
 
 type navigation struct {
-	data               navigationData
-	ready              bool
-	groups             [groupCount]refGroup
-	query, filtered    string
-	hidden, narrowOpen bool
-	browsing, message  string
+	repoMenu, branchMenu bool
+	data                 navigationData
+	ready                bool
+	groups               [groupCount]refGroup
+	query, filtered      string
+	hidden, narrowOpen   bool
+	browsing, message    string
 }
 
 func (n *navigation) setData(data navigationData) {
 	n.data, n.ready = data, true
 	n.groups = [groupCount]refGroup{
 		localGroup:  {title: "本地分支", icon: branchIcon, refs: data.refs.Local},
-		remoteGroup: {title: "远端分支", icon: remoteIcon, refs: data.refs.Remote},
-		tagGroup:    {title: "标签", icon: tagIcon, refs: data.refs.Tags},
-		stashGroup:  {title: "贮藏", icon: actions["Stash"].icon, refs: data.stashes},
+		remoteGroup: {title: "远端分支", icon: remoteIcon, refs: data.refs.Remote, collapsed: true},
+		tagGroup:    {title: "标签", icon: tagIcon, refs: data.refs.Tags, collapsed: true},
+		stashGroup:  {title: "贮藏", icon: actions["Stash"].icon, refs: data.stashes, collapsed: true},
 	}
 	for i := range n.groups {
 		group := &n.groups[i]
@@ -87,6 +89,7 @@ func (n *navigation) setData(data navigationData) {
 }
 
 func (n *navigation) filter() {
+	wasSearching := strings.TrimSpace(n.filtered) != ""
 	n.filtered = n.query
 	query := strings.ToLower(strings.TrimSpace(n.query))
 	for i := range n.groups {
@@ -101,7 +104,12 @@ func (n *navigation) filter() {
 		group.scroll = scrollPosition{}
 		group.list.Select(-1)
 		group.list.ScrollTo(0, ui.ListStart)
-		if query != "" && len(group.matching) > 0 {
+		if !wasSearching && query != "" {
+			group.beforeSearch = group.collapsed
+		}
+		if wasSearching && query == "" {
+			group.collapsed = group.beforeSearch
+		} else if query != "" && len(group.matching) > 0 {
 			group.collapsed = false
 		}
 	}
@@ -188,7 +196,7 @@ func (n *navigation) headLabel() string {
 	case n.data.checkout.DetachedID != "":
 		return "分离 HEAD  " + n.data.checkout.DetachedID
 	case n.ready:
-		return "当前分支  " + n.data.checkout.Branch
+		return n.data.checkout.Branch
 	default:
 		return "读取分支…"
 	}
@@ -355,6 +363,27 @@ func (w *workspace) sidebarGroups(h *historyPage, width float32, start int) {
 	}
 }
 
+func (h *historyPage) switchBranch(ref history.Reference, remote bool) {
+	h.action.start("Switch", h.repo, ref.ID)
+	h.action.draft.Name = ref.Name
+	if remote {
+		h.action.draft.Upstream = ref.Name
+		_, h.action.draft.Name, _ = strings.Cut(ref.Name, "/")
+	}
+}
+
+func (w *workspace) locateRef(h *historyPage, group *refGroup, ref history.Reference) {
+	if _, ok := h.positions[ref.ID]; ok {
+		h.locate(ref.ID, w)
+		w.nav.browsing = group.title + ref.Name
+	} else if h.paging.more {
+		h.locate(ref.ID, w)
+		h.paging.reference = group.title + ref.Name
+	} else {
+		w.nav.message = "目标超出已加载范围"
+	}
+}
+
 func (w *workspace) refList(h *historyPage, width float32, i int) ui.Box {
 	n := &w.nav
 	g := &n.groups[i]
@@ -414,26 +443,11 @@ func (w *workspace) refList(h *historyPage, width float32, i int) ui.Box {
 			ui.Icon(icon).Size(13, 13).Color(subtle)
 		}
 		name := ui.Text(ref.label).Width(0).Grow(1).FontSize(13).Ellipsis().Color(secondary).OverflowTooltip(ref.Name)
-		locate := func() {
-			if _, ok := h.positions[ref.ID]; ok {
-				h.locate(ref.ID, w)
-				n.browsing = g.title + ref.Name
-			} else if h.paging.more {
-				h.locate(ref.ID, w)
-				h.paging.reference = g.title + ref.Name
-			} else {
-				n.message = "目标超出已加载范围"
-			}
-		}
+		locate := func() { w.locateRef(h, g, ref.Reference) }
 		ui.ContextMenu(row.Element, func(menu *ui.MenuItems) {
 			if i == localGroup || i == remoteGroup {
 				if menu.Item("切换分支").Icon(branchIcon).Disabled(active || w.writing).Clicked() {
-					h.action.start("Switch", h.repo, ref.ID)
-					h.action.draft.Name = ref.Name
-					if i == remoteGroup {
-						h.action.draft.Upstream = ref.Name
-						_, h.action.draft.Name, _ = strings.Cut(ref.Name, "/")
-					}
+					h.switchBranch(ref.Reference, i == remoteGroup)
 				}
 			}
 			if menu.Item("定位提交").Icon(locateIcon).Clicked() {

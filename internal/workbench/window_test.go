@@ -74,7 +74,8 @@ func TestHistoryWithTwoBranches(t *testing.T) {
 	waitLabel(t, session, "本地分支")
 	waitLabel(t, session, "远端分支")
 	waitLabel(t, session, "标签")
-	waitLabel(t, session, "当前分支  main")
+	waitBranch(t, session, "main")
+	clickLabel(t, session, "全部展开引用")
 	for _, ref := range []string{"topic", "v1.0", "origin/topic"} {
 		if err := session.ClickLabel(ref); err != nil {
 			t.Fatal(err)
@@ -88,7 +89,7 @@ func TestHistoryWithTwoBranches(t *testing.T) {
 				waitLabel(t, session, commit.ID)
 			}
 		}
-		waitLabel(t, session, "当前分支  main")
+		waitBranch(t, session, "main")
 	}
 	if after := state(); before != after {
 		t.Fatalf("navigation changed repository: %q -> %q", before, after)
@@ -189,6 +190,52 @@ func TestSidebarSearchAndRange(t *testing.T) {
 	waitLabel(t, s, "feature/cache")
 }
 
+func TestSidebarDefaultGroups(t *testing.T) {
+	w := newWorkspace("", "test", "")
+	w.current.path = "sample"
+	w.nav.setData(navigationData{
+		checkout: history.Checkout{Branch: "main"},
+		refs: history.References{
+			Local:  []history.Reference{{Name: "main", ID: "tip"}},
+			Remote: []history.Reference{{Name: "origin/draft", ID: "tip"}},
+			Tags:   []history.Reference{{Name: "draft-tag", ID: "tip"}},
+		},
+		stashes: []history.Reference{{Name: "draft-stash", ID: "tip"}},
+	})
+	w.history = w.historyView([]history.Commit{{ID: "tip", Subject: "test"}}, func(context.Context, string, string) (history.Detail, error) {
+		return history.Detail{}, nil
+	})
+	s := openSession(t, w)
+	visible := func(name string, want bool) {
+		t.Helper()
+		_, err := s.Locate(name)
+		if (err == nil) != want {
+			t.Fatalf("%s visible = %v, want %v", name, err == nil, want)
+		}
+	}
+	visible("main", true)
+	for _, name := range []string{"origin/draft", "draft-tag", "draft-stash"} {
+		visible(name, false)
+	}
+	clickLabel(t, s, "标签")
+	clickLabel(t, s, "筛选引用")
+	if err := s.Type("draft"); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"origin/draft", "draft-tag", "draft-stash"} {
+		visible(name, true)
+	}
+	for range len("draft") {
+		if err := s.Keys("backspace"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	visible("main", true)
+	visible("origin/draft", false)
+	visible("draft-tag", true)
+	visible("draft-stash", false)
+}
+
 func TestSidebarGroupActions(t *testing.T) {
 	w := newWorkspace("", "test", "")
 	w.current.path = "sample"
@@ -241,7 +288,7 @@ func TestSidebarDetachedWithStashFailure(t *testing.T) {
 	w.history = w.historyView(commits, func(context.Context, string, string) (history.Detail, error) { return history.Detail{}, nil })
 	s := openSession(t, w)
 	waitLabel(t, s, "读取失败")
-	waitLabel(t, s, "分离 HEAD  abcd")
+	waitBranch(t, s, "分离 HEAD  abcd")
 	clickLabel(t, s, "定位当前分支")
 	waitLabel(t, s, "abcdef")
 	if w.nav.browsing != "" {
@@ -283,6 +330,8 @@ func TestSidebarStashPreview(t *testing.T) {
 	before := state()
 	w := newWorkspace(repo, "test", "")
 	s := openSession(t, w)
+	waitBranch(t, s, "main")
+	clickLabel(t, s, "贮藏")
 	waitLabel(t, s, "stash@{0}  On main: review")
 	clickLabel(t, s, "全部折叠引用")
 	if _, err := s.Locate("stash@{1}  On main: 草稿"); err == nil {
@@ -714,6 +763,31 @@ func TestWideGraphKeepsCommitColumnsVisible(t *testing.T) {
 	waitLabel(t, s, "轨道 1–4 / 90")
 }
 
+func waitBranch(t *testing.T, s *headless.Session, want string) {
+	t.Helper()
+	if err := s.WaitFor(func(snapshot app.Snapshot) bool {
+		branch, err := s.LocateNode("选择分支")
+		if err != nil || branch.Bounds.Y < titleHeight {
+			return false
+		}
+		for _, label := range snapshot.Labels {
+			if label.Value == want && label.Bounds.X >= branch.Bounds.X && label.Bounds.Right() <= branch.Bounds.Right() &&
+				label.Bounds.Y >= branch.Bounds.Y && label.Bounds.Bottom() <= branch.Bounds.Bottom() {
+				return true
+			}
+		}
+		return false
+	}, 3*time.Second); err != nil {
+		branch, _ := s.LocateNode("选择分支")
+		for _, label := range s.Snapshot().Labels {
+			if label.Bounds.Y >= titleHeight && label.Bounds.Y < titleHeight+50 && label.Bounds.X < 294 {
+				t.Logf("%q at %v", label.Value, label.Bounds)
+			}
+		}
+		t.Fatalf("waiting for branch %q in toolbar %v: %v", want, branch.Bounds, err)
+	}
+}
+
 func waitLabel(t *testing.T, s *headless.Session, want string) {
 	t.Helper()
 	if err := s.WaitFor(func(snapshot app.Snapshot) bool {
@@ -759,7 +833,7 @@ func TestHomeAndChooseFolder(t *testing.T) {
 	must(exec.CommandContext(t.Context(), "git", "-C", repo, "init", "-b", "main").Run())
 	must(s.ClickLabel("重试"))
 	waitLabel(t, s, "仓库还没有提交")
-	waitLabel(t, s, "当前分支  main")
+	waitBranch(t, s, "main")
 	must(s.ClickLabel("返回主页"))
 	waitLabel(t, s, repo)
 	restored := newWorkspace("", "test", file)
@@ -849,7 +923,7 @@ func TestNavigationFollowsRepository(t *testing.T) {
 			if err != nil || !handled {
 				t.Fatalf("drop handled = %v, error = %v", handled, err)
 			}
-			waitLabel(t, s, "当前分支  new-main")
+			waitBranch(t, s, "new-main")
 			close(release)
 			select {
 			case <-done:
@@ -860,7 +934,7 @@ func TestNavigationFollowsRepository(t *testing.T) {
 				t.Fatal(err)
 			}
 			waitLabel(t, s, second)
-			waitLabel(t, s, "当前分支  new-main")
+			waitBranch(t, s, "new-main")
 		})
 	}
 }
@@ -873,7 +947,7 @@ func TestNavigationFailureKeepsHistory(t *testing.T) {
 	})
 	w.nav.setData(navigationData{headErr: context.DeadlineExceeded, refsErr: context.DeadlineExceeded})
 	s := openSession(t, w)
-	waitLabel(t, s, "分支信息读取失败")
+	waitBranch(t, s, "分支信息读取失败")
 	waitLabel(t, s, "引用读取失败")
 	waitLabel(t, s, "visible commit")
 }
