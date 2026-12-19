@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -53,12 +54,12 @@ func (a *avatarBook) toggleOnline() error {
 	return saveConfig(filepath.Join(a.dir, "online"), []byte(fmt.Sprint(a.online)))
 }
 
-var githubEmail = regexp.MustCompile("^([0-9]+[+])?([a-z0-9][a-z0-9-]{0,38})@users[.]noreply[.]github[.]com$")
+var githubEmail = regexp.MustCompile(`^([0-9]+[+])?([a-z0-9][a-z0-9-]{0,38}(?:\[bot\])?)@users[.]noreply[.]github[.]com$`)
 
 func avatarURL(email string) string {
 	email = strings.ToLower(strings.TrimSpace(email))
 	if m := githubEmail.FindStringSubmatch(email); m != nil {
-		account := m[2]
+		account := url.PathEscape(m[2])
 		if m[1] != "" {
 			account = "u/" + strings.TrimSuffix(m[1], "+")
 		}

@@ -21,6 +21,21 @@ type avatarTransport func(*http.Request) (*http.Response, error)
 
 func (f avatarTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
+func TestGitHubAvatarURL(t *testing.T) {
+	for email, account := range map[string]string{
+		"49699333+dependabot[bot]@users.noreply.github.com": "u/49699333",
+		" GitHub-Actions[bot]@users.noreply.github.com ":    "github-actions%5Bbot%5D",
+		"octocat@users.noreply.github.com":                  "octocat",
+	} {
+		if got := avatarURL(email); got != "https://avatars.githubusercontent.com/"+account+"?s=80" {
+			t.Errorf("%q: unexpected avatar URL %s", email, got)
+		}
+	}
+	if got := avatarURL("123+name[bot]@example.org"); !strings.HasPrefix(got, "https://www.gravatar.com/avatar/") {
+		t.Errorf("unexpected service for custom domain: %s", got)
+	}
+}
+
 func TestOnlineAvatars(t *testing.T) {
 	const email = "583231+octocat@users.noreply.github.com"
 	w := newWorkspace("", "dev", filepath.Join(t.TempDir(), "recent.json"))
