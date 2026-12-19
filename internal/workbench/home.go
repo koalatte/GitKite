@@ -24,6 +24,9 @@ func (w *workspace) view() {
 			w.choose()
 		}
 	}
+	if w.choosing != nil {
+		w.updateChoice()
+	}
 	if w.loading {
 		w.update()
 	}

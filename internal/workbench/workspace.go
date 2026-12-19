@@ -24,6 +24,11 @@ type request struct {
 	order    history.Order
 }
 
+type folderRequest struct {
+	tabID, activation int
+	current           request
+}
+
 type workspace struct {
 	writing bool
 	quick   quickBar
@@ -36,6 +41,8 @@ type workspace struct {
 	recentFile, version string
 	repoMenu, tabMenu   bool
 	messages            ui.Toaster
+	choosing            *folderRequest
+	pickDirectory       *ui.EffectState[string, *folderRequest]
 	load                *ui.EffectState[[]history.Commit, request]
 	loadNav             *ui.EffectState[navigationData, request]
 }
@@ -89,6 +96,14 @@ func newWorkspace(path, version, file string) *workspace {
 			w.recent = paths[:min(len(paths), recentLimit)]
 		}
 	}
+	// AppKit's runModal pumps window events. Let Viva dispatch the panel to
+	// the main thread outside the paint that delivered the original click.
+	w.pickDirectory = ui.NewEffect[string, *folderRequest](func(ctx context.Context) (string, error) {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+		return app.OpenDirectory(app.OpenDirectoryOptions{Title: "选择本地 Git 仓库"})
+	})
 	w.load = ui.NewEffectKeyed(func(ctx context.Context, key request) ([]history.Commit, error) {
 		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
@@ -283,8 +298,23 @@ func (w *workspace) reload(id string) {
 }
 
 func (w *workspace) choose() {
-	path, err := app.OpenDirectory(app.OpenDirectoryOptions{Title: "选择本地 Git 仓库"})
-	if errors.Is(err, app.ErrCanceled) {
+	if w.choosing == nil && !w.writing {
+		w.choosing = &folderRequest{tabID: w.id, activation: w.activation, current: w.current}
+	}
+}
+
+func (w *workspace) updateChoice() {
+	origin := w.choosing
+	ui.Effect(w.pickDirectory, origin)
+	path, err, ready := w.pickDirectory.Take()
+	if !ready {
+		return
+	}
+	w.choosing = nil
+	if origin.tabID != w.id || origin.activation != w.activation || origin.current != w.current {
+		return
+	}
+	if w.writing || errors.Is(err, app.ErrCanceled) {
 		return
 	}
 	if err != nil {

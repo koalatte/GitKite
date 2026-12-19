@@ -861,6 +861,82 @@ func waitLabel(t *testing.T, s *headless.Session, want string) {
 	}
 }
 
+func TestChooseFolderOnceBeforeRepaint(t *testing.T) {
+	w := newWorkspace("", "test", "")
+	s := openSession(t, w)
+	waitLabel(t, s, "选择文件夹")
+	first, _ := menuRepo(t)
+	second, _ := menuRepo(t)
+	for _, repo := range []string{first, second} {
+		if err := s.Driver().QueueOpenDirectory(repo, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Simulate a second delivery of the same action before the event finishes.
+	w.choose()
+	w.choose()
+	if err := s.Resize(1121, 740); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "仓库还没有提交")
+	if w.current.path != first || len(w.tabs) != 1 || w.sequence != 1 {
+		t.Fatalf("one action opened %d tabs, selected %q, want only %q", len(w.tabs), w.current.path, first)
+	}
+	clickLabel(t, s, "选择其他仓库")
+	waitLabel(t, s, filepath.Base(second))
+	if w.current.path != second || len(w.tabs) != 2 {
+		t.Fatalf("next action selected %q, want %q", w.current.path, second)
+	}
+}
+
+func TestChooseFolderDuringRepaint(t *testing.T) {
+	for _, result := range []string{"path", "error"} {
+		t.Run(result, func(t *testing.T) {
+			w := newWorkspace("", "test", "")
+			stale := t.TempDir()
+			active, _ := menuRepo(t)
+			started := make(chan struct{}, 1)
+			release := make(chan struct{})
+			w.pickDirectory = ui.NewEffect[string, *folderRequest](func(ctx context.Context) (string, error) {
+				started <- struct{}{}
+				select {
+				case <-ctx.Done():
+					return "", ctx.Err()
+				case <-release:
+					if result == "error" {
+						return "", fmt.Errorf("stale dialog error")
+					}
+					return stale, nil
+				}
+			})
+			s := openSession(t, w)
+			waitLabel(t, s, "选择文件夹")
+			clickLabel(t, s, "选择文件夹")
+			select {
+			case <-started:
+			case <-time.After(3 * time.Second):
+				t.Fatal("folder picker did not start")
+			}
+			pending := w.choosing
+			if handled, err := s.Driver().ShortcutChord(ui.Primary, 'o'); err != nil || !handled {
+				t.Fatalf("open shortcut: handled=%v err=%v", handled, err)
+			}
+			if w.choosing != pending {
+				t.Fatal("shortcut replaced the active picker")
+			}
+			w.open(active)
+			close(release)
+			if err := s.WaitFor(func(app.Snapshot) bool { return w.choosing == nil }, 3*time.Second); err != nil {
+				t.Fatal(err)
+			}
+			waitLabel(t, s, "仓库还没有提交")
+			if len(started) != 0 || len(w.tabs) != 1 || w.current.path != active || w.notice != "" {
+				t.Fatalf("extra dialogs=%d tabs=%d path=%q notice=%q", len(started), len(w.tabs), w.current.path, w.notice)
+			}
+		})
+	}
+}
+
 func TestHomeAndChooseFolder(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "recent.json")
 	w := newWorkspace("", "test", file)
@@ -877,6 +953,7 @@ func TestHomeAndChooseFolder(t *testing.T) {
 	}
 	must(s.Driver().QueueOpenDirectory("", app.ErrCanceled))
 	must(s.ClickLabel("选择文件夹"))
+	must(s.WaitFor(func(app.Snapshot) bool { return w.choosing == nil }, 3*time.Second))
 	waitLabel(t, s, "打开本地仓库")
 	repo := t.TempDir()
 	must(s.Driver().QueueOpenDirectory(repo, nil))
