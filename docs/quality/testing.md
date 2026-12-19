@@ -63,7 +63,7 @@ go run ./tools/build check
 go run ./tools/build build
 ~~~
 
-本地运行 `go run ./tools/build verify` 或 `make verify`，依次执行检查、发布构建、版本与仓库摘要验证，并生成 SHA-256 文件。Windows CI 额外传入 `-ci`，从 GitHub Actions 环境读取版本。检查覆盖格式、依赖、`go vet` 和禁用结果缓存的 Go 测试。构建工具自身的测试覆盖版本选择、主干外提交拦截和校验文件格式。[构建测试](../../tools/build/build_test.go) · [验证逻辑](../../tools/build/verify.go)
+本地运行 `go run ./tools/build verify` 或 `make verify`，依次执行检查、发布构建、版本与仓库摘要验证，并生成 SHA-256 文件。Windows、macOS 和 Linux 托管任务额外传入 `-ci`，从 GitHub Actions 环境读取版本。检查覆盖格式、依赖、`go vet` 和禁用结果缓存的 Go 测试。构建工具自身的测试覆盖版本选择、主干外提交拦截和校验文件格式。[构建测试](../../tools/build/build_test.go) · [验证逻辑](../../tools/build/verify.go)
 
 需要定位覆盖缺口时可用 `go test -cover ./...`。涉及并发时可在支持竞态检测且已配置 cgo 和 C 编译器的环境运行 `go test -race ./...`。两项均为按需检查。
 

@@ -74,19 +74,30 @@ fix: 修复跨页定位 HEAD 失败的问题
 
 ## 托管流水
 
-推送、Pull Request 和手动触发都在 Windows runner 上运行 `go run ./tools/build verify -ci`。`-ci` 从 GitHub Actions 环境变量读取版本信息。工具链由 `go.mod` 指定。同一 PR 有新提交时取消旧的 PR 检查。工作流使用内容读取权限，上传包含 EXE 和校验文件的 `gitkite-windows-amd64` 构建产物。[GitHub Actions 配置](../../.github/workflows/ci.yml)
+推送、Pull Request 和手动触发都在以下原生 runner 上分别运行 `go run ./tools/build verify -ci`。`-ci` 从 GitHub Actions 环境变量读取版本信息。工具链由 `go.mod` 指定。同一 PR 有新提交时取消旧的 PR 检查。工作流使用内容读取权限，各平台独立上传压缩包和同名 `.sha256` 文件。[GitHub Actions 配置](../../.github/workflows/ci.yml)
 
-首次推送到启用 Actions 的 GitHub 仓库后，在 Actions 中查看 `GitKite Windows` 的 `verify` 结果。需要强制合并检查时，可在 GitHub 的 main 分支规则中选用该检查。
+| 产物名 | 运行环境 | 解开 Actions 下载文件后的应用包 |
+| --- | --- | --- |
+| `gitkite-windows-amd64` | Windows x64 | `.zip`，内含 `gitkite.exe` 和校验文件 |
+| `gitkite-macos-arm64` | macOS Apple Silicon | `.zip`，内含经本地临时签名（ad hoc）的 `GitKite.app`，尚未公证 |
+| `gitkite-linux-amd64` | Ubuntu 24.04 x64 | `.tar.gz`，内含可执行的 `gitkite` 和校验文件 |
+
+在 [GitKite Desktop](https://github.com/koalatte/GitKite/actions/workflows/ci.yml) 选择对应提交，在 Artifacts 中下载。运行客户端需要系统 Git。Linux 桌面依赖见工作流的 `Install Linux desktop libraries` 步骤。
 
 合并前确认检查通过，UI 改动附截图和缩放比例，Git 写操作附临时仓库复现步骤。[任务模板](../../.github/ISSUE_TEMPLATE/task.md) · [PR 模板](../../.github/pull_request_template.md)
 
 ## 发布核对
 
 1. 在已通过验证的 main 提交上创建并推送 `v主.次.补丁` 标签。CI 检查该提交是否在 `origin/main` 历史中，并将例如 `v0.1.0` 的版本写成 `0.1.0`。其他构建使用 `git-<10 位提交号>`。
-2. 从对应标签的 Actions 运行中下载产物，解压后在该目录运行下方命令，核对版本和哈希。
-3. 由维护者在 GitHub Releases 选择同一标签，附上验证过的 EXE、校验文件和变更说明后发布。
+2. 解开 Actions 下载文件，macOS 使用 `shasum -a 256 -c gitkite-macos-arm64.zip.sha256`，Linux 使用 `sha256sum -c gitkite-linux-amd64.tar.gz.sha256`，Windows 用下方命令校验。解开应用包后运行 `-version` 核对版本，macOS 的程序位于 `GitKite.app/Contents/MacOS/GitKite`。
+3. 由维护者在 GitHub Releases 选择同一标签，附上验证过的 三端应用包、校验文件和变更说明后发布。
 
 ~~~powershell
+$expected = (Get-Content ./gitkite-windows-amd64.zip.sha256 -Raw).Split(' ')[0]
+if ((Get-FileHash ./gitkite-windows-amd64.zip -Algorithm SHA256).Hash -ne $expected) {
+    throw 'SHA-256 mismatch'
+}
+Expand-Archive ./gitkite-windows-amd64.zip -DestinationPath .
 ./gitkite.exe -version | Out-String
 $expected = (Get-Content -LiteralPath ./gitkite.exe.sha256 -Raw).Split(' ')[0]
 if ((Get-FileHash -LiteralPath ./gitkite.exe -Algorithm SHA256).Hash -ne $expected) {

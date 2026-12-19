@@ -1,4 +1,4 @@
-name: GitKite Windows
+name: GitKite Desktop
 on:
   push:
   pull_request:
@@ -13,24 +13,70 @@ concurrency:
 
 jobs:
   verify:
-    runs-on: windows-latest
+    name: Verify and package (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            target: windows-amd64
+          - runner: macos-15
+            target: macos-arm64
+          - runner: ubuntu-24.04
+            target: linux-amd64
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
+    env:
+      PACKAGE: gitkite-${{ matrix.target }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
           fetch-depth: ${{ github.ref_type == 'tag' && '0' || '1' }}
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
-      - name: Verify Windows build
+      - name: Install Linux desktop libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxcb1 libpangocairo-1.0-0 libcairo2 libxkbcommon-x11-0 fonts-noto-cjk
+      - name: Check, test and verify release binary
         run: go run ./tools/build verify -ci
-      - name: Upload Windows build
+      - name: Package Windows executable
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path dist
+          $archive = "dist/$env:PACKAGE.zip"
+          Compress-Archive -Path bin/gitkite.exe, bin/gitkite.exe.sha256 -DestinationPath $archive
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant()
+          "$hash  $env:PACKAGE.zip" | Set-Content -Encoding ascii "$archive.sha256"
+      - name: Package macOS application
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p GitKite.app/Contents/MacOS dist
+          cp bin/gitkite GitKite.app/Contents/MacOS/GitKite
+          cp tools/build/Info.plist GitKite.app/Contents/Info.plist
+          plutil -lint GitKite.app/Contents/Info.plist
+          codesign --force --sign - GitKite.app
+          codesign --verify --strict GitKite.app
+          GitKite.app/Contents/MacOS/GitKite -version
+          ditto -c -k --keepParent GitKite.app "dist/$PACKAGE.zip"
+          cd dist
+          shasum -a 256 "$PACKAGE.zip" > "$PACKAGE.zip.sha256"
+      - name: Package Linux executable
+        if: runner.os == 'Linux'
+        run: |
+          mkdir dist
+          tar -czf "dist/$PACKAGE.tar.gz" -C bin gitkite gitkite.sha256
+          cd dist
+          sha256sum "$PACKAGE.tar.gz" > "$PACKAGE.tar.gz.sha256"
+      - name: Upload package and SHA-256
         uses: actions/upload-artifact@v4
         with:
-          name: gitkite-windows-amd64
-          path: |
-            bin/gitkite.exe
-            bin/gitkite.exe.sha256
+          name: ${{ env.PACKAGE }}
+          path: dist/*
+          compression-level: 0
           if-no-files-found: error

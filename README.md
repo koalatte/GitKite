@@ -34,7 +34,7 @@ go run ./tools/build build
 | `internal/graph` | 按有序父节点分配轨道，生成每行绘制数据 |
 | `internal/workbench` | Viva 原生窗口、提交列表与路径绘制 |
 | `tools/build` | 本地与 CI 共用的 Go 检查、构建和验证工具 |
-| `.github/workflows/ci.yml` | Windows CI 及可下载的构建产物 |
+| `.github/workflows/ci.yml` | Windows、macOS、Linux 三端验证与打包，下载入口见 [Actions](https://github.com/koalatte/GitKite/actions) |
 | `docs` | 设计、原型、技术决策和验收 |
 
 [开发上下文](CONTEXT.md) · [协作约定](AGENTS.md) · [Git 流程](docs/engineering/development.md)
