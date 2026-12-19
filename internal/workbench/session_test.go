@@ -26,11 +26,11 @@ func TestRestoreSessionTabsAndLazyLoad(t *testing.T) {
 	s := openSession(t, w)
 	waitLabel(t, s, "first commit")
 
-	w.open(second)
+	openRepositoryFromDialog(t, s, second)
 	waitLabel(t, s, "second commit")
 
 	// 无效目录不应被写入会话，也不应破坏已有会话。
-	w.open(invalid)
+	openRepositoryFromDialog(t, s, invalid)
 	waitLabel(t, s, "无法打开仓库")
 
 	// 返回主页不应丢弃已打开的仓库标签。

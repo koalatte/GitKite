@@ -909,6 +909,16 @@ func TestHomeAndChooseFolder(t *testing.T) {
 	}
 }
 
+func openRepositoryFromDialog(t *testing.T, s *headless.Session, path string) {
+	t.Helper()
+	if err := s.Driver().QueueOpenDirectory(path, nil); err != nil {
+		t.Fatal(err)
+	}
+	if handled, err := s.Driver().ShortcutChord(ui.Primary, 'o'); err != nil || !handled {
+		t.Fatalf("open repository shortcut: handled=%v err=%v", handled, err)
+	}
+}
+
 func TestRestoreRecentRepository(t *testing.T) {
 	first, git := menuRepo(t)
 	git("commit", "--allow-empty", "-m", "restored history")
@@ -917,7 +927,7 @@ func TestRestoreRecentRepository(t *testing.T) {
 	w := newWorkspace(first, "test", file)
 	s := openSession(t, w)
 	waitLabel(t, s, "restored history")
-	w.open(second)
+	openRepositoryFromDialog(t, s, second)
 	waitLabel(t, s, "仓库还没有提交")
 	clickLabel(t, s, "切换到 "+filepath.Base(first))
 	waitLabel(t, s, "restored history")
