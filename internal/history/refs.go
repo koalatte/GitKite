@@ -32,6 +32,11 @@ type Reference struct {
 	Name, ID string
 }
 
+func ResolveHead(ctx context.Context, repo string) (string, error) {
+	id, err := readGit(ctx, repo, "rev-parse", "--verify", "HEAD")
+	return strings.TrimSpace(string(id)), err
+}
+
 type References struct {
 	Local, Remote, Tags []Reference
 }
