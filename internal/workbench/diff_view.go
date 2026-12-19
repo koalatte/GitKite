@@ -27,6 +27,7 @@ type diffView struct {
 	lines     []patchLine
 	pairs     []patchPair
 	truncated bool
+	binary    bool
 	err       error
 	list      ui.ListState
 }
@@ -35,6 +36,9 @@ func newDiffView() *diffView {
 	return &diffView{load: ui.NewEffectKeyed(func(ctx context.Context, key diffRequest) (history.Patch, error) {
 		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
+		if key.file.ObjectID != "" {
+			return history.ReadSnapshotFile(ctx, key.repo, key.file)
+		}
 		if key.base != "" {
 			return history.ComparePatch(ctx, key.repo, key.base, key.id, key.file)
 		}
@@ -48,7 +52,7 @@ func (h *historyPage) openDiff(id string, file history.Change) {
 	if h.comparison != nil {
 		d.key.base = h.comparison.base
 	}
-	d.lines, d.err, d.truncated = nil, nil, false
+	d.lines, d.err, d.truncated, d.binary = nil, nil, false, false
 	d.pairs = nil
 	d.list = ui.ListState{}
 	d.scroll = scrollPosition{}
@@ -159,8 +163,13 @@ func (h *historyPage) diffContent(width float32, activation int) {
 	if d.key.base != "" {
 		from = shortID(d.key.base)
 	}
+	snapshot := d.key.file.ObjectID != ""
 	ui.Row().PadX(12).Height(30).Gap(8).Items(ui.Center).Children(func() {
-		ui.Text(fmt.Sprintf("%s → %s", from, shortID(d.key.id))).FontSize(12).Mono().Color(secondary)
+		label := fmt.Sprintf("%s → %s", from, shortID(d.key.id))
+		if snapshot {
+			label = "文件快照 · " + shortID(d.key.id)
+		}
+		ui.Text(label).FontSize(12).Mono().Color(secondary)
 		ui.Spacer()
 		if d.truncated {
 			ui.Text("预览已截断").FontSize(12).Color(amber)
@@ -170,13 +179,22 @@ func (h *historyPage) diffContent(width float32, activation int) {
 		ui.Text("二进制文件，无法显示文本差异").Pad(16).Muted()
 		return
 	}
-	if d.lines == nil && d.err == nil {
+	if d.lines == nil && d.err == nil && !d.binary {
 		ui.Effect(d.load, d.key)
 		if patch, err, ok := d.load.Take(); ok {
 			d.err = err
-			if err == nil {
-				d.lines = patchLines(patch.Text)
-				d.pairs = alignPatch(d.lines)
+			d.binary = patch.Binary
+			if err == nil && !d.binary {
+				if snapshot {
+					d.lines = []patchLine{}
+					for line := range strings.Lines(patch.Text) {
+						text := strings.ReplaceAll(strings.TrimRight(line, "\r\n"), "\t", "    ")
+						d.lines = append(d.lines, patchLine{text: text, new: len(d.lines) + 1})
+					}
+				} else {
+					d.lines = patchLines(patch.Text)
+					d.pairs = alignPatch(d.lines)
+				}
 				for _, line := range d.lines {
 					d.lineWidth = max(d.lineWidth, ui.CurrentFrame().Surface.TextWidthStyle(line.text, gfx.TextStyle{Size: 12, Mono: true})+6)
 				}
@@ -184,9 +202,17 @@ func (h *historyPage) diffContent(width float32, activation int) {
 			}
 		}
 	}
+	if d.binary {
+		ui.Text("二进制文件，无法显示文本内容").Pad(16).Muted()
+		return
+	}
 	if d.err != nil {
 		ui.Row().Pad(12).Items(ui.Center).Gap(8).Children(func() {
-			ui.Text("读取差异失败").Muted().OverflowTooltip(d.err.Error())
+			label := "读取差异失败"
+			if snapshot {
+				label = "读取文件失败"
+			}
+			ui.Text(label).Muted().OverflowTooltip(d.err.Error())
 			if ui.Button("重试").Outline().Clicked() {
 				h.openDiff(d.key.id, d.key.file)
 			}
@@ -194,16 +220,26 @@ func (h *historyPage) diffContent(width float32, activation int) {
 		return
 	}
 	if d.lines == nil {
-		ui.Text("正在读取差异…").Pad(12).Muted()
+		ui.Text("正在读取预览…").Pad(12).Muted()
 		return
 	}
-	split := width >= 780
+	if len(d.lines) == 0 {
+		ui.Text("空文件").Pad(16).Muted()
+		return
+	}
+	split := !snapshot && width >= 780
 	n := len(d.lines)
 	if split {
 		n = len(d.pairs)
 	}
 	area := ui.List(&d.list, n, func(row ui.ListRow) {
 		row.Element.Height(24).Width(width).MarginLeft(d.scroll.x).MarginRight(-d.scroll.x).PadRight(11).Items(ui.Center)
+		if snapshot {
+			ui.Text(lineNumber(row.Index + 1)).Mono().Width(48).FontSize(11).TextEnd().Muted()
+			ui.Column().Width(10)
+			scrollingText(d.lines[row.Index].text, d.lineWidth, d.scroll.x, true, ink)
+			return
+		}
 		if !split {
 			d.patchCell(&d.lines[row.Index], false, false)
 			return

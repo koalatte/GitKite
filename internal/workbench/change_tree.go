@@ -12,31 +12,56 @@ import (
 
 type changeNode struct {
 	name              string
+	sortName          string
 	key, depth, count int
 	file              *history.Change
 	children          []*changeNode
 	collapsed         bool
+	changes           map[string]int
 }
 
 type changeTree struct {
-	flat     bool
-	leaves   []*changeNode
-	scroll   scrollPosition
-	width    float32
-	root     changeNode
-	visible  []*changeNode
-	selected *changeNode
-	state    ui.TreeState
+	flat         bool
+	descending   bool
+	leaves       []*changeNode
+	scroll       scrollPosition
+	width        float32
+	root         changeNode
+	visible      []*changeNode
+	selected     *changeNode
+	state        ui.TreeState
+	folders      []*changeNode
+	hasCollapsed bool
+}
+
+func (n *changeNode) countFile(status string) {
+	n.count++
+	if status == "" {
+		return
+	}
+	if n.changes == nil {
+		n.changes = make(map[string]int)
+	}
+	n.changes[status]++
 }
 
 func newChangeTree(files []history.Change) *changeTree {
+	return buildFileTree(files, false)
+}
+
+func buildFileTree(files []history.Change, collapsed bool) *changeTree {
 	t := &changeTree{}
 	// Git paths always use '/', including on Windows. Index only directories
 	// so a file replaced by a directory can appear beside its replacement.
 	dirs := map[string]*changeNode{"": &t.root}
 	for i := range files {
 		file := &files[i]
+		status := ""
+		if file.ObjectID == "" {
+			status = changeStatus(*file)
+		}
 		parent := &t.root
+		parent.countFile(status)
 		start, depth := 0, 0
 		for pos, ch := range file.Path {
 			if ch != '/' {
@@ -49,27 +74,17 @@ func newChangeTree(files []history.Change) *changeTree {
 				dirs[prefix] = dir
 				parent.children = append(parent.children, dir)
 			}
-			dir.count++
+			dir.countFile(status)
 			parent, start = dir, pos+1
 			depth++
 		}
-		leaf := &changeNode{name: file.Path[start:], key: i, depth: depth, file: file}
+		leaf := &changeNode{name: file.Path[start:], sortName: strings.ToLower(file.Path[start:]), key: i, depth: depth, file: file}
 		t.leaves = append(t.leaves, leaf)
 		parent.children = append(parent.children, leaf)
 	}
-	for _, dir := range dirs {
-		slices.SortFunc(dir.children, func(a, b *changeNode) int {
-			if a.file == nil && b.file != nil {
-				return -1
-			}
-			if b.file == nil && a.file != nil {
-				return 1
-			}
-			return strings.Compare(a.name, b.name)
-		})
-	}
-	compactFolders(&t.root, 0)
-	t.flatten(&t.root)
+	t.compactFolders(&t.root, 0)
+	t.sort(false)
+	t.setCollapsed(collapsed)
 	t.state.RowHeight = 28
 	t.state.Indent = 14
 	t.state.DisplayDepth = func(depth int) int { return min(depth, 7) }
@@ -87,8 +102,43 @@ func newChangeTree(files []history.Change) *changeTree {
 	return t
 }
 
+// Keep the nodes (and their selection and collapse state) when changing order.
+func (t *changeTree) sort(descending bool) {
+	t.descending = descending
+	compare := func(a, b *changeNode) int {
+		if a.file == nil && b.file != nil {
+			return -1
+		}
+		if b.file == nil && a.file != nil {
+			return 1
+		}
+		order := strings.Compare(a.sortName, b.sortName)
+		if order == 0 {
+			order = strings.Compare(a.name, b.name)
+		}
+		if order == 0 && a.file != nil {
+			order = strings.Compare(a.file.Path, b.file.Path)
+		}
+		if descending {
+			return -order
+		}
+		return order
+	}
+	var sortFolders func(*changeNode)
+	sortFolders = func(parent *changeNode) {
+		slices.SortFunc(parent.children, compare)
+		for _, child := range parent.children {
+			if child.file == nil {
+				sortFolders(child)
+			}
+		}
+	}
+	sortFolders(&t.root)
+	slices.SortFunc(t.leaves, compare)
+}
+
 // Flatten only chains without sibling files. Keep each file's original Git path.
-func compactFolders(parent *changeNode, depth int) {
+func (t *changeTree) compactFolders(parent *changeNode, depth int) {
 	for _, node := range parent.children {
 		node.depth = depth
 		if node.file != nil {
@@ -101,29 +151,49 @@ func compactFolders(parent *changeNode, depth int) {
 			node.children = child.children
 		}
 		node.name = strings.Join(parts, "/")
-		compactFolders(node, depth+1)
+		node.sortName = strings.ToLower(node.name)
+		t.folders = append(t.folders, node)
+		t.compactFolders(node, depth+1)
+	}
+}
+
+func (t *changeTree) setCollapsed(collapsed bool) {
+	for _, dir := range t.folders {
+		dir.collapsed = collapsed
+	}
+	t.scroll = scrollPosition{}
+	t.rebuild()
+}
+
+func (t *changeTree) rebuild() {
+	t.visible = t.visible[:0]
+	t.width = 0
+	if t.flat {
+		t.visible = append(t.visible, t.leaves...)
+	} else {
+		t.hasCollapsed = false
+		t.flatten(&t.root)
 	}
 }
 
 func (t *changeTree) flatten(parent *changeNode) {
 	for _, n := range parent.children {
 		t.visible = append(t.visible, n)
-		if !n.collapsed && n.file == nil {
+		if n.collapsed {
+			t.hasCollapsed = true
+		} else if n.file == nil {
 			t.flatten(n)
 		}
 	}
 }
 
 func (t *changeTree) view(w *workspace, open func(history.Change)) {
-	if t.flat != w.flatFiles {
-		t.flat = w.flatFiles
-		t.visible = t.visible[:0]
-		if t.flat {
-			t.visible = append(t.visible, t.leaves...)
-		} else {
-			t.flatten(&t.root)
+	if t.flat != w.flatFiles || t.descending != w.filesDescending {
+		if t.descending != w.filesDescending {
+			t.sort(w.filesDescending)
 		}
-		t.width = 0
+		t.flat = w.flatFiles
+		t.rebuild()
 		t.scroll = scrollPosition{}
 		if i := slices.Index(t.visible, t.selected); i >= 0 {
 			t.scroll.y = float32(max(0, i-1)) * t.state.RowHeight
@@ -134,6 +204,10 @@ func (t *changeTree) view(w *workspace, open func(history.Change)) {
 			padding := float32(86 + 14*min(node.depth, 7))
 			if node.file != nil {
 				padding += 49 + changeIconSize
+			} else {
+				for _, count := range node.changes {
+					padding += 23 + ui.CurrentFrame().Surface.TextWidth(strconv.Itoa(count), 12)
+				}
 			}
 			if t.flat {
 				dir, _ := path.Split(node.file.Path)
@@ -156,7 +230,11 @@ func (t *changeTree) view(w *workspace, open func(history.Change)) {
 				choose()
 			}
 			ui.ContextMenu(row, func(m *ui.MenuItems) {
-				if m.Item("查看文件差异").Icon(rightIcon).Clicked() {
+				label := "查看文件差异"
+				if n.file.ObjectID != "" {
+					label = "查看文件内容"
+				}
+				if m.Item(label).Icon(rightIcon).Clicked() {
 					choose()
 				}
 				m.Separator()
@@ -173,8 +251,17 @@ func (t *changeTree) view(w *workspace, open func(history.Change)) {
 			return
 		}
 		ui.Row().Size(16, 14).Shrink(0).Draw(folder)
-		ui.Text(n.name).FontSize(13).Width(0).Grow(1).Ellipsis()
-		ui.Text(strconv.Itoa(n.count)).FontSize(12).Muted().Shrink(0)
+		name := ui.Text(n.name).FontSize(13).Ellipsis().OverflowTooltip(n.name)
+		if len(n.changes) == 0 {
+			name.Color(subtle)
+		}
+		for _, key := range fileStatusOrder {
+			if count := n.changes[key]; count > 0 {
+				fileStat(key, strconv.Itoa(count))
+			}
+		}
+		ui.Spacer()
+		ui.Text(strconv.Itoa(n.count)).FontSize(11).Color(subtle).Shrink(0)
 	}).Label("变更文件").Grow(1).PadRight(10).PadBottom(10)
 	scrollbars(area, "变更文件").Sideways().MinContentWidth(t.width)
 	t.scroll.track(area, w.activation)
@@ -195,8 +282,6 @@ func (t *changeTree) view(w *workspace, open func(history.Change)) {
 	// The current paint still uses the previous row indices.
 	ui.After(func() {
 		n.collapsed = !n.collapsed
-		t.visible = t.visible[:0]
-		t.width = 0
-		t.flatten(&t.root)
+		t.rebuild()
 	})
 }

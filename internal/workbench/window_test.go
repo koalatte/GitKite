@@ -356,6 +356,18 @@ func TestChangedFileTree(t *testing.T) {
 			}
 		}
 	}
+	waitLabel(t, s, "main.go")
+	click("全部折叠")
+	checkHidden("core", "main.go", "entry.go", "logo.png")
+	click("src")
+	waitLabel(t, s, "core")
+	checkHidden("main.go", "entry.go")
+	click("全部展开")
+	waitLabel(t, s, "main.go")
+	click("全部折叠")
+	checkHidden("core", "main.go", "entry.go", "logo.png")
+	click("全部展开")
+	waitLabel(t, s, "main.go")
 	bounds := map[string]gfx.Rect{}
 	for _, label := range s.Snapshot().Labels {
 		bounds[label.Value] = label.Bounds

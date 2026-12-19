@@ -12,6 +12,7 @@ import (
 
 type contentRequest struct {
 	base, id, query string
+	all             bool
 	sequence        uint64
 }
 
@@ -33,13 +34,20 @@ func newContentSearch(repo string) contentSearch {
 		}
 		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
+		if key.all {
+			return history.MatchSnapshot(ctx, repo, key.id, key.query)
+		}
 		return history.MatchChanges(ctx, repo, key.base, key.id, key.query)
 	})}
 }
 
-func (s *contentSearch) field() {
+func (s *contentSearch) field(all bool) {
 	ui.Row().Height(38).Shrink(0).PadX(8).Gap(4).Items(ui.Center).Children(func() {
-		field := ui.TextField(&s.query, "搜索提交内容", "文件路径或增删行内容").Icon(searchIcon).Width(0).Grow(1).Height(29).FontSize(12)
+		placeholder := "文件路径或增删行内容"
+		if all {
+			placeholder = "全部文件路径或文件内容"
+		}
+		field := ui.TextField(&s.query, "搜索提交内容", placeholder).Icon(searchIcon).Width(0).Grow(1).Height(29).FontSize(12)
 		if s.focus {
 			field.RequestFocus()
 			s.focus = false
@@ -56,17 +64,17 @@ func (s *contentSearch) field() {
 	})
 }
 
-func (p *detailPanel) searchedFiles() *changeTree {
+func (p *detailPanel) searchedFiles(source *changeTree, all bool) *changeTree {
 	s := &p.search
 	if s.open {
-		s.field()
+		s.field(all)
 	}
 	query := strings.TrimSpace(s.query)
 	if query == "" {
-		return p.files
+		return source
 	}
-	if s.key.query != query || s.key.id != p.key.id || s.key.base != p.key.base {
-		s.key = contentRequest{id: p.key.id, base: p.key.base, query: query, sequence: s.key.sequence + 1}
+	if s.key.query != query || s.key.id != p.key.id || s.key.base != p.key.base || s.key.all != all {
+		s.key = contentRequest{id: p.key.id, base: p.key.base, query: query, all: all, sequence: s.key.sequence + 1}
 		s.ready, s.results, s.err = false, nil, nil
 	}
 	if !s.ready {
@@ -75,19 +83,20 @@ func (p *detailPanel) searchedFiles() *changeTree {
 			s.ready, s.err = true, err
 			needle := strings.ToLower(query)
 			var matches []history.Change
-			for _, file := range p.data.Files {
+			for _, node := range source.leaves {
+				file := *node.file
 				if paths[file.Path] || strings.Contains(strings.ToLower(file.Path), needle) || strings.Contains(strings.ToLower(file.OldPath), needle) {
 					matches = append(matches, file)
 				}
 			}
 			s.results = newChangeTree(matches)
-			if n := p.files.selected; n != nil {
+			if n := source.selected; n != nil {
 				s.results.selectPath(n.file.Path)
 			}
 		}
 	}
 	if !s.ready {
-		ui.Text("正在搜索变更…").Pad(10).Muted()
+		ui.Text("正在搜索文件…").Pad(10).Muted()
 		return nil
 	}
 	ui.Row().PadX(12).Height(24).Shrink(0).Items(ui.Center).Children(func() {

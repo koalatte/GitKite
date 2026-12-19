@@ -10,6 +10,8 @@ import (
 type Change struct {
 	Path, OldPath  string
 	Status         string // Git raw status letter, independent of line counts.
+	ObjectID       string // Set for unchanged entries in a commit snapshot.
+	Gitlink        bool
 	Added, Deleted int
 	Binary         bool
 }

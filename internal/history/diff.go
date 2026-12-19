@@ -13,6 +13,7 @@ const maxPreviewBytes = 1 << 20
 type Patch struct {
 	Text      string
 	Truncated bool
+	Binary    bool
 }
 
 type previewBuffer struct {
@@ -46,6 +47,21 @@ func readPatch(ctx context.Context, args []string, oldPath string) (Patch, error
 	if oldPath != "" {
 		args = append(args, oldPath)
 	}
+	patch, err := readPreview(ctx, args)
+	if err == nil && patch.Text == "" {
+		return Patch{}, errors.New("找不到所选提交的文件差异")
+	}
+	return patch, err
+}
+
+func ReadSnapshotFile(ctx context.Context, repo string, file Change) (Patch, error) {
+	if file.Gitlink {
+		return Patch{Text: "子模块提交 " + file.ObjectID}, nil
+	}
+	return readPreview(ctx, []string{"-C", repo, "cat-file", "blob", "--end-of-options", file.ObjectID})
+}
+
+func readPreview(ctx context.Context, args []string) (Patch, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	hideConsole(cmd)
 	var out previewBuffer
@@ -56,8 +72,8 @@ func readPatch(ctx context.Context, args []string, oldPath string) (Patch, error
 		}
 		return Patch{}, err
 	}
-	if out.buf.Len() == 0 {
-		return Patch{}, errors.New("找不到所选提交的文件差异")
+	if bytes.IndexByte(out.buf.Bytes(), 0) >= 0 {
+		return Patch{Binary: true}, nil
 	}
 	return Patch{Text: out.buf.String(), Truncated: out.truncated}, nil
 }

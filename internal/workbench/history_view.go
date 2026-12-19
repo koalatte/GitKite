@@ -184,7 +184,7 @@ func (h *historyPage) content(w *workspace, width float32) {
 		}
 		if stacked {
 			ui.Divider()
-			ui.Column().Height(ui.PageBounds().Height * 0.44).Background(panelBG).Shrink(0).Children(func() { h.panel.view(w, h, true) })
+			ui.Column().Height(h.panel.stackedHeight(ui.PageBounds().Height)).Background(panelBG).Shrink(0).Children(func() { h.panel.view(w, h, true) })
 		} else {
 			ui.Splitter(&w.rightSplit).SplitterThickness(handleWidth).Mins(460, 288).Maxs(0, 520)
 			ui.Column().Width(width - listWidth - handleWidth).Shrink(0).Background(panelBG).Children(func() { h.panel.view(w, h, false) })

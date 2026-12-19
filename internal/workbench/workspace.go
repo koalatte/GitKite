@@ -52,6 +52,8 @@ type projectTab struct {
 	leftSplit, rightSplit ui.SplitterState
 	hideDetail            bool
 	flatFiles             bool
+	filesDescending       bool
+	allFiles              bool
 	restoreID             string
 }
 

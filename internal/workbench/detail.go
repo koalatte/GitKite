@@ -21,6 +21,9 @@ type detailRequest struct {
 
 type detailPanel struct {
 	search          contentSearch
+	snapshot        *ui.EffectState[*changeTree, detailRequest]
+	allTree         *changeTree
+	snapshotErr     error
 	scroll          scrollPosition
 	load            *ui.EffectState[history.Detail, detailRequest]
 	key             detailRequest
@@ -47,6 +50,19 @@ func newDetailPanel(repo string, read detailReader) *detailPanel {
 	return p
 }
 
+func (p *detailPanel) fileAreaHeight() float32 {
+	// File heading, two rows of controls, wrapped counts and one file row.
+	const minimum = 143
+	if p.search.open {
+		return minimum + 38 + 24 // search field and result count
+	}
+	return minimum
+}
+
+func (p *detailPanel) stackedHeight(height float32) float32 {
+	return max(height*0.44, headerHeight+79+p.fileAreaHeight())
+}
+
 func (p *detailPanel) view(w *workspace, h *historyPage, stacked bool) {
 	c := h.selected()
 	id, base := c.ID, ""
@@ -61,15 +77,16 @@ func (p *detailPanel) view(w *workspace, h *historyPage, stacked bool) {
 		p.previewWidth, p.previewClipped = 0, false
 		p.showMetadata = false
 		p.data, p.err = history.Detail{}, nil
-		p.files = nil
+		p.files, p.allTree, p.snapshotErr = nil, nil, nil
 		p.search.key.id = ""
 	}
 	if !p.ready {
 		ui.Effect(p.load, p.key)
 		if data, err, ready := p.load.Take(); ready {
 			p.data, p.err, p.ready = data, err, true
-			if err == nil && len(data.Files) > 0 {
+			if err == nil {
 				p.files = newChangeTree(data.Files)
+				p.snapshot = snapshotLoader(h.repo, data.Files)
 			}
 		}
 	}
@@ -88,7 +105,7 @@ func (p *detailPanel) view(w *workspace, h *historyPage, stacked bool) {
 		})
 	} else {
 		height := ui.PageBounds().Height
-		maxHeight := min(height*0.52, height-258)
+		maxHeight := min(height*0.52, height-titleHeight-50-28-headerHeight-4-p.fileAreaHeight())
 		if !stacked {
 			heading().Children(func() {
 				ui.Text("提交详情").Bold().FontSize(13).Color(secondary)
@@ -100,7 +117,7 @@ func (p *detailPanel) view(w *workspace, h *historyPage, stacked bool) {
 			})
 		}
 		if stacked {
-			maxHeight = height * 0.16
+			maxHeight = min(height*0.16, p.stackedHeight(height)-headerHeight-p.fileAreaHeight())
 			heading().Children(func() {
 				label, arrow := "展开提交详情", nextIcon
 				if p.showMetadata {
@@ -140,33 +157,8 @@ func (p *detailPanel) view(w *workspace, h *historyPage, stacked bool) {
 				p.ready = false
 			}
 		})
-	case len(p.data.Files) == 0:
-		ui.Text("没有文件变更").Pad(12).Muted()
 	default:
-		heading().Children(func() {
-			ui.Text(fmt.Sprintf("更改了 %d 个文件", len(p.data.Files))).FontSize(13).Color(secondary).Bold().Ellipsis()
-			ui.Spacer()
-			counts(p.data.Added, p.data.Deleted)
-			label, icon := "切换到列表视图", listIcon
-			if w.flatFiles {
-				label, icon = "切换到树形视图", treeIcon
-			}
-			if tool(label, icon, true).Size(26, 26).Clicked() {
-				w.flatFiles = !w.flatFiles
-				ui.CurrentFrame().RequestRelayout()
-			}
-			if tool("搜索变更文件", searchIcon, true).Size(24, 24).Tooltip("搜索路径和增删行  Ctrl+Shift+F").Clicked() {
-				p.search.toggle()
-			}
-		})
-		if tree := p.searchedFiles(); tree != nil {
-			tree.view(w, func(file history.Change) {
-				if tree != p.files {
-					p.files.selectPath(file.Path)
-				}
-				h.openDiff(id, file)
-			})
-		}
+		p.fileBrowser(w, h)
 	}
 }
 
@@ -276,10 +268,17 @@ var fileIcons = map[string]changeIcon{
 	"C": {"复制", copyIcon, blue},
 }
 
+func changeStatus(file history.Change) string {
+	if _, ok := fileIcons[file.Status]; ok {
+		return file.Status
+	}
+	return "M"
+}
+
 func fileRow(file history.Change, flat bool, row ui.Box) {
-	status, ok := fileIcons[file.Status]
-	if !ok {
-		status = fileIcons["M"]
+	status := fileIcons[changeStatus(file)]
+	if file.ObjectID != "" {
+		status = changeIcon{"未修改", documentIcon, subtle}
 	}
 	ui.Icon(status.icon).Size(changeIconSize, changeIconSize).Shrink(0).Color(status.color)
 	name := path.Base(file.Path)
@@ -292,6 +291,9 @@ func fileRow(file history.Change, flat bool, row ui.Box) {
 		ui.Text(dir).MaxWidth(88).FontSize(12).Muted().Ellipsis().OverflowTooltip(tooltip)
 	}
 	ui.Text(name).Width(0).Grow(1).FontSize(13).Ellipsis().Color(ink)
+	if file.ObjectID != "" {
+		return
+	}
 	if file.Binary {
 		ui.Text("二进制").FontSize(12).Shrink(0).Muted()
 		return
