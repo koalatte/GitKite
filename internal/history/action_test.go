@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -80,6 +81,127 @@ func TestQuickActions(t *testing.T) {
 	check("base", "base")
 	executeAction(t, Action{Repo: repo, Kind: "Pop"})
 	check("another edit", "staged")
+}
+
+func TestSwitchBranch(t *testing.T) {
+	isolateActions(t)
+	repo, git := testRepo(t)
+	ctx := t.Context()
+	git("commit", "--allow-empty", "-m", "first")
+	git("remote", "add", "origin", repo)
+	git("update-ref", "refs/remotes/origin/feature/dev", "HEAD")
+	git("branch", "other")
+	first, err := ResolveHead(ctx, repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	remote := Action{Repo: repo, Kind: "Switch", Name: "feature/dev", Upstream: "origin/feature/dev", Selected: first}
+	check := func(branch, want string) {
+		t.Helper()
+		checkout, err := ReadCheckout(ctx, repo)
+		if err != nil || checkout.Branch != branch {
+			t.Fatalf("checkout %v, %v", checkout, err)
+		}
+		if id, err := ResolveHead(ctx, repo); err != nil || id != want {
+			t.Fatalf("HEAD %v, %v", id, err)
+		}
+	}
+	executeAction(t, remote)
+	check("feature/dev", first)
+	if got, err := remote.git(ctx, "rev-parse", "--symbolic-full-name", "@{upstream}"); err != nil || got != "refs/remotes/origin/feature/dev" {
+		t.Fatal(got, err)
+	}
+	git("commit", "--allow-empty", "-m", "local progress")
+	progress, err := ResolveHead(ctx, repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	main := Action{Repo: repo, Kind: "Switch", Name: "main", Selected: first}
+	executeAction(t, main)
+	check("main", first)
+	if _, err := main.Preview(ctx); err == nil {
+		t.Fatal("already checked out")
+	}
+	conflict := remote
+	conflict.Name = "other"
+	if _, err := conflict.Preview(ctx); err == nil || !strings.Contains(err.Error(), "已存在") {
+		t.Fatalf("collision: %v", err)
+	}
+	executeAction(t, remote)
+	check("feature/dev", progress)
+	p, err := main.Preview(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	git("branch", "-f", "main", progress)
+	if err := p.Execute(ctx); !errors.Is(err, ErrChanged) {
+		t.Fatalf("moved branch: %v", err)
+	}
+	check("feature/dev", progress)
+}
+
+func TestSwitchProtectsWorktree(t *testing.T) {
+	isolateActions(t)
+	repo, git := testRepo(t)
+	ctx := t.Context()
+	const name = "笔记 [1].txt"
+	file := filepath.Join(repo, name)
+	write := func(content string) {
+		t.Helper()
+		if err := os.WriteFile(file, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git("commit", "--allow-empty", "-m", "base")
+	git("switch", "-c", "topic")
+	write("topic")
+	git("add", "--", name)
+	git("commit", "-m", "add note")
+	id, err := ResolveHead(ctx, repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	git("switch", "main")
+	a := Action{Repo: repo, Kind: "Switch", Name: "topic", Selected: id}
+	preview, err := a.Preview(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write("untracked")
+	if err := preview.Execute(ctx); !errors.Is(err, ErrChanged) {
+		t.Fatal("untracked collision", err)
+	}
+	checkConflict := func(disk, staged string) {
+		t.Helper()
+		if _, err := a.Preview(ctx); err == nil || !strings.Contains(err.Error(), name) {
+			t.Fatalf("missing conflict path: %v", err)
+		}
+		if current, err := ReadCheckout(ctx, repo); err != nil || current.Branch != "main" {
+			t.Fatal(current, err)
+		}
+		if data, err := os.ReadFile(file); err != nil || string(data) != disk {
+			t.Fatal(string(data), err)
+		}
+		if got, err := a.git(ctx, "ls-files", "--stage", "-z"); err != nil || got != staged {
+			t.Fatalf("index: %q %v", got, err)
+		}
+	}
+	checkConflict("untracked", "")
+	git("add", "--", name)
+	index, err := a.git(ctx, "ls-files", "--stage", "-z")
+	if err != nil || index == "" {
+		t.Fatal(index, err)
+	}
+	write("working")
+	checkConflict("working", index)
+	git("commit", "-m", "local note")
+	checkConflict("working", index)
+	git("stash", "push", "-m", "save edits")
+	linked := filepath.Join(t.TempDir(), "linked")
+	git("worktree", "add", linked, "topic")
+	if _, err := a.Preview(ctx); err == nil || !strings.Contains(err.Error(), "linked") {
+		t.Fatal("branch in another worktree", err)
+	}
 }
 
 func TestQuickSync(t *testing.T) {

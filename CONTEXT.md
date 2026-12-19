@@ -15,6 +15,8 @@
 
 ## 验证与交接
 
+GK-032 左栏右键「切换分支」支持检出本地分支、创建或复用跟踪所选远端的本地分支。写入完成后自动刷新当前分支和提交详情。TestSwitchBranch、TestSwitchProtectsWorktree、TestSwitchBranchMenu、go fmt、build check 和 Windows 开发构建通过。96 DPI、1440 × 820 实测从 main 右键 origin/dev，确认后检查 dev、上游和历史选择。测试使用临时仓库和本地远端。下一项为 GK-010 大仓库性能复测。
+
 GK-031 原生左栏显示真实贮藏，分组操作覆盖远端目录，定位会展开本地分支并清除遮挡目标的筛选。提交图用列底滚动条平移，状态栏显示轨道范围。go fmt、build check 和 Windows 开发构建通过。96 DPI 下 1440 × 820 实测两条贮藏、旧记录预览、全部折叠和定位，540 × 510 核对展开后四组可见。无窗口测试核对同提交多分支、分离 HEAD、读取失败、文件差异和仓库状态。下一项为 GK-010 大仓库性能复测。
 
 GK-030 TestTabsAndScrollbars、TestPanelDrag、TestWideGraphKeepsCommitColumnsVisible、go fmt、build check 和 Windows 开发构建通过。96 DPI 实测 AutoGPT 临时仓库，1440 × 820 核对长分支名末尾和文件区向上扩展 148 像素，1840 × 820 核对左栏拉宽至 856 像素和拖窄收起，540 × 820 核对分列滚动条及上下分栏。无窗口测试覆盖双侧恢复和 540 × 510 双搜索框下的文件可见性。

@@ -107,7 +107,8 @@ func TestTabsAndScrollbars(t *testing.T) {
 	waitLabel(t, s, "选择文件夹")
 }
 
-func TestComparisonMenu(t *testing.T) {
+func menuRepo(t *testing.T) (string, func(...string)) {
+	t.Helper()
 	t.Setenv("GIT_CONFIG_COUNT", "4")
 	for i, entry := range [][2]string{{"user.name", "GitKite"}, {"user.email", "test@example.invalid"}, {"commit.gpgSign", "false"}, {"core.hooksPath", t.TempDir()}} {
 		t.Setenv(fmt.Sprintf("GIT_CONFIG_KEY_%d", i), entry[0])
@@ -122,6 +123,56 @@ func TestComparisonMenu(t *testing.T) {
 		}
 	}
 	git("init", "-b", "main")
+	return repo, git
+}
+
+func TestSwitchBranchMenu(t *testing.T) {
+	repo, git := menuRepo(t)
+	git("commit", "--allow-empty", "-m", "first commit")
+	git("branch", "previous")
+	git("remote", "add", "origin", repo)
+	git("update-ref", "refs/remotes/origin/feature/dev", "HEAD")
+	git("commit", "--allow-empty", "-m", "main tip")
+	git("tag", "v1")
+	w := newWorkspace(repo, "dev", "")
+	s := openSession(t, w)
+	waitLabel(t, s, "当前分支  main")
+	menu := func(name string) {
+		t.Helper()
+		if err := s.RightClickLabel(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	menu("v1")
+	if _, err := s.Locate("切换分支"); err == nil {
+		t.Fatal("tag has switch action")
+	}
+	if err := s.Keys("escape"); err != nil {
+		t.Fatal(err)
+	}
+	menu("previous")
+	clickLabel(t, s, "切换分支")
+	waitLabel(t, s, "切换到本地分支 previous")
+	clickLabel(t, s, "取消")
+	if current, err := history.ReadCheckout(t.Context(), repo); err != nil || current.Branch != "main" {
+		t.Fatal(current, err)
+	}
+	menu("origin/feature/dev")
+	clickLabel(t, s, "切换分支")
+	waitLabel(t, s, "创建并切换到本地分支 feature/dev")
+	clickLabel(t, s, "确认切换")
+	waitLabel(t, s, "当前分支  feature/dev")
+	waitLabel(t, s, w.nav.headID(nil))
+	menu("main")
+	clickLabel(t, s, "切换分支")
+	waitLabel(t, s, "切换到本地分支 main")
+	clickLabel(t, s, "确认切换")
+	waitLabel(t, s, "当前分支  main")
+	waitLabel(t, s, w.nav.headID(nil))
+}
+
+func TestComparisonMenu(t *testing.T) {
+	repo, git := menuRepo(t)
 	for _, value := range []string{"initial", "changed"} {
 		if err := os.WriteFile(filepath.Join(repo, "example[1].txt"), []byte(value+"\n"), 0600); err != nil {
 			t.Fatal(err)

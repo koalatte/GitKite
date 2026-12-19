@@ -426,6 +426,16 @@ func (w *workspace) refList(h *historyPage, width float32, i int) ui.Box {
 			}
 		}
 		ui.ContextMenu(row.Element, func(menu *ui.MenuItems) {
+			if i == localGroup || i == remoteGroup {
+				if menu.Item("切换分支").Icon(branchIcon).Disabled(active || w.writing).Clicked() {
+					h.action.start("Switch", h.repo, ref.ID)
+					h.action.draft.Name = ref.Name
+					if i == remoteGroup {
+						h.action.draft.Upstream = ref.Name
+						_, h.action.draft.Name, _ = strings.Cut(ref.Name, "/")
+					}
+				}
+			}
 			if menu.Item("定位提交").Icon(locateIcon).Clicked() {
 				locate()
 			}

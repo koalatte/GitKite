@@ -62,6 +62,7 @@
 | GK-029 | [工作台](../product/workbench.md) FR-002、FR-004 原生提交图分支色带、右缘分段、实心首字及 GitHub 机器人头像。依赖 GK-022、GK-025 | TestGitHubAvatarURL、TestOnlineAvatars、TestGraphKeepsAuthorAvatars 通过。Windows 96 DPI、1440 × 820 核对 AutoGPT 八条 Dependabot 分支头像、色带和离线首字，540 × 820 核对窄窗箭头。 |
 | GK-030 | [工作台](../product/workbench.md) FR-002–004 原生历史分列横向滚动，摘要省略，分组与详情上下拖动，左右栏自由调宽、拖窄收起并可恢复。依赖 GK-018、GK-022、GK-029 | TestTabsAndScrollbars、TestPanelDrag、TestWideGraphKeepsCommitColumnsVisible 通过。Windows 96 DPI 实测 1440、1840 和 540 × 820，核对分列滚动、左栏拉宽收起与上下拖动。 |
 | GK-031 | [FR-002、FR-003、FR-009](../product/PRD.md) [分支导航](../specs/branch-navigation.md) 显示贮藏列表与详情，全部折叠、展开和定位当前分支，移除轨道左右移按钮。依赖 GK-006、GK-030 | TestReadStashes、TestSidebarStashPreview、TestSidebarGroupActions、TestSidebarDetachedWithStashFailure、TestLocateBeyondFirstPage、TestWideGraphKeepsCommitColumnsVisible 通过。Windows 96 DPI 实测 1440 × 820 和 540 × 510，核对旧贮藏预览、分组收放和当前分支定位。 |
+| GK-032 | [FR-009](../product/PRD.md#fr-009-分支切换与贮藏) [分支导航](../specs/branch-navigation.md) 右键切换本地分支或检出远端跟踪分支，确认后刷新检出点，冲突时保留编辑。依赖 GK-021、GK-031 | TestSwitchBranch、TestSwitchProtectsWorktree、TestSwitchBranchMenu 通过。Windows 96 DPI、1440 × 820 验证 origin/dev 右键菜单、预览、检出、上游及 HEAD 刷新。 |
 
 ## 更新规则
 

@@ -16,12 +16,15 @@ import (
 // Action fixes both the worktree and the exact objects shown in a preview.
 type Action struct {
 	Repo, Kind, Selected, Name string
+	// Upstream is the remote-tracking branch selected for a switch, e.g. origin/dev.
+	Upstream string
 }
 
 type Preview struct {
 	Action
 	Head, Branch, Target, Remote, Ref, Summary string
 	work, index, address                       [32]byte
+	create                                     bool
 }
 
 var ErrChanged = errors.New("仓库状态已变化，请重新预览后确认")
@@ -87,19 +90,31 @@ func (a Action) snapshot(ctx context.Context) (Preview, error) {
 	return p, nil
 }
 
+func (a Action) localBranchRef(ctx context.Context) (string, error) {
+	if a.Name == "" || strings.HasPrefix(a.Name, "-") || a.Name == "HEAD" {
+		return "", errors.New("请输入有效的分支名")
+	}
+	ref := "refs/heads/" + a.Name
+	if _, err := a.git(ctx, "check-ref-format", ref); err != nil {
+		return "", errors.New("分支名格式无效")
+	}
+	return ref, nil
+}
+
 func (a Action) Preview(ctx context.Context) (Preview, error) {
 	p, err := a.snapshot(ctx)
 	if err != nil {
 		return p, err
 	}
 	switch a.Kind {
-	case "Branch":
-		if a.Name == "" || strings.HasPrefix(a.Name, "-") || a.Name == "HEAD" {
-			return p, errors.New("请输入有效的分支名")
+	case "Switch":
+		if err := p.prepareSwitch(ctx); err != nil {
+			return p, err
 		}
-		ref := "refs/heads/" + a.Name
-		if _, err := a.git(ctx, "check-ref-format", ref); err != nil {
-			return p, errors.New("分支名格式无效")
+	case "Branch":
+		ref, err := a.localBranchRef(ctx)
+		if err != nil {
+			return p, err
 		}
 		exists, err := a.git(ctx, "for-each-ref", "--format=%(refname)", ref)
 		if err != nil || exists != "" {
@@ -239,6 +254,13 @@ func (p Preview) Execute(ctx context.Context) error {
 	}
 	var args []string
 	switch p.Kind {
+	case "Switch":
+		args = []string{"switch", "--no-guess", "--no-overwrite-ignore", "--no-recurse-submodules"}
+		if p.create {
+			args = append(args, "--track", "-c", p.Name, "--", p.Ref)
+		} else {
+			args = append(args, "--", p.Name)
+		}
 	case "Branch":
 		args = []string{"branch", "--no-track", "--", p.Name, p.Target}
 	case "Stash":
@@ -261,6 +283,20 @@ func (p Preview) Execute(ctx context.Context) error {
 	}
 	var actual string
 	switch p.Kind {
+	case "Switch":
+		if state.Head != p.Target || state.Branch != p.Name {
+			return errors.New("切换分支未完成，请核对当前分支和工作区")
+		}
+		if p.Upstream != "" {
+			upstream, err := p.git(verify, "rev-parse", "--symbolic-full-name", "@{upstream}")
+			if err != nil || upstream != p.Ref {
+				return errors.New("已切换到 " + p.Name + "，请核对上游分支")
+			}
+		}
+		if runErr != nil {
+			return errors.New("已切换到 " + p.Name + "，Git 报告错误，请核对工作区和检出钩子")
+		}
+		return nil
 	case "Branch":
 		actual, err = p.git(verify, "rev-parse", "--verify", "refs/heads/"+p.Name)
 	case "Stash", "Pop":
