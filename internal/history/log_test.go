@@ -84,7 +84,7 @@ func TestReadDetail(t *testing.T) {
 	}
 	write("根 [1].txt", "a\nb\n")
 	git("commit", "-m", "base", "-m", "body text")
-	if d := read(); d.Body != "body text" || d.Added != 2 || len(d.Files) != 1 || d.Files[0].Path != "根 [1].txt" {
+	if d := read(); d.Body != "body text" || d.Added != 2 || len(d.Files) != 1 || d.Files[0].Path != "根 [1].txt" || d.Files[0].Status != "A" {
 		t.Fatalf("root: %+v", d)
 	}
 	git("switch", "-c", "topic")
@@ -102,10 +102,27 @@ func TestReadDetail(t *testing.T) {
 	if err != nil || len(d.Files) != 2 || d.Files[0].OldPath != "根 [1].txt" || d.Files[0].Path != "new.txt" || !d.Files[1].Binary {
 		t.Fatalf("rename and binary: %+v %v", d, err)
 	}
+	if d.Files[0].Status != "R" || d.Files[1].Status != "A" {
+		t.Fatalf("unexpected file statuses: %+v", d.Files)
+	}
 	write("new.txt", "b\nc\n")
 	git("commit", "-m", "edit")
 	if d := read(); d.Added != 1 || d.Deleted != 1 || d.Body != "" {
 		t.Fatalf("edit: %+v", d)
+	}
+	write("new.txt", "b\nc\nextra\n")
+	write("empty.txt", "")
+	git("rm", "--", "raw.bin")
+	git("commit", "-m", "add, append, delete")
+	comparison, err := Compare(t.Context(), repo, "HEAD^", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, detail := range []Detail{read(), comparison} {
+		files := detail.Files
+		if len(files) != 3 || files[0].Status != "A" || files[1].Status != "M" || files[2].Status != "D" || !files[2].Binary {
+			t.Fatalf("empty, append-only, binary deletion: %+v", files)
+		}
 	}
 	git("commit", "--allow-empty", "-m", "empty")
 	if d := read(); len(d.Files) != 0 {

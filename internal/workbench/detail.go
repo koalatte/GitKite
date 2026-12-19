@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 	"gitkite/internal/history"
 )
@@ -218,22 +219,46 @@ func counts(added, deleted int) {
 	ui.Text(fmt.Sprintf("−%d", deleted)).FontSize(12).Shrink(0).Color(red)
 }
 
-func fileRow(file history.Change, flat bool) {
+type changeIcon struct {
+	label string
+	icon  gfx.Icon
+	color gfx.Color
+}
+
+const changeIconSize = 14
+
+func statusGlyph(commands ...gfx.PathCommand) gfx.Icon {
+	return gfx.Icon{ViewBox: changeIconSize, Stroke: 2, Join: gfx.JoinRound, Commands: commands}
+}
+
+var fileIcons = map[string]changeIcon{
+	"A": {"新增", statusGlyph(gfx.MoveTo(2, 7), gfx.LineTo(12, 7), gfx.MoveTo(7, 2), gfx.LineTo(7, 12)), mint},
+	"D": {"删除", statusGlyph(gfx.MoveTo(2, 7), gfx.LineTo(12, 7)), red},
+	"M": {"修改", gfx.Icon{ViewBox: changeIconSize, Commands: []gfx.PathCommand{
+		gfx.MoveTo(2, 12), gfx.LineTo(2, 9), gfx.LineTo(7.5, 3.5), gfx.LineTo(10.5, 6.5), gfx.LineTo(5, 12), gfx.ClosePath(),
+		gfx.MoveTo(8.5, 2.5), gfx.LineTo(9.5, 1.5), gfx.QuadTo(10, 1, 10.5, 1.5), gfx.LineTo(12.5, 3.5),
+		gfx.QuadTo(13, 4, 12.5, 4.5), gfx.LineTo(11.5, 5.5), gfx.ClosePath(),
+	}}, amber},
+	"R": {"重命名", statusGlyph(gfx.MoveTo(1.5, 7), gfx.LineTo(12, 7), gfx.MoveTo(7.5, 2.5), gfx.LineTo(12, 7), gfx.LineTo(7.5, 11.5)), blue},
+	"C": {"复制", copyIcon, blue},
+}
+
+func fileRow(file history.Change, flat bool, row ui.Box) {
+	status, ok := fileIcons[file.Status]
+	if !ok {
+		status = fileIcons["M"]
+	}
+	ui.Icon(status.icon).Size(changeIconSize, changeIconSize).Shrink(0).Color(status.color)
 	name := path.Base(file.Path)
 	tooltip := file.Path
 	if file.OldPath != "" {
 		tooltip = file.OldPath + " → " + file.Path
-		name = "→ " + name
 	}
-	ext := strings.TrimPrefix(path.Ext(file.Path), ".")
-	if len(ext) == 0 || len(ext) > 4 {
-		ext = "≡"
-	}
-	ui.Text(strings.ToUpper(ext)).FontSize(10).Shrink(0).Color(blue)
+	row.Tooltip(status.label + " · " + tooltip)
 	if dir, _ := path.Split(file.Path); flat && dir != "" {
 		ui.Text(dir).MaxWidth(88).FontSize(12).Muted().Ellipsis().OverflowTooltip(tooltip)
 	}
-	ui.Text(name).Width(0).Grow(1).FontSize(13).Ellipsis().OverflowTooltip(tooltip).Color(ink)
+	ui.Text(name).Width(0).Grow(1).FontSize(13).Ellipsis().Color(ink)
 	if file.Binary {
 		ui.Text("二进制").FontSize(12).Shrink(0).Muted()
 		return

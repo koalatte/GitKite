@@ -267,10 +267,10 @@ func TestChangedFileTree(t *testing.T) {
 			return history.Detail{Files: []history.Change{{Path: "src/core/other.go"}}}, nil
 		}
 		return history.Detail{Added: 9, Deleted: 2, Files: []history.Change{
-			{Path: "README.md", Added: 3},
-			{Path: "src/core/main.go", Added: 6, Deleted: 2},
-			{Path: "src/logo.png", Binary: true},
-			{Path: "cmd/main.go", OldPath: "cmd/tool.go"},
+			{Path: "README.md", Status: "A", Added: 3},
+			{Path: "src/core/main.go", Status: "M", Added: 6, Deleted: 2},
+			{Path: "src/logo.png", Status: "D", Binary: true},
+			{Path: "cmd/entry.go", OldPath: "cmd/tool.go", Status: "R"},
 		}}, nil
 	})
 	s := openSession(t, w)
@@ -300,17 +300,20 @@ func TestChangedFileTree(t *testing.T) {
 	}
 	waitLabel(t, s, "+6")
 	waitLabel(t, s, "二进制")
+	waitLabel(t, s, "entry.go")
+	checkHidden("→ entry.go", "GO", "MD", "PNG")
 	click("core")
 	checkHidden("main.go", "+6")
 	click("切换到列表视图")
 	waitLabel(t, s, "src/core/")
 	waitLabel(t, s, "main.go")
 	waitLabel(t, s, "cmd/")
-	checkHidden("core", "src")
+	waitLabel(t, s, "entry.go")
+	checkHidden("core", "src", "→ entry.go", "GO", "MD", "PNG")
 	click("切换到树形视图")
 	waitLabel(t, s, "core")
 	checkHidden("main.go", "+6")
-	waitLabel(t, s, "→ main.go")
+	waitLabel(t, s, "entry.go")
 	waitLabel(t, s, "+9")
 	click("src")
 	checkHidden("core", "logo.png")

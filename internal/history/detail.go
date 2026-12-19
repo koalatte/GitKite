@@ -9,6 +9,7 @@ import (
 
 type Change struct {
 	Path, OldPath  string
+	Status         string // Git raw status letter, independent of line counts.
 	Added, Deleted int
 	Binary         bool
 }
@@ -23,7 +24,7 @@ type Detail struct {
 func ReadDetail(ctx context.Context, repo, id string) (Detail, error) {
 	data, err := readGit(ctx, repo, "show", "--no-color", "--no-show-signature", "--no-notes",
 		"--no-ext-diff", "--no-textconv", "--format=%b", "--diff-merges=first-parent", "--root",
-		"--numstat", "-z", "--find-renames", "--end-of-options", id, "--")
+		"--raw", "--numstat", "-z", "--find-renames", "--end-of-options", id, "--")
 	if err != nil {
 		return Detail{}, err
 	}
@@ -32,7 +33,7 @@ func ReadDetail(ctx context.Context, repo, id string) (Detail, error) {
 
 // Compare reports the changes needed to go from base to target.
 func Compare(ctx context.Context, repo, base, target string) (Detail, error) {
-	data, err := readGit(ctx, repo, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--numstat", "-z", "--find-renames", "--end-of-options", base, target, "--")
+	data, err := readGit(ctx, repo, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--raw", "--numstat", "-z", "--find-renames", "--end-of-options", base, target, "--")
 	if err != nil {
 		return Detail{}, err
 	}
@@ -56,6 +57,32 @@ func parseDetail(data string) (Detail, error) {
 func parseStats(stats string) (Detail, error) {
 	invalid := errors.New("提交变更记录不完整")
 	var result Detail
+	// Git emits the raw section first. Match by both paths, including renames.
+	type paths struct{ old, current string }
+	statuses := make(map[paths]string)
+	for strings.HasPrefix(stats, ":") {
+		header, rest, ok := strings.Cut(stats, "\x00")
+		fields := strings.Fields(header)
+		if !ok || len(fields) != 5 {
+			return Detail{}, invalid
+		}
+		status := fields[4][:1]
+		name, rest, ok := strings.Cut(rest, "\x00")
+		if !ok || name == "" {
+			return Detail{}, invalid
+		}
+		var old string
+		if status == "R" || status == "C" {
+			old = name
+			name, rest, ok = strings.Cut(rest, "\x00")
+			if !ok || name == "" {
+				return Detail{}, invalid
+			}
+		}
+		statuses[paths{old, name}] = status
+		stats = rest
+	}
+	hasRaw := len(statuses) > 0
 	for stats != "" {
 		record, rest, ok := strings.Cut(stats, "\x00")
 		fields := strings.SplitN(record, "\t", 3)
@@ -71,6 +98,14 @@ func parseStats(stats string) (Detail, error) {
 				return Detail{}, invalid
 			}
 		}
+		if hasRaw {
+			key := paths{file.OldPath, file.Path}
+			file.Status = statuses[key]
+			if file.Status == "" {
+				return Detail{}, invalid
+			}
+			delete(statuses, key)
+		}
 		if fields[0] == "-" && fields[1] == "-" {
 			file.Binary = true
 		} else {
@@ -85,6 +120,9 @@ func parseStats(stats string) (Detail, error) {
 		}
 		result.Files = append(result.Files, file)
 		stats = rest
+	}
+	if len(statuses) != 0 {
+		return Detail{}, invalid
 	}
 	return result, nil
 }

@@ -133,11 +133,11 @@ func (t *changeTree) view(w *workspace, open func(history.Change)) {
 		for _, node := range t.visible {
 			padding := float32(86 + 14*min(node.depth, 7))
 			if node.file != nil {
-				padding += 66
+				padding += 49 + changeIconSize
 			}
 			if t.flat {
 				dir, _ := path.Split(node.file.Path)
-				padding = 114 + min(88, ui.CurrentFrame().Surface.TextWidth(dir, 12))
+				padding = 97 + changeIconSize + min(88, ui.CurrentFrame().Surface.TextWidth(dir, 12))
 			}
 			t.width = max(t.width, padding+ui.CurrentFrame().Surface.TextWidth(node.name, 13))
 		}
@@ -149,7 +149,8 @@ func (t *changeTree) view(w *workspace, open func(history.Change)) {
 			if t.flat {
 				pad = 10
 			}
-			row := ui.Row().Hit(ui.ID(), "文件 "+n.file.Path).FillHeight().PadLeft(pad).Gap(5).Items(ui.Center).Grow(1).Children(func() { fileRow(*n.file, t.flat) })
+			row := ui.Row().Hit(ui.ID(), "文件 "+n.file.Path).FillHeight().PadLeft(pad).Gap(5).Items(ui.Center).Grow(1)
+			row.Children(func() { fileRow(*n.file, t.flat, row) })
 			choose := func() { t.selected = n; open(*n.file) }
 			if row.Clicked() {
 				choose()
