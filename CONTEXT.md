@@ -23,6 +23,8 @@ GK-026 提交说明使用独立深色背景，按实际宽度预览四行，超�
 
 GK-024 树形和列表改用无底色的状态图标，文件名直接跟在图标或目录后。TestChangedFileTree 已将重命名文件的预期从带箭头的文本改为原文件名，箭头由独立图标绘制。Windows 96 DPI、1440 × 740 核对了修改、删除、新增和重命名的图标、间距及增删统计。
 
+GK-023 提交历史支持「回到顶部」。TestHistoryBackToTop 在 1440 和 540 逻辑像素宽度下验证按钮显隐、返回首行和保留选择。Windows 96 DPI、1440 × 740 实机核对了 AutoGPT 的悬浮按钮位置。
+
 GK-009 状态栏显示提交总数和累计展示数，向下滚动自动续读。Windows 96 DPI 下已核对 1440 × 740 和 540 × 740，AutoGPT 显示共 26,764 条、已展示 500 条。TestScrollBeyondFirstPage 验证连续滚动，TestCommitCountFallback 验证统计超时后仍可续读。
 
 GK-009 已通过 go fmt、build check 和 Windows 开发构建。1440 × 740、96 DPI 实机打开 AutoGPT，定位 HEAD 后共加载 11,500 条，选中第 11,425 条 ba178a73。无窗口 Ctrl+F 查询末条 f5b7d8d2，核对全部 26,764 条。十万条容量和内存待 GK-010 测量。

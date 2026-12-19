@@ -437,6 +437,40 @@ func openSession(t *testing.T, w *workspace) *headless.Session {
 	return session
 }
 
+func TestHistoryBackToTop(t *testing.T) {
+	w := newWorkspace("", "test", "")
+	w.current.path = "sample"
+	rows := make([]history.Commit, 100)
+	for i := range rows {
+		rows[i] = history.Commit{ID: fmt.Sprintf("id-%03d", i), Subject: fmt.Sprintf("change %03d", i)}
+	}
+	w.history = w.historyView(rows, func(context.Context, string, string) (history.Detail, error) { return history.Detail{}, nil })
+	s := openSession(t, w)
+	for _, width := range []int{1440, 540} {
+		if err := s.Resize(width, 740); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Locate("回到顶部"); err == nil {
+			t.Fatal("button visible at the top")
+		}
+		if err := s.Scroll(gfx.ScrollEvent{X: 410, Y: 220, DeltaY: 38 * rowHeight, Precise: true}); err != nil {
+			t.Fatal(err)
+		}
+		waitLabel(t, s, "change 041")
+		clickLabel(t, s, "change 041")
+		waitLabel(t, s, "id-041")
+		if _, err := s.Locate("change 000"); err == nil {
+			t.Fatal("first row still visible after scrolling")
+		}
+		clickLabel(t, s, "回到顶部")
+		waitLabel(t, s, "change 000")
+		waitLabel(t, s, "id-041")
+		if _, err := s.Locate("回到顶部"); err == nil {
+			t.Fatal("button still visible after returning")
+		}
+	}
+}
+
 func TestWideGraphKeepsCommitColumnsVisible(t *testing.T) {
 	// Each branch tip reserves a lane until its parent is loaded.
 	commits := make([]history.Commit, 90)

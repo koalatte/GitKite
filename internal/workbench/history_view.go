@@ -227,6 +227,12 @@ func (h *historyPage) historyList(w *workspace, width float32) {
 		h.searchField(w)
 	}
 	w.columns.header(columns, width, &h.search)
+	ui.Column().Height(0).Grow(1).Children(func() {
+		h.historyRows(w, columns, width, content, selected, count)
+	})
+}
+
+func (h *historyPage) historyRows(w *workspace, columns columnWidths, width, content float32, selected, count int) {
 	today := time.Now().Format("2006-01-02")
 	area := ui.List(&h.list, len(h.commits), func(r ui.ListRow) {
 		active := r.Index == selected
@@ -262,6 +268,19 @@ func (h *historyPage) historyList(w *workspace, width float32) {
 	}
 	h.scroll.track(area, w.activation)
 	state := area.ScrollState()
+	if state.Offset >= rowHeight {
+		button := ui.Button("回到顶部").Absolute().Self(ui.Center).Top(8).
+			Icon(backToTopIcon).Height(28).PadX(12).Gap(5).FontSize(13).Radius(14).
+			Background(gfx.RGB24(0x0969c7)).Color(gfx.RGB24(0xffffff)).Shadow(gfx.ShadowSM).
+			Hover(ui.Look{}.Background(gfx.RGB24(0x1379dc))).Pressed(ui.Look{}.Background(gfx.RGB24(0x0858a6)))
+		if button.Clicked() {
+			h.paging.stopJump()
+			h.search.awaitFirst = false
+			state.ScrollTo(0)
+			h.scroll.y = 0
+			ui.CurrentFrame().RequestRelayout()
+		}
+	}
 	nearEnd := state.Viewport > 0 && state.Offset+state.Viewport >= float32(len(h.commits)-20)*rowHeight
 	if nearEnd && !h.paging.nearEnd {
 		h.paging.paused = false
