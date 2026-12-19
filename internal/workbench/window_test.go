@@ -894,7 +894,19 @@ func TestHomeAndChooseFolder(t *testing.T) {
 	waitLabel(t, s, "仓库还没有提交")
 	waitBranch(t, s, "main")
 	must(s.ClickLabel("返回主页"))
-	waitLabel(t, s, repo)
+	// Long temporary paths (especially on macOS) are ellipsized on screen.
+	// The visible row must keep the full path as its actionable label.
+	waitLabel(t, s, filepath.Base(repo))
+	row, ok := s.Hit(repo)
+	if !ok || row.Label != repo {
+		t.Fatalf("recent repository button = %q, want %q", row.Label, repo)
+	}
+	if !slices.ContainsFunc(s.Snapshot().Labels, func(label app.Label) bool {
+		prefix, clipped := strings.CutSuffix(label.Value, "…")
+		return label.Value == repo || clipped && prefix != "" && strings.HasPrefix(repo, prefix)
+	}) {
+		t.Fatalf("recent repository path missing for %q", repo)
+	}
 	restored := newWorkspace("", "test", file)
 	if len(restored.recent) != 1 || restored.recent[0] != repo {
 		t.Fatalf("recent = %v", restored.recent)
