@@ -36,11 +36,11 @@ func (m *miniStrip) include(line *patchLine) {
 	}
 }
 
-func (d *diffView) minimap(rows int, width float32) {
+func (d *diffView) minimap(w *workspace, rows int, width float32) {
 	key := d.key
 	ui.Key("差异缩略图")
 	id := ui.ID()
-	ui.Column().Width(width).Shrink(0).FillHeight().MaxHeight(float32(rows)*5).Background(panelBG).HitWith(id, "差异缩略图", gfx.HitOptions{Role: gfx.RoleSlider}).Draw(func(dc *ui.DrawContext) {
+	ui.Column().Width(width).Shrink(0).FillHeight().MaxHeight(float32(rows)*5).Background(panelBG).HitWith(id, w.tr("差异缩略图"), gfx.HitOptions{Role: gfx.RoleSlider}).Draw(func(dc *ui.DrawContext) {
 		r := dc.Rect
 		if r.Height < 1 || key != d.key {
 			return

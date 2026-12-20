@@ -3,6 +3,7 @@ package workbench
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 	"time"
 
@@ -33,17 +34,17 @@ func formatCount(n int) string {
 	return digits
 }
 
-func (p *historyPaging) progress(shown int) string {
-	total := "总数暂不可用"
+func (p *historyPaging) progress(w *workspace, shown int) string {
+	total := w.tr("总数暂不可用")
 	switch {
 	case !p.more:
-		total = "共 " + formatCount(shown) + " 条提交"
+		total = fmt.Sprintf(w.tr("共 %s 条提交"), formatCount(shown))
 	case p.count != nil:
-		total = "正在统计提交…"
+		total = w.tr("正在统计提交…")
 	case p.total >= shown:
-		total = "共 " + formatCount(p.total) + " 条提交"
+		total = fmt.Sprintf(w.tr("共 %s 条提交"), formatCount(p.total))
 	}
-	return total + " · 已展示 " + formatCount(shown) + " 条"
+	return total + fmt.Sprintf(w.tr(" · 已展示 %s 条"), formatCount(shown))
 }
 
 // Each run owns its delivery channel. Removing its effect on tab switch,
@@ -128,9 +129,9 @@ func (h *historyPage) updatePaging(w *workspace) {
 		if err == nil {
 			p.more = false
 		} else {
-			message := "读取历史失败，可在状态栏重试"
+			message := w.tr("读取历史失败，可在状态栏重试")
 			if errors.Is(err, history.ErrHistoryChanged) {
-				message = err.Error()
+				message = w.errorText(err)
 			}
 			w.messages.Show(message, "", ui.ToastError)
 		}
@@ -143,7 +144,7 @@ func (h *historyPage) updatePaging(w *workspace) {
 			if _, exists := h.positions[c.ID]; exists {
 				p.job = nil
 				p.err = history.ErrHistoryChanged
-				w.messages.Show(p.err.Error(), "", ui.ToastError)
+				w.messages.Show(w.errorText(p.err), "", ui.ToastError)
 				return
 			}
 		}
@@ -176,7 +177,7 @@ func (h *historyPage) finishJump(w *workspace) {
 		w.nav.browsing = ref
 	} else if !p.more {
 		p.stopJump()
-		w.messages.Show("历史中找不到目标提交，请刷新仓库", "", ui.ToastInfo)
+		w.messages.Show(w.tr("历史中找不到目标提交，请刷新仓库"), "", ui.ToastInfo)
 	}
 }
 
@@ -198,11 +199,11 @@ func (h *historyPage) pageControls(w *workspace) {
 	var label string
 	switch {
 	case p.job != nil && (p.target != "" || h.search.scanning):
-		label = "取消加载"
+		label = w.tr("取消加载")
 	case errors.Is(p.err, history.ErrHistoryChanged):
-		label = "刷新历史"
+		label = w.tr("刷新历史")
 	case p.err != nil:
-		label = "重试加载"
+		label = w.tr("重试加载")
 	default:
 		return
 	}

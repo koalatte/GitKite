@@ -42,11 +42,11 @@ func (d *actionDialog) start(kind, repo, id string) {
 func (d *actionDialog) view(w *workspace, h *historyPage) {
 	switching := d.draft.Kind == "Switch"
 	action := actions[d.draft.Kind]
-	title, confirm := action.hint, "确认"+action.label
+	title, confirm := w.tr(action.hint), w.tr("确认")+w.tr(action.label)
 	if switching {
-		title, confirm = "切换分支", "确认切换"
+		title, confirm = w.tr("切换分支"), w.tr("确认切换")
 	} else if d.draft.Kind == "Branch" {
-		confirm = "确认创建"
+		confirm = w.tr("确认创建")
 	}
 	if d.running {
 		d.open = true
@@ -61,14 +61,14 @@ func (d *actionDialog) view(w *workspace, h *historyPage) {
 				d.open = false
 				id := h.selected().ID
 				if err != nil {
-					w.messages.Show("请核对操作结果", err.Error(), ui.ToastError)
+					w.messages.Show(w.tr("请核对操作结果"), w.errorText(err), ui.ToastError)
 				} else if switching {
 					id = d.preview.Target
-					w.messages.Show("已切换到 "+d.preview.Name, "", ui.ToastSuccess)
+					w.messages.Show(w.tr("已切换到 ")+d.preview.Name, "", ui.ToastSuccess)
 				} else if d.draft.Kind == "Branch" {
-					w.messages.Show("已创建分支 "+d.preview.Name, "", ui.ToastSuccess)
+					w.messages.Show(w.tr("已创建分支 ")+d.preview.Name, "", ui.ToastSuccess)
 				} else {
-					w.messages.Show(action.label+"已完成", "", ui.ToastSuccess)
+					w.messages.Show(w.tr(action.label)+w.tr("已完成"), "", ui.ToastSuccess)
 				}
 				if d.draft.Kind == "Pull" || d.draft.Kind == "Pop" {
 					id = ""
@@ -93,13 +93,13 @@ func (d *actionDialog) view(w *workspace, h *historyPage) {
 		ui.Column().FillWidth().Gap(10).Children(func() {
 			ui.Text(d.draft.Repo).Muted().FontSize(12).Ellipsis()
 			if d.draft.Kind == "Branch" || d.draft.Upstream != "" {
-				label := "新分支名"
+				label := w.tr("新分支名")
 				if d.draft.Upstream != "" {
-					label = "本地分支名"
-					ui.Text("远端分支  " + d.draft.Upstream).Ellipsis().OverflowTooltip(d.draft.Upstream).FontSize(13)
+					label = w.tr("本地分支名")
+					ui.Text(w.tr("远端分支  ") + d.draft.Upstream).Ellipsis().OverflowTooltip(d.draft.Upstream).FontSize(13)
 				}
 				before := d.draft.Name
-				ui.TextField(&d.draft.Name, label, "输入"+label).FillWidth().Disabled(d.running || d.loading)
+				ui.TextField(&d.draft.Name, label, w.tr("输入")+label).FillWidth().Disabled(d.running || d.loading)
 				if before != d.draft.Name || d.preview.Head != "" && d.preview.Name != d.draft.Name {
 					d.preview = history.Preview{}
 					d.err = nil
@@ -107,25 +107,25 @@ func (d *actionDialog) view(w *workspace, h *historyPage) {
 			}
 			switch {
 			case d.running:
-				ui.Text("正在执行 " + title + "…")
+				ui.Text(w.tr("正在执行 ") + title + "…")
 			case d.loading:
-				ui.Text("正在核对仓库状态…")
+				ui.Text(w.tr("正在核对仓库状态…"))
 			case d.err != nil:
-				scrollbars(ui.Scroll(), "操作错误").MaxHeight(180).Children(func() { ui.Wrap(d.err.Error()).Color(amber).PadRight(12) })
+				w.scrollbars(ui.Scroll(), w.tr("操作错误")).MaxHeight(180).Children(func() { ui.Wrap(w.errorText(d.err)).Color(amber).PadRight(12) })
 			case d.preview.Head != "":
 				ui.Text("HEAD  " + d.preview.Branch + "  " + shortID(d.preview.Head)).Color(mint).FontSize(13)
-				scrollbars(ui.Scroll(), "操作预览").MaxHeight(210).Children(func() { ui.Wrap(d.preview.Summary).FontSize(13).PadRight(12) })
+				w.scrollbars(ui.Scroll(), w.tr("操作预览")).MaxHeight(210).Children(func() { ui.Wrap(d.preview.Describe(w.tr)).FontSize(13).PadRight(12) })
 			}
 		})
 	}, func() {
 		if d.running {
 			return
 		}
-		if ui.Button("取消").Outline().Clicked() {
+		if ui.Button(w.tr("取消")).Outline().Clicked() {
 			d.open = false
 		}
 		if d.preview.Head == "" {
-			if ui.Button("预览").Primary().Disabled(d.loading).Clicked() {
+			if ui.Button(w.tr("预览")).Primary().Disabled(d.loading).Clicked() {
 				d.loading = true
 				d.err = nil
 			}

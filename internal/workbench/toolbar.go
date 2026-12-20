@@ -42,9 +42,9 @@ func (h *historyPage) toolbar(w *workspace, width float32) {
 	side, button, compact := w.quick.layout(width)
 	ui.Row().Height(50).Shrink(0).PadX(toolbarPadding).Gap(toolbarGap).Background(panelBG).Items(ui.Center).Children(func() {
 		ui.Row().Width(0).Grow(1).Gap(4).Items(ui.Center).Children(func() {
-			left := "展开左栏"
+			left := w.tr("展开左栏")
 			if w.nav.visible(width) {
-				left = "收起左栏"
+				left = w.tr("收起左栏")
 			}
 			if tool(left, leftIcon, true).Clicked() {
 				w.nav.setVisible(width, !w.nav.visible(width))
@@ -54,13 +54,13 @@ func (h *historyPage) toolbar(w *workspace, width float32) {
 		})
 		w.quick.buttons(w, h, button, compact)
 		ui.Row().Width(0).Grow(1).Gap(4).Items(ui.Center).Justify(ui.End).Children(func() {
-			if tool("自定义快捷栏", settingsIcon, true).Clicked() {
+			if tool(w.tr("自定义快捷栏"), settingsIcon, true).Clicked() {
 				w.quick.edit()
 			}
 			separator()
-			right := "收起详情"
+			right := w.tr("收起详情")
 			if w.hideDetail {
-				right = "展开详情"
+				right = w.tr("展开详情")
 			}
 			if tool(right, rightIcon, true).Clicked() {
 				w.hideDetail = !w.hideDetail
@@ -101,7 +101,7 @@ func selector(label, value, hint string, icon gfx.Icon, color gfx.Color, width f
 
 func (w *workspace) selectors(h *historyPage, width float32) {
 	n := &w.nav
-	name, head := w.name(), n.headLabel()
+	name, head := w.tabName(w.projectTab), n.headLabel(w)
 	// Allow for padding, two icons and their gaps. Short names keep the arrow close.
 	surface := ui.CurrentFrame().Surface
 	repoWidth := min(154, max(80, surface.TextWidth(name, 13)+56))
@@ -112,14 +112,14 @@ func (w *workspace) selectors(h *historyPage, width float32) {
 	} else {
 		repoWidth = min(repoWidth, max(80, width-divider-branchWidth))
 	}
-	repo := selector("选择仓库", name, w.current.path, openIcon, secondary, repoWidth, &n.repoMenu)
+	repo := selector(w.tr("选择仓库"), name, w.current.path, openIcon, secondary, repoWidth, &n.repoMenu)
 	ui.Menu(repo, &n.repoMenu, func(m *ui.MenuItems) {
 		w.openRepositoryItem(m)
 		w.recentRepositories(m)
 	})
 	separator()
 	branchWidth = min(branchWidth, width-repoWidth-divider)
-	branch := selector("选择分支", head, head, branchIcon, mint, branchWidth, &n.branchMenu)
+	branch := selector(w.tr("选择分支"), head, head, branchIcon, mint, branchWidth, &n.branchMenu)
 	ui.Menu(branch, &n.branchMenu, func(m *ui.MenuItems) {
 		m.WidthRange(224, 380)
 		m.RowHeight(30)
@@ -127,7 +127,7 @@ func (w *workspace) selectors(h *historyPage, width float32) {
 		case !n.ready || n.data.refsErr != nil || h == nil:
 			m.Label(head)
 			if n.data.refsErr != nil {
-				m.Label("引用读取失败")
+				m.Label(w.tr("引用读取失败"))
 			}
 			return
 		case n.data.headErr != nil:
@@ -138,10 +138,10 @@ func (w *workspace) selectors(h *historyPage, width float32) {
 			}
 		}
 		if len(n.data.refs.Local)+len(n.data.refs.Remote) == 0 {
-			m.Label("暂无分支")
+			m.Label(w.tr("暂无分支"))
 			return
 		}
-		m.Sub("切换分支", func(sub *ui.MenuItems) {
+		m.Sub(w.tr("切换分支"), func(sub *ui.MenuItems) {
 			w.branchItems(h, sub, true)
 		}).Icon(branchIcon).Disabled(w.writing || n.data.headErr != nil)
 		m.Separator()
@@ -156,7 +156,7 @@ func (w *workspace) branchItems(h *historyPage, m *ui.MenuItems, switching bool)
 		if len(group.refs) == 0 {
 			continue
 		}
-		m.Label(group.title)
+		m.Label(w.tr(group.title))
 		for _, ref := range group.refs {
 			active := index == localGroup && ref.Name == w.nav.data.checkout.Branch
 			item := m.Item(ref.Name).Disabled(switching && active)
@@ -180,17 +180,17 @@ func (w *workspace) branchItems(h *historyPage, m *ui.MenuItems, switching bool)
 func (h *historyPage) searchField(w *workspace) {
 	s := &h.search
 	ui.Row().Height(38).Shrink(0).PadX(8).Gap(5).Items(ui.Center).Background(panelBG).Children(func() {
-		field := ui.TextField(&s.query, "搜索提交", "提交信息、作者或 ID").Icon(searchIcon).Width(0).Grow(1).Height(30).FontSize(13)
+		field := ui.TextField(&s.query, w.tr("搜索提交"), w.tr("提交信息、作者或 ID")).Icon(searchIcon).Width(0).Grow(1).Height(30).FontSize(13)
 		if s.focus {
 			s.focus = false
 			field.RequestFocus()
 		}
 		next, prev := field.Shortcut(0, "enter"), field.Shortcut(ui.Shift, "enter")
-		if field.Shortcut(0, "escape") || tool("关闭提交搜索", closeIcon, true).Size(24, 24).Clicked() {
+		if field.Shortcut(0, "escape") || tool(w.tr("关闭提交搜索"), closeIcon, true).Size(24, 24).Clicked() {
 			s.toggle()
 		}
 		if s.query != "" {
-			field.Action(closeIcon, "清除搜索")
+			field.Action(closeIcon, w.tr("清除搜索"))
 			if field.ActionClicked() {
 				s.query = ""
 			}
@@ -218,24 +218,24 @@ func (h *historyPage) searchField(w *workspace) {
 			}
 		}
 		if h.paging.more {
-			progress := "搜索中…"
+			progress := w.tr("搜索中…")
 			if h.paging.paused || h.paging.err != nil {
-				progress = "部分历史"
+				progress = w.tr("部分历史")
 			}
 			ui.Text(progress).FontSize(12).Color(subtle)
 		}
 		n := len(s.matches)
 		if n == 0 {
 			if !h.paging.more {
-				ui.Text("无结果").FontSize(12).Color(subtle)
+				ui.Text(w.tr("无结果")).FontSize(12).Color(subtle)
 			}
 			return
 		}
 		ui.Text(fmt.Sprintf("%d / %d", s.index+1, n)).FontSize(12).Color(secondary)
-		if tool("上一条", backIcon, true).Clicked() {
+		if tool(w.tr("上一条"), backIcon, true).Clicked() {
 			prev = true
 		}
-		if tool("下一条", nextIcon, true).Clicked() {
+		if tool(w.tr("下一条"), nextIcon, true).Clicked() {
 			next = true
 		}
 		if next {

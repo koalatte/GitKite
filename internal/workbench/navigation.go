@@ -189,16 +189,16 @@ func (n *navigation) setVisible(width float32, visible bool) {
 	}
 }
 
-func (n *navigation) headLabel() string {
+func (n *navigation) headLabel(w *workspace) string {
 	switch {
 	case n.data.headErr != nil:
-		return "分支信息读取失败"
+		return w.tr("分支信息读取失败")
 	case n.data.checkout.DetachedID != "":
-		return "分离 HEAD  " + n.data.checkout.DetachedID
+		return w.tr("分离 HEAD  ") + n.data.checkout.DetachedID
 	case n.ready:
 		return n.data.checkout.Branch
 	default:
-		return "读取分支…"
+		return w.tr("读取分支…")
 	}
 }
 
@@ -228,12 +228,12 @@ func (n *navigation) headID(commits []history.Commit) string {
 func (w *workspace) locateHead(h *historyPage) {
 	n := &w.nav
 	if !n.ready {
-		w.messages.Show("正在读取当前分支，请稍后重试", "", ui.ToastInfo)
+		w.messages.Show(w.tr("正在读取当前分支，请稍后重试"), "", ui.ToastInfo)
 		return
 	}
 	id := n.headID(h.commits)
 	if id == "" {
-		w.messages.Show("无法获取 HEAD 提交，请刷新仓库", "", ui.ToastInfo)
+		w.messages.Show(w.tr("无法获取 HEAD 提交，请刷新仓库"), "", ui.ToastInfo)
 		return
 	}
 	h.locate(id, w)
@@ -264,30 +264,30 @@ func (w *workspace) locateHead(h *historyPage) {
 func (w *workspace) sidebar(h *historyPage, width float32) {
 	n := &w.nav
 	ui.Row().PadX(8).PadY(10).Items(ui.Center).Gap(2).Children(func() {
-		placeholder := "搜索引用"
+		placeholder := w.tr("搜索引用")
 		if width < 208 {
-			placeholder = "搜索"
+			placeholder = w.tr("搜索")
 		}
-		field := ui.TextField(&n.query, "筛选引用", placeholder).Width(0).Grow(1).Height(31).Tooltip("搜索分支、标签和贮藏")
+		field := ui.TextField(&n.query, w.tr("筛选引用"), placeholder).Width(0).Grow(1).Height(31).Tooltip(w.tr("搜索分支、标签和贮藏"))
 		if width >= 184 {
 			field.Icon(searchIcon)
 		}
-		if tool("全部折叠引用", collapseAllIcon, true).Size(25, 27).Disabled(!n.ready).Clicked() {
+		if tool(w.tr("全部折叠引用"), collapseAllIcon, true).Size(25, 27).Disabled(!n.ready).Clicked() {
 			n.setCollapsed(true)
 		}
-		if tool("全部展开引用", expandAllIcon, true).Size(25, 27).Disabled(!n.ready).Clicked() {
+		if tool(w.tr("全部展开引用"), expandAllIcon, true).Size(25, 27).Disabled(!n.ready).Clicked() {
 			n.setCollapsed(false)
 		}
-		if tool("定位当前分支", locateIcon, true).Size(25, 27).Disabled(!n.ready || n.data.headErr != nil).Clicked() {
+		if tool(w.tr("定位当前分支"), locateIcon, true).Size(25, 27).Disabled(!n.ready || n.data.headErr != nil).Clicked() {
 			w.locateHead(h)
 		}
 	})
 	if !n.ready {
-		ui.Text("正在读取引用…").Pad(12).Muted()
+		ui.Text(w.tr("正在读取引用…")).Pad(12).Muted()
 		return
 	}
 	if n.data.refsErr != nil {
-		ui.Text("引用读取失败").Pad(12).Muted()
+		ui.Text(w.tr("引用读取失败")).Pad(12).Muted()
 		return
 	}
 	if n.query != n.filtered {
@@ -296,7 +296,7 @@ func (w *workspace) sidebar(h *historyPage, width float32) {
 		ui.CurrentFrame().RequestRelayout()
 	}
 	if n.message != "" {
-		ui.Wrap(n.message).PadX(10).PadY(6).FontSize(12).Color(amber)
+		ui.Wrap(w.tr(n.message)).PadX(10).PadY(6).FontSize(12).Color(amber)
 	}
 	w.sidebarGroups(h, width, 0)
 }
@@ -310,17 +310,17 @@ func (w *workspace) sidebarGroups(h *historyPage, width float32, start int) {
 		if g.collapsed {
 			arrow = nextIcon
 		}
-		header := ui.Button(g.title).Ghost().Height(32).FillWidth().PadX(10).Gap(6).Items(ui.Center)
+		header := ui.Button(w.tr(g.title)).Ghost().Height(32).FillWidth().PadX(10).Gap(6).Items(ui.Center)
 		if i == stashGroup {
-			header.Tooltip("贮藏 (Stashes)")
+			header.Tooltip(w.tr("贮藏 (Stashes)"))
 		}
 		if header.Children(func() {
 			ui.Icon(arrow).Size(13, 13).Color(subtle)
 			ui.Icon(g.icon).Size(15, 15).Color(secondary)
-			ui.Text(g.title).Bold().FontSize(13)
+			ui.Text(w.tr(g.title)).Bold().FontSize(13).Ellipsis()
 			ui.Spacer()
 			if i == stashGroup && n.data.stashErr != nil {
-				ui.Text("读取失败").FontSize(12).Color(amber).OverflowTooltip(n.data.stashErr.Error())
+				ui.Text(w.tr("读取失败")).FontSize(12).Color(amber).OverflowTooltip(w.errorText(n.data.stashErr))
 			} else {
 				ui.Text(strconv.Itoa(len(g.matching))).FontSize(12).Muted()
 			}
@@ -352,7 +352,7 @@ func (w *workspace) sidebarGroups(h *historyPage, width float32, start int) {
 					}
 				}
 			}
-			g.split.divider(box, "调整"+g.title+"高度", 29, minimum)
+			g.split.divider(box, w.tr("调整")+w.tr(g.title)+w.tr("高度"), 29, minimum)
 			rest := ui.Column().Height(0).Grow(1).MinHeight(minimum)
 			if !g.split.manual {
 				rest.MaxHeight(minimum + content)
@@ -446,20 +446,20 @@ func (w *workspace) refList(h *historyPage, width float32, i int) ui.Box {
 		locate := func() { w.locateRef(h, g, ref.Reference) }
 		ui.ContextMenu(row.Element, func(menu *ui.MenuItems) {
 			if i == localGroup || i == remoteGroup {
-				if menu.Item("切换分支").Icon(branchIcon).Disabled(active || w.writing).Clicked() {
+				if menu.Item(w.tr("切换分支")).Icon(branchIcon).Disabled(active || w.writing).Clicked() {
 					h.switchBranch(ref.Reference, i == remoteGroup)
 				}
 			}
-			if menu.Item("定位提交").Icon(locateIcon).Clicked() {
+			if menu.Item(w.tr("定位提交")).Icon(locateIcon).Clicked() {
 				locate()
 			}
 			h.compareMenu(w, menu, ref.ID, ref.Name)
-			if menu.Item("查看提交详情").Icon(rightIcon).Clicked() {
+			if menu.Item(w.tr("查看提交详情")).Icon(rightIcon).Clicked() {
 				w.hideDetail = false
 				locate()
 			}
 			menu.Separator()
-			if menu.Item("复制引用名").Icon(copyIcon).Clicked() {
+			if menu.Item(w.tr("复制引用名")).Icon(copyIcon).Clicked() {
 				w.copyText(ref.Name)
 			}
 			w.copyIDs(menu, ref.ID)
@@ -471,8 +471,8 @@ func (w *workspace) refList(h *historyPage, width float32, i int) ui.Box {
 		if row.Element.Clicked() || row.Selected() && g.list.Changed() {
 			locate()
 		}
-	}).Label(g.title + "列表").Height(0).Grow(1).MaxHeight(float32(len(g.rows) * 29))
-	scrollbars(box, g.title).Sideways().MinContentWidth(g.width)
+	}).Label(w.tr(g.title) + w.tr("列表")).Height(0).Grow(1).MaxHeight(float32(len(g.rows) * 29))
+	w.scrollbars(box, w.tr(g.title)).Sideways().MinContentWidth(g.width)
 	if g.width > width {
 		box.PadBottom(10).MaxHeight(float32(len(g.rows)*29 + 10))
 	}
@@ -505,7 +505,7 @@ func (w *workspace) stashRow(h *historyPage, row ui.ListRow, ref refRow, g *refG
 		ui.CurrentFrame().RequestRelayout()
 	}
 	ui.ContextMenu(row.Element, func(menu *ui.MenuItems) {
-		if menu.Item("查看贮藏详情").Icon(rightIcon).Clicked() {
+		if menu.Item(w.tr("查看贮藏详情")).Icon(rightIcon).Clicked() {
 			preview()
 		}
 		w.copyIDs(menu, ref.ID)

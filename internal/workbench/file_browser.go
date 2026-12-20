@@ -26,30 +26,30 @@ func snapshotLoader(repo string, changes []history.Change) *ui.EffectState[*chan
 
 func (p *detailPanel) fileBrowser(w *workspace, h *historyPage) {
 	heading().Children(func() {
-		title := fmt.Sprintf("更改了 %d 个文件", len(p.data.Files))
+		title := fmt.Sprintf(w.tr("更改了 %d 个文件"), len(p.data.Files))
 		if len(p.data.Files) == 0 {
-			title = "没有文件变更"
+			title = w.tr("没有文件变更")
 		}
 		ui.Text(title).FontSize(13).Color(secondary).Bold().Ellipsis()
 		ui.Spacer()
 		counts(p.data.Added, p.data.Deleted)
-		if tool("搜索变更文件", searchIcon, true).Size(24, 24).Tooltip("搜索文件路径和内容  Ctrl+Shift+F").Clicked() {
+		if tool(w.tr("搜索变更文件"), searchIcon, true).Size(24, 24).Tooltip(w.tr("搜索文件路径和内容  Ctrl+Shift+F")).Clicked() {
 			p.search.toggle()
 		}
 	})
 	if len(p.files.root.changes) > 0 {
-		p.fileStats()
+		p.fileStats(w)
 	}
 	p.fileControls(w)
 	ui.Divider()
 	source := p.files
 	if w.allFiles {
-		source = p.snapshotTree()
+		source = p.snapshotTree(w)
 		if source == nil {
 			return
 		}
 	}
-	tree := p.searchedFiles(source, w.allFiles)
+	tree := p.searchedFiles(w, source, w.allFiles)
 	if tree == nil || len(tree.leaves) == 0 {
 		return
 	}
@@ -66,7 +66,7 @@ func (p *detailPanel) fileBrowser(w *workspace, h *historyPage) {
 	})
 }
 
-func (p *detailPanel) snapshotTree() *changeTree {
+func (p *detailPanel) snapshotTree(w *workspace) *changeTree {
 	if p.allTree == nil && p.snapshotErr == nil {
 		ui.Effect(p.snapshot, p.key)
 		if tree, err, ok := p.snapshot.Take(); ok {
@@ -79,17 +79,17 @@ func (p *detailPanel) snapshotTree() *changeTree {
 	switch {
 	case p.snapshotErr != nil:
 		ui.Row().Pad(10).Gap(8).Items(ui.Center).Children(func() {
-			ui.Text("读取全部文件失败").Muted().OverflowTooltip(p.snapshotErr.Error())
-			if ui.Button("重试").Outline().Clicked() {
+			ui.Text(w.tr("读取全部文件失败")).Muted().OverflowTooltip(w.errorText(p.snapshotErr))
+			if ui.Button(w.tr("重试")).Outline().Clicked() {
 				p.snapshotErr = nil
 				p.key.attempt++
 				ui.CurrentFrame().RequestRelayout()
 			}
 		})
 	case p.allTree == nil:
-		ui.Text("正在读取全部文件…").Pad(12).Muted()
+		ui.Text(w.tr("正在读取全部文件…")).Pad(12).Muted()
 	case len(p.allTree.leaves) == 0:
-		ui.Text("该提交没有文件").Pad(12).Muted()
+		ui.Text(w.tr("该提交没有文件")).Pad(12).Muted()
 	default:
 		return p.allTree
 	}
@@ -106,14 +106,14 @@ func fileStat(key, label string) {
 	})
 }
 
-func (p *detailPanel) fileStats() {
+func (p *detailPanel) fileStats(w *workspace) {
 	ui.Flow().FillWidth().Shrink(0).PadX(12).PadY(5).Gap(10).LineGap(3).Items(ui.Center).Children(func() {
 		for _, key := range fileStatusOrder {
 			n := p.files.root.changes[key]
 			if n == 0 {
 				continue
 			}
-			fileStat(key, fmt.Sprintf("%d %s", n, fileIcons[key].label))
+			fileStat(key, fmt.Sprintf("%d %s", n, w.tr(fileIcons[key].label)))
 		}
 	})
 }
@@ -146,9 +146,9 @@ func (p *detailPanel) folderControl(w *workspace) {
 	if w.flatFiles || tree == nil || len(tree.folders) == 0 {
 		return
 	}
-	label := "全部折叠"
+	label := w.tr("全部折叠")
 	if tree.hasCollapsed {
-		label = "全部展开"
+		label = w.tr("全部展开")
 	}
 	if ui.Button(label).Ghost().Color(blue).FontSize(12).PadX(5).Height(26).Clicked() {
 		tree.setCollapsed(!tree.hasCollapsed)
@@ -158,18 +158,18 @@ func (p *detailPanel) folderControl(w *workspace) {
 
 func (p *detailPanel) fileControls(w *workspace) {
 	ui.Row().Height(34).Shrink(0).PadX(9).Gap(6).Items(ui.Center).Children(func() {
-		order, sortLabel := ascendingIcon, "按文件名降序排列"
+		order, sortLabel := ascendingIcon, w.tr("按文件名降序排列")
 		if w.filesDescending {
-			order, sortLabel = descendingIcon, "按文件名升序排列"
+			order, sortLabel = descendingIcon, w.tr("按文件名升序排列")
 		}
 		if tool(sortLabel, order, true).Size(30, 26).Clicked() {
 			w.filesDescending = !w.filesDescending
 			ui.CurrentFrame().RequestRelayout()
 		}
 		separator()
-		icon, label := treeIcon, "切换到列表视图"
+		icon, label := treeIcon, w.tr("切换到列表视图")
 		if w.flatFiles {
-			icon, label = listIcon, "切换到树形视图"
+			icon, label = listIcon, w.tr("切换到树形视图")
 		}
 		if tool(label, icon, true).Size(30, 26).Background(selectedBG).Color(blue).Clicked() {
 			w.flatFiles = !w.flatFiles
@@ -177,7 +177,7 @@ func (p *detailPanel) fileControls(w *workspace) {
 		}
 		p.folderControl(w)
 		ui.Spacer()
-		if ui.Checkbox(&w.allFiles, "查看全部文件").FontSize(12).Tooltip("显示所选提交中存在的全部文件").Changed() {
+		if ui.Checkbox(&w.allFiles, w.tr("查看全部文件")).FontSize(12).Tooltip(w.tr("显示所选提交中存在的全部文件")).Changed() {
 			p.search.key.id = ""
 			ui.CurrentFrame().RequestRelayout()
 		}

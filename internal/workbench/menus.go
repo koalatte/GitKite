@@ -19,7 +19,7 @@ func (h *historyPage) endComparison() {
 
 func (h *historyPage) compareMenu(w *workspace, m *ui.MenuItems, target, name string) {
 	head := w.nav.headID(h.commits)
-	if m.Item("与 HEAD 比较").Icon(branchIcon).Disabled(head == "" || head == target || target == "").Clicked() {
+	if m.Item(w.tr("与 HEAD 比较")).Icon(branchIcon).Disabled(head == "" || head == target || target == "").Clicked() {
 		w.commit.active = false
 		h.closeDiff()
 		h.comparison = &comparison{base: head, target: target, name: name, selection: h.selected().ID}
@@ -52,36 +52,36 @@ func (h *historyPage) jumpMenu(w *workspace, m *ui.MenuItems, label string, ids 
 }
 
 func (h *historyPage) commitMenu(w *workspace, m *ui.MenuItems, c history.Commit) {
-	if m.Item("查看提交详情").Icon(rightIcon).Clicked() {
+	if m.Item(w.tr("查看提交详情")).Icon(rightIcon).Clicked() {
 		w.hideDetail = false
 		h.locate(c.ID, w)
 		h.panel.showMetadata = true
 	}
 	h.compareMenu(w, m, c.ID, shortID(c.ID))
-	h.jumpMenu(w, m, "跳转到父提交", c.Parents)
-	h.jumpMenu(w, m, "跳转到子提交", h.children[c.ID])
+	h.jumpMenu(w, m, w.tr("跳转到父提交"), c.Parents)
+	h.jumpMenu(w, m, w.tr("跳转到子提交"), h.children[c.ID])
 	m.Separator()
 	w.copyIDs(m, c.ID)
-	if m.Item("复制提交说明").Clicked() {
+	if m.Item(w.tr("复制提交说明")).Clicked() {
 		w.copyText(c.Subject)
 	}
-	if c.Author != "" && m.Item("复制作者").Clicked() {
+	if c.Author != "" && m.Item(w.tr("复制作者")).Clicked() {
 		w.copyText(c.Author)
 	}
-	if c.Email != "" && m.Item("复制邮箱").Clicked() {
+	if c.Email != "" && m.Item(w.tr("复制邮箱")).Clicked() {
 		w.copyText(c.Email)
 	}
-	if c.Refs != "" && m.Item("复制引用列表").Clicked() {
+	if c.Refs != "" && m.Item(w.tr("复制引用列表")).Clicked() {
 		w.copyText(c.Refs)
 	}
 	w.avatarMenu(m, c.Email)
 }
 
 func (w *workspace) copyIDs(m *ui.MenuItems, id string) {
-	if m.Item("复制提交 ID").Icon(copyIcon).Clicked() {
+	if m.Item(w.tr("复制提交 ID")).Icon(copyIcon).Clicked() {
 		w.copyText(id)
 	}
-	if m.Item("复制短 ID").Description(shortID(id)).Clicked() {
+	if m.Item(w.tr("复制短 ID")).Description(shortID(id)).Clicked() {
 		w.copyText(shortID(id))
 	}
 }

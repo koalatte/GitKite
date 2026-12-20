@@ -118,10 +118,10 @@ func (w *workspace) saveSession() {
 		err = saveConfig(file, data)
 	}
 	if err != nil {
-		w.notice = sessionSaveError + err.Error()
+		w.notice = w.tr(sessionSaveError) + err.Error()
 		return
 	}
-	if strings.HasPrefix(w.notice, sessionSaveError) {
+	if strings.HasPrefix(w.notice, w.tr(sessionSaveError)) {
 		w.notice = ""
 	}
 }

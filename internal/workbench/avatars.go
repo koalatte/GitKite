@@ -126,20 +126,20 @@ func (w *workspace) avatarMenu(m *ui.MenuItems, email string) {
 	}
 	m.Separator()
 	source := ""
-	if m.Item("设置作者头像").Clicked() {
-		files, err := app.OpenFiles(app.OpenFileOptions{Title: "选择作者头像", Filters: []app.FileFilter{{Name: "PNG / JPEG", Pattern: "*.png;*.jpg;*.jpeg"}}})
+	if m.Item(w.tr("设置作者头像")).Clicked() {
+		files, err := app.OpenFiles(app.OpenFileOptions{Title: w.tr("选择作者头像"), Filters: []app.FileFilter{{Name: "PNG / JPEG", Pattern: "*.png;*.jpg;*.jpeg"}}})
 		if err != nil || len(files) == 0 {
 			if err != nil && !errors.Is(err, app.ErrCanceled) {
-				w.messages.Show("无法选择头像", err.Error(), ui.ToastError)
+				w.messages.Show(w.tr("无法选择头像"), w.errorText(err), ui.ToastError)
 			}
 			return
 		}
 		source = files[0]
-	} else if w.avatars.images[w.avatars.path(email)].Width == 0 || !m.Item("移除作者头像").Clicked() {
+	} else if w.avatars.images[w.avatars.path(email)].Width == 0 || !m.Item(w.tr("移除作者头像")).Clicked() {
 		return
 	}
 	if err := w.avatars.set(email, source); err != nil {
-		w.messages.Show("无法更新头像", err.Error(), ui.ToastError)
+		w.messages.Show(w.tr("无法更新头像"), w.errorText(err), ui.ToastError)
 	}
 }
 

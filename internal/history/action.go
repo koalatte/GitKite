@@ -23,6 +23,7 @@ type Action struct {
 type Preview struct {
 	Action
 	Head, Branch, Target, Remote, Ref, Summary string
+	details                                    string
 	work, index, address                       [32]byte
 	create                                     bool
 }
@@ -42,7 +43,7 @@ func (a Action) git(ctx context.Context, args ...string) (string, error) {
 	}
 	// Remote diagnostics can contain URLs with credentials.
 	if err != nil {
-		return "", fmt.Errorf("git %s 执行失败", args[0])
+		return "", messageError("git %s 执行失败", args[0])
 	}
 	return strings.TrimSuffix(string(data), "\n"), nil
 }
@@ -136,7 +137,6 @@ func (a Action) Preview(ctx context.Context) (Preview, error) {
 		if err != nil || p.Target != a.Selected {
 			return p, errors.New("所选提交已失效")
 		}
-		p.Summary = "从 " + p.Target[:8] + " 创建分支 " + a.Name + "，保留当前检出点。"
 	case "Stash", "Pop", "Pull", "Push":
 		if err := p.prepare(ctx); err != nil {
 			return p, err
@@ -144,7 +144,34 @@ func (a Action) Preview(ctx context.Context) (Preview, error) {
 	default:
 		return p, errors.New("未知操作")
 	}
+	p.Summary = p.Describe(func(s string) string { return s })
 	return p, nil
+}
+
+// Describe formats the preview without translating Git output or changing
+// the snapshot compared by Execute.
+func (p Preview) Describe(tr func(string) string) string {
+	switch p.Kind {
+	case "Branch":
+		return fmt.Sprintf(tr("从 %s 创建分支 %s，保留当前检出点。"), p.Target[:8], p.Name)
+	case "Switch":
+		if p.create {
+			return fmt.Sprintf(tr("创建并切换到本地分支 %s  %s\n跟踪 %s"), p.Name, p.Target[:8], p.Upstream)
+		}
+		summary := fmt.Sprintf(tr("切换到本地分支 %s  %s"), p.Name, p.Target[:8])
+		if p.Upstream != "" {
+			summary += fmt.Sprintf(tr("\n跟踪 %s  %s，保留本地提交。"), p.Upstream, p.Selected[:8])
+		}
+		return summary
+	case "Pop":
+		return fmt.Sprintf(tr("恢复最新贮藏 %s，成功后移除该条目。\n"), p.Target[:8]) + p.details
+	case "Stash":
+		return tr("贮藏暂存区和工作区的已跟踪变更，保留未跟踪文件。\n") + p.details
+	case "Pull":
+		return p.details + tr("\n仅允许快进更新。")
+	default:
+		return p.details
+	}
 }
 
 func (p *Preview) prepare(ctx context.Context) error {
@@ -168,7 +195,7 @@ func (p *Preview) prepare(ctx context.Context) error {
 			if err != nil {
 				return err
 			}
-			p.Summary = "恢复最新贮藏 " + p.Target[:8] + "，成功后移除该条目。\n" + summary
+			p.details = summary
 			return nil
 		}
 		if status == "" {
@@ -178,7 +205,7 @@ func (p *Preview) prepare(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		p.Summary = "贮藏暂存区和工作区的已跟踪变更，保留未跟踪文件。\n" + stats
+		p.details = stats
 		return nil
 	}
 	if p.Branch == "" {
@@ -214,7 +241,7 @@ func (p *Preview) prepare(ctx context.Context) error {
 	local := p.Branch + "  " + p.Head[:8]
 	remote := p.Remote + "/" + strings.TrimPrefix(p.Ref, "refs/heads/") + "  " + p.Target[:8]
 	if p.Kind == "Pull" {
-		p.Summary = remote + " → " + local + "\n仅允许快进更新。"
+		p.details = remote + " → " + local
 		return nil
 	}
 	if _, err := p.git(ctx, "merge-base", "--is-ancestor", p.Target, p.Head); err != nil {
@@ -224,7 +251,7 @@ func (p *Preview) prepare(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	p.Summary = local + " → " + remote + "\n" + commits
+	p.details = local + " → " + remote + "\n" + commits
 	return nil
 }
 
@@ -302,11 +329,11 @@ func (p Preview) Execute(ctx context.Context) error {
 		if p.Upstream != "" {
 			upstream, err := p.git(verify, "rev-parse", "--symbolic-full-name", "@{upstream}")
 			if err != nil || upstream != p.Ref {
-				return errors.New("已切换到 " + p.Name + "，请核对上游分支")
+				return messageError("已切换到 %s，请核对上游分支", p.Name)
 			}
 		}
 		if runErr != nil {
-			return errors.New("已切换到 " + p.Name + "，Git 报告错误，请核对工作区和检出钩子")
+			return messageError("已切换到 %s，Git 报告错误，请核对工作区和检出钩子", p.Name)
 		}
 		return nil
 	case "Branch":
@@ -325,7 +352,7 @@ func (p Preview) Execute(ctx context.Context) error {
 		return nil
 	}
 	if runErr != nil {
-		return fmt.Errorf("%s 失败，请核对工作区、引用和 Git 操作进度", p.Kind)
+		return messageError("%s 失败，请核对工作区、引用和 Git 操作进度", p.Kind)
 	}
 	if (p.Kind == "Stash" || p.Kind == "Pop") && actual != p.Target {
 		return nil

@@ -128,12 +128,12 @@ func (s *columnSettings) divider(label string, preferred *float32, value, minimu
 func (h *historyPage) header(w *workspace, c columnWidths, width float32) {
 	s := &w.columns
 	options := func(menu *ui.MenuItems) {
-		s.options(menu)
+		s.options(w, menu)
 		menu.Separator()
 		for _, item := range []struct {
 			label string
 			order history.Order
-		}{{"时间优先", history.DateOrder}, {"拓扑优先", history.TopoOrder}} {
+		}{{w.tr("时间优先"), history.DateOrder}, {w.tr("拓扑优先"), history.TopoOrder}} {
 			active := w.current.order == item.order
 			if menu.Item(item.label).Checked(active).Disabled(w.writing).Clicked() && !active {
 				id := h.selected().ID
@@ -147,50 +147,50 @@ func (h *historyPage) header(w *workspace, c columnWidths, width float32) {
 	extra := width - c.occupied() - s.minimumMessage()
 	ui.Key("提交历史表头")
 	header := heading().PadLeft(historyLeft).PadRight(headerRight).Gap(0).
-		HitWith(ui.ID(), "提交历史表头", gfx.HitOptions{Role: gfx.RoleColumnHeader})
+		HitWith(ui.ID(), w.tr("提交历史表头"), gfx.HitOptions{Role: gfx.RoleColumnHeader})
 	header.Children(func() {
 		if c.refs > 0 {
-			ui.Text("分支 / 标签").Width(c.refs).Shrink(0).FontSize(12).Color(secondary).Ellipsis()
-			s.divider("调整分支标签列宽", &s.preferred.refs, c.refs, 60, extra, 1, options)
+			ui.Text(w.tr("分支 / 标签")).Width(c.refs).Shrink(0).FontSize(12).Color(secondary).Ellipsis()
+			s.divider(w.tr("调整分支标签列宽"), &s.preferred.refs, c.refs, 60, extra, 1, options)
 		}
 		if c.graph > 0 {
-			ui.Text("提交图").Width(c.graph).Shrink(0).FontSize(12).Color(secondary)
-			s.divider("调整提交图列宽", &s.preferred.graph, c.graph, 44, extra, 1, options)
+			ui.Text(w.tr("提交图")).Width(c.graph).Shrink(0).FontSize(12).Color(secondary)
+			s.divider(w.tr("调整提交图列宽"), &s.preferred.graph, c.graph, 44, extra, 1, options)
 		}
 		if s.hideMessage {
 			ui.Spacer()
 		} else {
-			ui.Text("提交信息").Width(0).Grow(1).Ellipsis().FontSize(12).Color(secondary)
+			ui.Text(w.tr("提交信息")).Width(0).Grow(1).Ellipsis().FontSize(12).Color(secondary)
 		}
 		if c.author > 0 {
-			s.divider("调整作者列宽", &s.preferred.author, c.author, 55, extra, -1, options)
-			ui.Text("作者").Width(c.author).Shrink(0).FontSize(12).Color(secondary)
+			s.divider(w.tr("调整作者列宽"), &s.preferred.author, c.author, 55, extra, -1, options)
+			ui.Text(w.tr("作者")).Width(c.author).Shrink(0).FontSize(12).Color(secondary)
 		}
 		if c.date > 0 {
-			s.divider("调整时间列宽", &s.preferred.date, c.date, 68, extra, -1, options)
-			ui.Text("时间").Width(c.date).Shrink(0).FontSize(12).Color(secondary)
+			s.divider(w.tr("调整时间列宽"), &s.preferred.date, c.date, 68, extra, -1, options)
+			ui.Text(w.tr("时间")).Width(c.date).Shrink(0).FontSize(12).Color(secondary)
 		}
 		if c.sha > 0 {
-			s.divider("调整 SHA 列宽", &s.preferred.sha, c.sha, 58, extra, -1, options)
+			s.divider(w.tr("调整 SHA 列宽"), &s.preferred.sha, c.sha, 58, extra, -1, options)
 			ui.Text("SHA").Width(c.sha).Shrink(0).FontSize(12).Color(secondary)
 		}
 		ui.Row().Width(headerGap).Shrink(0)
-		if tool("搜索提交信息", searchIcon, true).Size(headerButton, headerButton).Tooltip("搜索提交信息或作者  Ctrl+F").Clicked() {
+		if tool(w.tr("搜索提交信息"), searchIcon, true).Size(headerButton, headerButton).Tooltip(w.tr("搜索提交信息或作者  Ctrl+F")).Clicked() {
 			h.search.toggle()
 		}
 	})
 	ui.ContextMenu(header, options)
 }
 
-func (s *columnSettings) options(menu *ui.MenuItems) {
+func (s *columnSettings) options(w *workspace, menu *ui.MenuItems) {
 	columns := []struct {
 		label   string
 		flag    *bool
 		visible bool
 	}{
-		{"分支 / 标签", &s.hideRefs, !s.hideRefs}, {"提交图", &s.hideGraph, !s.hideGraph},
-		{"提交信息", &s.hideMessage, !s.hideMessage}, {"作者", &s.showAuthor, s.showAuthor},
-		{"时间", &s.showDate, s.showDate}, {"SHA", &s.showSHA, s.showSHA},
+		{w.tr("分支 / 标签"), &s.hideRefs, !s.hideRefs}, {w.tr("提交图"), &s.hideGraph, !s.hideGraph},
+		{w.tr("提交信息"), &s.hideMessage, !s.hideMessage}, {w.tr("作者"), &s.showAuthor, s.showAuthor},
+		{w.tr("时间"), &s.showDate, s.showDate}, {"SHA", &s.showSHA, s.showSHA},
 	}
 	count := 0
 	for _, col := range columns {
@@ -205,7 +205,7 @@ func (s *columnSettings) options(menu *ui.MenuItems) {
 		}
 	}
 	menu.Separator()
-	if menu.Item("恢复默认列").Clicked() {
+	if menu.Item(w.tr("恢复默认列")).Clicked() {
 		*s = columnSettings{}
 		ui.CurrentFrame().RequestRelayout()
 	}

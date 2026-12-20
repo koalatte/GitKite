@@ -211,7 +211,7 @@ func TestDiffRejectsStaleResults(t *testing.T) {
 		if ui.Button("switch").Clicked() {
 			h.openDiff("id", history.Change{Path: "two"})
 		}
-		h.diffContent(660, w.activation)
+		h.diffContent(w, 660)
 	}
 	s := openSession(t, w)
 	select {

@@ -33,6 +33,8 @@ type folderRequest struct {
 
 type workspace struct {
 	settingsOpen bool
+	avatarSwitch bool
+	english      bool
 	wheel        historyWheel
 	clone        *cloneDialog
 	writing      bool
@@ -122,6 +124,8 @@ func (w *workspace) windowConfig(page *ui.Page) app.Config {
 func newWorkspace(path, version, file string) *workspace {
 	w := &workspace{version: version, recentFile: file}
 	if file != "" {
+		language, _ := os.ReadFile(w.languageFile())
+		w.english = string(language) == "en"
 		w.avatars.dir = filepath.Join(filepath.Dir(file), "avatars")
 	}
 	w.avatars.load()
@@ -191,12 +195,12 @@ func (w *workspace) setRecent(paths []string) {
 			err = saveConfig(w.recentFile, data)
 		}
 		if err != nil {
-			w.notice = recentSaveError + err.Error()
+			w.notice = w.tr(recentSaveError) + w.errorText(err)
 			return
 		}
 	}
 	w.recent = paths
-	if w.notice == "" || strings.HasPrefix(w.notice, recentSaveError) {
+	if w.notice == "" || strings.HasPrefix(w.notice, w.tr(recentSaveError)) {
 		w.notice = ""
 	}
 }
@@ -307,7 +311,7 @@ func (w *workspace) cycle(step int) {
 func (w *workspace) open(path string) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
-		w.notice = err.Error()
+		w.notice = w.errorText(err)
 		return
 	}
 	for _, tab := range w.tabs {
@@ -345,9 +349,9 @@ func (w *workspace) reload(id string) {
 
 func (w *workspace) choose() {
 	if w.choosing == nil && !w.writing {
-		title := "选择本地 Git 仓库"
+		title := w.tr("选择本地 Git 仓库")
 		if w.clone != nil {
-			title = "选择克隆目标目录"
+			title = w.tr("选择克隆目标目录")
 		}
 		w.choosing = &folderRequest{tabID: w.id, activation: w.activation, current: w.current, clone: w.clone, title: title}
 	}
@@ -374,7 +378,7 @@ func (w *workspace) updateChoice() {
 		}
 		ui.CurrentFrame().RequestRelayout()
 	} else if err != nil {
-		w.notice = err.Error()
+		w.notice = w.errorText(err)
 	} else if path != "" {
 		w.open(path)
 	}
@@ -397,7 +401,7 @@ func (w *workspace) config() app.Config {
 				if len(e.Paths) == 1 {
 					w.open(e.Paths[0])
 				} else {
-					w.notice = "请拖入一个仓库文件夹。"
+					w.notice = w.tr("请拖入一个仓库文件夹。")
 				}
 			}
 			return gfx.EventResult{Handled: true, Repaint: e.Phase == gfx.FileDropDrop}
@@ -422,12 +426,12 @@ func (w *workspace) update() {
 	w.restoring = false
 	if err != nil {
 		w.offerInit = errors.Is(err, history.ErrNotRepository) && !restoring && !w.opened
-		w.problem = err.Error()
+		w.problem = w.errorText(err)
 		if errors.Is(err, context.DeadlineExceeded) {
-			w.problem = "读取超时，请检查仓库路径后重试。"
+			w.problem = w.tr("读取超时，请检查仓库路径后重试。")
 		}
 		if restoring {
-			message := "无法恢复上次的仓库 " + w.name() + "。" + w.problem
+			message := w.tr("无法恢复上次的仓库 ") + w.tabName(w.projectTab) + w.tr("。") + w.problem
 			w.closeTab(w.projectTab)
 			if w.current.path != "" {
 				w.restoring = w.loading && !w.opened

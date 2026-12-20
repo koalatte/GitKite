@@ -3,7 +3,6 @@ package history
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"strings"
@@ -33,7 +32,6 @@ func (p *Preview) prepareSwitch(ctx context.Context) error {
 	if info == "" && p.Upstream != "" {
 		p.create = true
 		p.Target = p.Selected
-		p.Summary = "创建并切换到本地分支 " + p.Name + "  " + p.Target[:8] + "\n跟踪 " + p.Upstream
 	} else {
 		fields := strings.Split(info, "\x00")
 		if len(fields) != 5 || fields[0] != local || len(fields[1]) < 8 || fields[3] != "" {
@@ -44,17 +42,13 @@ func (p *Preview) prepareSwitch(ctx context.Context) error {
 			return errors.New("本地分支已变化，请刷新仓库后重试")
 		}
 		if p.Upstream != "" && fields[2] != p.Ref {
-			return fmt.Errorf("本地分支 %s 已存在且未跟踪 %s，请换一个本地分支名", p.Name, p.Upstream)
+			return messageError("本地分支 %s 已存在且未跟踪 %s，请换一个本地分支名", p.Name, p.Upstream)
 		}
 		if p.Name == p.Branch {
-			return errors.New("当前已在分支 " + p.Name)
+			return messageError("当前已在分支 %s", p.Name)
 		}
 		if fields[4] != "" {
-			return errors.New("分支已在其他工作树检出：" + fields[4])
-		}
-		p.Summary = "切换到本地分支 " + p.Name + "  " + p.Target[:8]
-		if p.Upstream != "" {
-			p.Summary += "\n跟踪 " + p.Upstream + "  " + p.Selected[:8] + "，保留本地提交。"
+			return messageError("分支已在其他工作树检出：%s", fields[4])
 		}
 	}
 	return p.checkSwitchFiles(ctx)
@@ -69,7 +63,7 @@ func (p Preview) checkSwitchFiles(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return errors.New("切换检查失败，请先提交、贮藏或移走冲突文件。\n" + strings.TrimSpace(string(out)))
+		return messageError("切换检查失败，请先提交、贮藏或移走冲突文件。\n%s", strings.TrimSpace(string(out)))
 	}
 	return nil
 }

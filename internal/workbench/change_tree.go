@@ -223,28 +223,28 @@ func (t *changeTree) view(w *workspace, open func(history.Change)) {
 			if t.flat {
 				pad = 10
 			}
-			row := ui.Row().Hit(ui.ID(), "文件 "+n.file.Path).FillHeight().PadLeft(pad).Gap(5).Items(ui.Center).Grow(1)
-			row.Children(func() { fileRow(*n.file, t.flat, row) })
+			row := ui.Row().Hit(ui.ID(), w.tr("文件 ")+n.file.Path).FillHeight().PadLeft(pad).Gap(5).Items(ui.Center).Grow(1)
+			row.Children(func() { w.fileRow(*n.file, t.flat, row) })
 			choose := func() { t.selected = n; open(*n.file) }
 			if row.Clicked() {
 				choose()
 			}
 			ui.ContextMenu(row, func(m *ui.MenuItems) {
-				label := "查看文件差异"
+				label := w.tr("查看文件差异")
 				if n.file.ObjectID != "" {
-					label = "查看文件内容"
+					label = w.tr("查看文件内容")
 				}
 				if m.Item(label).Icon(rightIcon).Clicked() {
 					choose()
 				}
 				m.Separator()
-				if m.Item("复制相对路径").Icon(copyIcon).Clicked() {
+				if m.Item(w.tr("复制相对路径")).Icon(copyIcon).Clicked() {
 					w.copyText(n.file.Path)
 				}
-				if m.Item("复制文件名").Clicked() {
+				if m.Item(w.tr("复制文件名")).Clicked() {
 					w.copyText(n.name)
 				}
-				if n.file.OldPath != "" && m.Item("复制原路径").Clicked() {
+				if n.file.OldPath != "" && m.Item(w.tr("复制原路径")).Clicked() {
 					w.copyText(n.file.OldPath)
 				}
 			})
@@ -262,8 +262,8 @@ func (t *changeTree) view(w *workspace, open func(history.Change)) {
 		}
 		ui.Spacer()
 		ui.Text(strconv.Itoa(n.count)).FontSize(11).Color(subtle).Shrink(0)
-	}).Label("变更文件").Grow(1).PadRight(10).PadBottom(10)
-	scrollbars(area, "变更文件").Sideways().MinContentWidth(t.width)
+	}).Label(w.tr("变更文件")).Grow(1).PadRight(10).PadBottom(10)
+	w.scrollbars(area, w.tr("变更文件")).Sideways().MinContentWidth(t.width)
 	t.scroll.track(area, w.activation)
 	i, ok := t.state.Toggled()
 	if !ok {

@@ -98,8 +98,8 @@ func (w *historyWheel) advance(page *ui.Page) {
 	canvas.RequestFrame()
 }
 
-func scrollbars(area ui.Box, label string) ui.Box {
-	return area.AlwaysScrollbars().ScrollbarSize(10).ScrollbarLabels(label+"垂直滚动条", label+"水平滚动条")
+func (w *workspace) scrollbars(area ui.Box, label string) ui.Box {
+	return area.AlwaysScrollbars().ScrollbarSize(10).ScrollbarLabels(label+w.tr("垂直滚动条"), label+w.tr("水平滚动条"))
 }
 
 // Viva releases scroll areas when their view disappears. Store only the offsets.

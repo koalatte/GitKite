@@ -41,33 +41,33 @@ func newContentSearch(repo string) contentSearch {
 	})}
 }
 
-func (s *contentSearch) field(all bool) {
+func (s *contentSearch) field(w *workspace, all bool) {
 	ui.Row().Height(38).Shrink(0).PadX(8).Gap(4).Items(ui.Center).Children(func() {
-		placeholder := "文件路径或增删行内容"
+		placeholder := w.tr("文件路径或增删行内容")
 		if all {
-			placeholder = "全部文件路径或文件内容"
+			placeholder = w.tr("全部文件路径或文件内容")
 		}
-		field := ui.TextField(&s.query, "搜索提交内容", placeholder).Icon(searchIcon).Width(0).Grow(1).Height(29).FontSize(12)
+		field := ui.TextField(&s.query, w.tr("搜索提交内容"), placeholder).Icon(searchIcon).Width(0).Grow(1).Height(29).FontSize(12)
 		if s.focus {
 			field.RequestFocus()
 			s.focus = false
 		}
 		if s.query != "" {
-			field.Action(closeIcon, "清除内容搜索")
+			field.Action(closeIcon, w.tr("清除内容搜索"))
 			if field.ActionClicked() {
 				s.query = ""
 			}
 		}
-		if field.Shortcut(0, "escape") || tool("关闭内容搜索", closeIcon, true).Size(23, 23).Clicked() {
+		if field.Shortcut(0, "escape") || tool(w.tr("关闭内容搜索"), closeIcon, true).Size(23, 23).Clicked() {
 			s.toggle()
 		}
 	})
 }
 
-func (p *detailPanel) searchedFiles(source *changeTree, all bool) *changeTree {
+func (p *detailPanel) searchedFiles(w *workspace, source *changeTree, all bool) *changeTree {
 	s := &p.search
 	if s.open {
-		s.field(all)
+		s.field(w, all)
 	}
 	query := strings.TrimSpace(s.query)
 	if query == "" {
@@ -96,18 +96,18 @@ func (p *detailPanel) searchedFiles(source *changeTree, all bool) *changeTree {
 		}
 	}
 	if !s.ready {
-		ui.Text("正在搜索文件…").Pad(10).Muted()
+		ui.Text(w.tr("正在搜索文件…")).Pad(10).Muted()
 		return nil
 	}
 	ui.Row().PadX(12).Height(24).Shrink(0).Items(ui.Center).Children(func() {
 		if s.err != nil {
-			ui.Text("内容搜索失败，仅显示路径匹配").FontSize(12).Color(amber).Ellipsis()
-			if ui.Button("重试搜索").Ghost().Height(22).Clicked() {
+			ui.Text(w.tr("内容搜索失败，仅显示路径匹配")).FontSize(12).Color(amber).Ellipsis()
+			if ui.Button(w.tr("重试搜索")).Ghost().Height(22).Clicked() {
 				s.key.sequence++
 				s.ready = false
 			}
 		} else {
-			ui.Text(fmt.Sprintf("匹配 %d 个文件", len(s.results.leaves))).FontSize(12).Muted()
+			ui.Text(fmt.Sprintf(w.tr("匹配 %d 个文件"), len(s.results.leaves))).FontSize(12).Muted()
 		}
 	})
 	if len(s.results.leaves) == 0 {

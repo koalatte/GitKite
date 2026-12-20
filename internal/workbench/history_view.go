@@ -91,7 +91,7 @@ func (h *historyPage) locate(id string, w *workspace) {
 			ui.CurrentFrame().RequestRelayout()
 			return
 		}
-		w.messages.Show("目标超出已加载范围", "", ui.ToastInfo)
+		w.messages.Show(w.tr("目标超出已加载范围"), "", ui.ToastInfo)
 		return
 	}
 	w.commit.active = false
@@ -154,7 +154,7 @@ func (h *historyPage) view(w *workspace) {
 			}
 			side := min(w.leftSplit.Pos, width-handleWidth-remaining)
 			ui.Column().Width(side).FillHeight().Shrink(0).Background(panelBG).Children(func() { w.sidebar(h, side) })
-			w.leftSplit.divider("调整左栏宽度", minSidebarWidth, remaining,
+			w.leftSplit.divider(w.tr("调整左栏宽度"), minSidebarWidth, remaining,
 				func(x float32) bool { return x <= minSidebarWidth },
 				func() { w.nav.setVisible(bounds.Width, false) })
 			width -= side + handleWidth
@@ -190,9 +190,9 @@ func (h *historyPage) content(w *workspace, width float32, stacked bool) {
 			}
 			if h.diff.key.id != "" {
 				w.wheel = historyWheel{}
-				h.diffContent(listWidth, w.activation)
+				h.diffContent(w, listWidth)
 			} else if len(h.commits) == 0 {
-				ui.Column().Grow(1).Center().Children(func() { ui.Text("仓库还没有提交").Muted() })
+				ui.Column().Grow(1).Center().Children(func() { ui.Text(w.tr("仓库还没有提交")).Muted() })
 			} else {
 				h.historyList(w, listWidth)
 			}
@@ -220,9 +220,9 @@ func (h *historyPage) content(w *workspace, width float32, stacked bool) {
 			} else if h.panel != nil {
 				minPanel = headerHeight + minMetadataHeight + handleWidth + h.panel.fileAreaHeight() + 1
 			}
-			ui.Splitter(&w.stackSplit).Label("调整历史与详情高度").SplitterThickness(handleWidth).Mins(minList, minPanel)
+			ui.Splitter(&w.stackSplit).Label(w.tr("调整历史与详情高度")).SplitterThickness(handleWidth).Mins(minList, minPanel)
 		} else {
-			w.rightSplit.divider("调整详情宽度", minHistoryWidth, minDetailWidth,
+			w.rightSplit.divider(w.tr("调整详情宽度"), minHistoryWidth, minDetailWidth,
 				func(x float32) bool { return x >= h.bounds.Width-minDetailWidth },
 				func() {
 					if len(h.commits) > 0 {
@@ -267,7 +267,7 @@ func (h *historyPage) historyList(w *workspace, width float32) {
 			left += columns.refs + 8
 		}
 		ui.Row().Height(12).PadLeft(left).Shrink(0).Children(func() {
-			h.laneBar.view("提交图水平滚动条", columns.graph, &h.first, count, h.lanes)
+			h.laneBar.view(w.tr("提交图水平滚动条"), columns.graph, &h.first, count, h.lanes)
 		})
 	}
 }
@@ -322,19 +322,19 @@ func (h *historyPage) historyRows(w *workspace, columns columnWidths, width floa
 			ui.Text(c.Author).Width(columns.author).Shrink(0).Ellipsis().FontSize(12).Muted()
 		}
 		if columns.date > 0 {
-			ui.Text(strings.Replace(c.Date, today+" ", "今天  ", 1)).Width(columns.date).Shrink(0).FontSize(12).Muted()
+			ui.Text(strings.Replace(c.Date, today+" ", w.tr("今天  "), 1)).Width(columns.date).Shrink(0).FontSize(12).Muted()
 		}
 		if columns.sha > 0 {
 			ui.Text(shortID(c.ID)).Width(columns.sha).Shrink(0).Mono().FontSize(12).Color(blue).OverflowTooltip(c.ID)
 		}
 		ui.ContextMenu(r.Element, func(menu *ui.MenuItems) { h.commitMenu(w, menu, c) })
-	}).Label("提交历史").Grow(1)
-	scrollbars(area, "提交历史")
+	}).Label(w.tr("提交历史")).Grow(1)
+	w.scrollbars(area, w.tr("提交历史"))
 	h.scroll.track(area, w.activation)
 	state := area.ScrollState()
 	w.wheel.area = state.ID
 	if state.Offset >= rowHeight {
-		button := ui.Button("回到顶部").Absolute().Self(ui.Center).Top(8).
+		button := ui.Button(w.tr("回到顶部")).Absolute().Self(ui.Center).Top(8).
 			Icon(backToTopIcon).Height(28).PadX(12).Gap(5).FontSize(13).Radius(14).
 			Background(gfx.RGB24(0x0969c7)).Color(gfx.RGB24(0xffffff)).Shadow(gfx.ShadowSM).
 			Hover(ui.Look{}.Background(gfx.RGB24(0x1379dc))).Pressed(ui.Look{}.Background(gfx.RGB24(0x0858a6)))
@@ -416,7 +416,7 @@ func (b referenceBadge) view(refs string, accent gfx.Color, width float32) {
 func (h *historyPage) statusbar(w *workspace) {
 	ui.Divider()
 	ui.Row().Height(28).Shrink(0).PadX(12).Items(ui.Center).Gap(7).Background(headerBG).Children(func() {
-		ui.Text(h.paging.progress(len(h.commits))).FontSize(12).Color(secondary).Shrink(0)
+		ui.Text(h.paging.progress(w, len(h.commits))).FontSize(12).Color(secondary).Shrink(0)
 		h.pageControls(w)
 		if h.bounds.Width >= 780 {
 			separator()
@@ -425,9 +425,9 @@ func (h *historyPage) statusbar(w *workspace) {
 			ui.Spacer()
 		}
 		if h.diff.key.id != "" {
-			ui.Text("Esc  返回历史").Muted().FontSize(12)
+			ui.Text(w.tr("Esc  返回历史")).Muted().FontSize(12)
 		} else if !w.columns.hideGraph && h.count < h.lanes {
-			ui.Text(fmt.Sprintf("轨道 %d–%d / %d", h.first+1, h.first+h.count, h.lanes)).FontSize(12).Muted()
+			ui.Text(fmt.Sprintf(w.tr("轨道 %d–%d / %d"), h.first+1, h.first+h.count, h.lanes)).FontSize(12).Muted()
 		}
 	})
 }

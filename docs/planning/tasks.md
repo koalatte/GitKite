@@ -36,6 +36,9 @@
 
 | 编号 | 交付范围 | 验证结果与证据 |
 | --- | --- | --- |
+| GK-048 | [FR-001](../product/PRD.md#fr-001-主页与仓库管理) 原生工作台切换简体中文和 English，保存语言偏好。依赖 GK-047 | TestLanguageSettings、TestSettingsSaveFailure、TestEnglishDiagnostics 通过。Windows 106 DPI 实测切换语言、重启进入英文工作台和 597 × 564 像素窄窗提示。 |
+| GK-047 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) 标题栏设置、头像开关与 GitHub 作者匹配。依赖 GK-029 | TestGitHubCommitAvatar 修复前查询次数为 0，修复后为 1，TestOnlineAvatars 通过。Windows 106 DPI、1236 × 817 像素核对 GitKite 仓库作者头像在历史与详情均可见。 |
+| GK-046 | [FR-001](../product/PRD.md#fr-001-主页与仓库管理) 主页打开本地仓库、普通目录确认初始化、指定目标目录克隆。依赖 GK-001 | TestRepositoryCreation、TestCloneRepository、TestInitializeFolder、TestHomeAndChooseFolder 通过。临时仓库复测拒绝和确认、非空目录重试、克隆后 HEAD 一致。Windows 106 DPI 核对主页、克隆窗口和初始化提示。 |
 | GK-045 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) 提交图慢拨精确定位，快速同向连拨增加步长，松手平稳减速，反向和直接输入清除加速。依赖 GK-044 | TestHistoryWheel、TestHistoryWheelAcceleration 连续三轮通过。普通滚轮 5 格按间隔从 180 ms 缩至 15 ms，距离从 240 增至 534 逻辑像素。Windows 1120 × 740、96 DPI 核对跨页续读和保留选择。[测试记录](../quality/performance.md#gk-045-滚轮加速与阻尼) |
 | GK-044 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) 提交历史普通滚轮分帧平滑移动，连续滚动累计距离，反向立即响应，点击和定位中止动画，精细输入直接跟随。依赖 GK-009 | TestHistoryWheel、TestHistoryBackToTop、TestScrollBeyondFirstPage、TestTabsAndScrollbars 和完整检查通过。Windows 1120 × 740、96 DPI，连续 20 格滚轮的有效更新由 20 帧增至 247 帧。[测试记录](../quality/performance.md#gk-044-提交图滚轮) |
 | GK-010 | [NFR-001](../product/PRD.md#质量要求) 十万条历史的跨页合并、大文件切换及 Windows 发布版首屏、内存、CPU 和帧耗时。依赖 GK-008、GK-009 | 21011c7 逐行比对 200 个合并所在的完整历史，十轮差异预览通过。热启动中位数 318.18 ms，末轮静置私有工作集 153.24 MB，空闲 CPU 0.025%。发布参数定速补测 99.75 FPS，帧间隔 P95 为 14.20 ms。[超预算项、测量口径与原始数据](../quality/performance.md#gk-010-windows-21011c7) |

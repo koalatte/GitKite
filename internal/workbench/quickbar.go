@@ -91,36 +91,36 @@ func (q *quickBar) load(file string) {
 func (q *quickBar) edit() { q.draft = slices.Clone(q.items); q.editing = true }
 
 func (q *quickBar) settings(w *workspace) {
-	ui.Modal(&q.editing, "自定义快捷栏", ui.ModalSpec{Width: 410}, func() {
-		scrollbars(ui.Scroll(), "快捷栏选项").Height(min(363, ui.PageBounds().Height-190)).Children(func() {
+	ui.Modal(&q.editing, w.tr("自定义快捷栏"), ui.ModalSpec{Width: 410}, func() {
+		w.scrollbars(ui.Scroll(), w.tr("快捷栏选项")).Height(min(363, ui.PageBounds().Height-190)).Children(func() {
 			for i := range q.draft {
 				item := &q.draft[i]
 				action := actions[item.Name]
 				ui.Key(item.Name)
 				ui.Row().FillWidth().Height(33).PadRight(14).Gap(6).Items(ui.Center).Children(func() {
 					ui.Icon(action.icon).Size(16, 16).Color(secondary)
-					ui.Checkbox(&item.Visible, action.label)
+					ui.Checkbox(&item.Visible, w.tr(action.label))
 					ui.Spacer()
-					if tool("上移 "+action.label, pushIcon, true).Disabled(i == 0).Height(26).Clicked() {
+					if tool(w.tr("上移 ")+w.tr(action.label), pushIcon, true).Disabled(i == 0).Height(26).Clicked() {
 						ui.After(func() { q.draft[i], q.draft[i-1] = q.draft[i-1], q.draft[i] })
 					}
-					if tool("下移 "+action.label, pullIcon, true).Disabled(i == len(q.draft)-1).Height(26).Clicked() {
+					if tool(w.tr("下移 ")+w.tr(action.label), pullIcon, true).Disabled(i == len(q.draft)-1).Height(26).Clicked() {
 						ui.After(func() { q.draft[i], q.draft[i+1] = q.draft[i+1], q.draft[i] })
 					}
 				})
 			}
 		})
 	}, func() {
-		if ui.Button("恢复默认").Ghost().Clicked() {
+		if ui.Button(w.tr("恢复默认")).Ghost().Clicked() {
 			q.draft = slices.Clone(defaultTools)
 		}
-		if ui.Button("取消").Outline().Clicked() {
+		if ui.Button(w.tr("取消")).Outline().Clicked() {
 			q.editing = false
 		}
-		if ui.Button("保存").Primary().Clicked() {
+		if ui.Button(w.tr("保存")).Primary().Clicked() {
 			data, _ := json.Marshal(q.draft)
 			if q.file != "" && saveConfig(q.file, data) != nil {
-				w.messages.Show("快捷栏设置保存失败", "请检查配置目录权限", ui.ToastError)
+				w.messages.Show(w.tr("快捷栏设置保存失败"), w.tr("请检查配置目录权限"), ui.ToastError)
 				return
 			}
 			q.items = q.draft
@@ -178,7 +178,7 @@ func (q *quickBar) buttons(w *workspace, h *historyPage, buttonWidth float32, co
 			labelColor, iconColor = subtle.WithAlpha(0.48), subtle.WithAlpha(0.48)
 		}
 		ui.Key(name)
-		button := ui.Button(a.label).Ghost().Disabled(blocked).Tooltip(a.hint).Pad(0).Height(44).Width(buttonWidth)
+		button := ui.Button(w.tr(a.label)).Ghost().Disabled(blocked).Tooltip(w.tr(a.hint)).Pad(0).Height(44).Width(buttonWidth)
 		if name == "提交" && w.commit.active {
 			button.Background(selectedBG)
 			labelColor, iconColor = blue, blue
@@ -186,13 +186,13 @@ func (q *quickBar) buttons(w *workspace, h *historyPage, buttonWidth float32, co
 		button.Children(func() {
 			ui.Column().Fill().Center().Gap(3).Children(func() {
 				if !compact {
-					ui.Text(a.label).FontSize(12).Color(labelColor).Ellipsis()
+					ui.Text(w.tr(a.label)).FontSize(12).Color(labelColor).Ellipsis()
 				}
 				ui.Icon(a.icon).Size(17, 17).Color(iconColor)
 			})
 		})
 		ui.ContextMenu(button, func(m *ui.MenuItems) {
-			if m.Item("自定义快捷栏").Icon(settingsIcon).Clicked() {
+			if m.Item(w.tr("自定义快捷栏")).Icon(settingsIcon).Clicked() {
 				q.edit()
 			}
 		})

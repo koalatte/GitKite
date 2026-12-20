@@ -20,7 +20,7 @@ func TestDiffControls(t *testing.T) {
 		return history.Patch{Text: "diff --git a/file b/file\nindex aaa..bbb 100644\n--- a/file\n+++ b/file\n@@ -1,2 +1,2 @@\n same\n-old\n+new\n@@ -22 +22 @@\n-end\n+last\n"}, nil
 	})
 	h.diff.key = diffRequest{repo: h.repo, id: "id", file: history.Change{Path: "file"}}
-	w.history = func() { h.diffContent(820, w.activation) }
+	w.history = func() { h.diffContent(w, 820) }
 	s := openSession(t, w)
 	waitLabel(t, s, "+last")
 	for _, label := range s.Snapshot().Labels {

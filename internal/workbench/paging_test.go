@@ -205,7 +205,7 @@ func TestCommitCountFallback(t *testing.T) {
 		t.Fatal("count failure blocked paging")
 	}
 	h.paging.more = false
-	if got := h.paging.progress(1010); got != "共 1,010 条提交 · 已展示 1,010 条" {
+	if got := h.paging.progress(w, 1010); got != "共 1,010 条提交 · 已展示 1,010 条" {
 		t.Fatalf("final count after failure: %s", got)
 	}
 }

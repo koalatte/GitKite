@@ -186,7 +186,7 @@ func (w *Worktree) hashUntracked(ctx context.Context) error {
 				return err
 			}
 		default:
-			return fmt.Errorf("无法暂存特殊路径 %s", file.Path)
+			return messageError("无法暂存特殊路径 %s", file.Path)
 		}
 	}
 	copy(w.untracked[:], hash.Sum(nil))
@@ -253,10 +253,10 @@ func (e WorktreeEdit) Execute(ctx context.Context) (*Worktree, error) {
 	defer cancel()
 	after, err := ReadWorktree(verify, w.Repo)
 	if err != nil {
-		return nil, fmt.Errorf("请刷新核对写入结果：%w", err)
+		return nil, messageError("请刷新核对写入结果：%w", err)
 	}
 	if runErr != nil && after.Head != w.Head {
-		return after, fmt.Errorf("HEAD 已变更为 %s，请核对提交结果：%w", after.Head, runErr)
+		return after, messageError("HEAD 已变更为 %s，请核对提交结果：%w", after.Head, runErr)
 	}
 	if runErr != nil {
 		return after, runErr

@@ -25,7 +25,7 @@ func (w *workspace) updateInit() {
 		w.initialize = nil
 		w.reload("")
 		if err != nil {
-			w.messages.Show("初始化失败", err.Error(), ui.ToastError)
+			w.messages.Show(w.tr("初始化失败"), w.errorText(err), ui.ToastError)
 		}
 		ui.CurrentFrame().RequestRelayout()
 	}
@@ -74,25 +74,25 @@ func (w *workspace) cloneView() {
 	}
 	running := d.run != nil
 	busy := running || w.choosing != nil
-	ui.Modal(&d.open, "克隆仓库", ui.ModalSpec{Width: 490, NoClose: busy}, func() {
+	ui.Modal(&d.open, w.tr("克隆仓库"), ui.ModalSpec{Width: 490, NoClose: busy}, func() {
 		ui.Column().FillWidth().Gap(10).Children(func() {
-			ui.Text("仓库地址").Bold().FontSize(13)
-			ui.TextField(&d.source, "仓库地址", "HTTPS、SSH 或本地仓库路径").FillWidth().Disabled(busy)
-			ui.Text("目标目录").Bold().FontSize(13)
+			ui.Text(w.tr("仓库地址")).Bold().FontSize(13)
+			ui.TextField(&d.source, w.tr("仓库地址"), w.tr("HTTPS、SSH 或本地仓库路径")).FillWidth().Disabled(busy)
+			ui.Text(w.tr("目标目录")).Bold().FontSize(13)
 			ui.Row().FillWidth().Items(ui.Center).Gap(8).Children(func() {
-				ui.TextField(&d.destination, "目标目录", "新目录或已有空目录").Width(0).Grow(1).Disabled(busy)
-				if ui.Button("浏览").Icon(openIcon).Outline().Disabled(busy).Clicked() {
+				ui.TextField(&d.destination, w.tr("目标目录"), w.tr("新目录或已有空目录")).Width(0).Grow(1).Disabled(busy)
+				if ui.Button(w.tr("浏览")).Icon(openIcon).Outline().Disabled(busy).Clicked() {
 					w.choose()
 				}
 			})
 			if running {
-				ui.Row().Gap(8).Items(ui.Center).Children(func() { ui.Spinner(); ui.Text("正在克隆仓库…").Muted() })
+				ui.Row().Gap(8).Items(ui.Center).Children(func() { ui.Spinner(); ui.Text(w.tr("正在克隆仓库…")).Muted() })
 			} else if d.err != nil {
-				ui.Wrap(d.err.Error()).Color(amber).FontSize(13)
+				ui.Wrap(w.errorText(d.err)).Color(amber).FontSize(13)
 			}
 		})
 	}, func() {
-		if ui.Button("取消").Outline().Disabled(w.choosing != nil || running && d.cancel == nil).Clicked() {
+		if ui.Button(w.tr("取消")).Outline().Disabled(w.choosing != nil || running && d.cancel == nil).Clicked() {
 			if running {
 				d.cancel()
 				d.cancel = nil
@@ -101,7 +101,7 @@ func (w *workspace) cloneView() {
 			}
 		}
 		source := strings.TrimSpace(d.source)
-		if ui.Button("克隆").Primary().Disabled(busy || source == "" || strings.TrimSpace(d.destination) == "").Clicked() {
+		if ui.Button(w.tr("克隆")).Primary().Disabled(busy || source == "" || strings.TrimSpace(d.destination) == "").Clicked() {
 			ctx, cancel := context.WithCancel(context.Background())
 			d.cancel = cancel
 			d.run = ui.NewEffectKeyed(func(effect context.Context, destination string) (struct{}, error) {

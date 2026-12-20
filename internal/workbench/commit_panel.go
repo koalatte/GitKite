@@ -93,7 +93,7 @@ func (p *commitPanel) update(w *workspace, h *historyPage) {
 			if committed {
 				p.summary, p.description = "", ""
 				p.active = false
-				w.messages.Show("已提交到 "+state.Branch, shortID(state.Head), ui.ToastSuccess)
+				w.messages.Show(w.tr("已提交到 ")+state.Branch, shortID(state.Head), ui.ToastSuccess)
 				w.reload(state.Head)
 				ui.CurrentFrame().RequestRelayout()
 				return
@@ -107,7 +107,7 @@ func (p *commitPanel) update(w *workspace, h *historyPage) {
 		}
 	}
 	running := p.edit.Preview != nil
-	ui.Modal(&running, "正在更新工作区", ui.ModalSpec{Width: 340, NoClose: true}, func() { ui.Spinner() }, nil)
+	ui.Modal(&running, w.tr("正在更新工作区"), ui.ModalSpec{Width: 340, NoClose: true}, func() { ui.Spinner() }, nil)
 	if p.confirm && p.state != nil {
 		p.preview(w)
 	}
@@ -117,18 +117,18 @@ func (p *commitPanel) pendingRow(w *workspace, h *historyPage, c columnWidths) {
 	if p.state == nil || p.state.Count == 0 && !p.active {
 		return
 	}
-	row := ui.Button("待提交").Ghost().FillWidth().Height(rowHeight).Shrink(0).PadLeft(historyLeft).PadRight(11).Radius(0).Gap(8).Items(ui.Center).Background(panelBG)
+	row := ui.Button(w.tr("待提交")).Ghost().FillWidth().Height(rowHeight).Shrink(0).PadLeft(historyLeft).PadRight(11).Radius(0).Gap(8).Items(ui.Center).Background(panelBG)
 	if p.active {
 		row.Background(selectedBG)
 	}
 	row.Children(func() {
 		if c.refs > 0 {
-			ui.Text("工作区").Width(c.refs).Color(mint).FontSize(12)
+			ui.Text(w.tr("工作区")).Width(c.refs).Color(mint).FontSize(12)
 		}
 		if c.graph > 0 {
 			ui.Row().Width(c.graph).PadLeft(firstLaneX - 9).Children(func() { ui.Icon(commitIcon).Size(18, 18).Color(mint) })
 		}
-		ui.Text(fmt.Sprintf("待提交 · %d 个文件", p.state.Count)).FontSize(13).Color(secondary).Ellipsis()
+		ui.Text(fmt.Sprintf(w.tr("待提交 · %d 个文件"), p.state.Count)).FontSize(13).Color(secondary).Ellipsis()
 		ui.Spacer()
 		ui.Icon(nextIcon).Size(14, 14).Color(subtle)
 	})
@@ -148,37 +148,37 @@ func (p *commitPanel) start(w *workspace, edit history.WorktreeEdit) {
 func (p *commitPanel) view(w *workspace, h *historyPage, stacked bool) {
 	state := p.state
 	heading().PadX(8).Gap(4).Children(func() {
-		title := "工作区"
+		title := w.tr("工作区")
 		if state != nil {
-			title = fmt.Sprintf("工作区 · %d 个文件   %s", state.Count, state.Branch)
+			title = fmt.Sprintf(w.tr("工作区 · %d 个文件   %s"), state.Count, state.Branch)
 			if state.Ahead != "" {
 				title += "  ↑" + state.Ahead
 			}
 		}
 		ui.Text(title).Bold().FontSize(13).Width(0).Grow(1).Ellipsis().OverflowTooltip(title)
-		if tool("刷新工作区", refreshIcon, true).Size(26, 26).Clicked() {
+		if tool(w.tr("刷新工作区"), refreshIcon, true).Size(26, 26).Clicked() {
 			h.openCommit(w)
 			state = nil
 		}
-		if tool("关闭提交面板", closeIcon, true).Size(26, 26).Clicked() {
+		if tool(w.tr("关闭提交面板"), closeIcon, true).Size(26, 26).Clicked() {
 			h.closeDiff()
 			p.active = false
 			ui.CurrentFrame().RequestRelayout()
 		}
 	})
 	if p.err != nil || state != nil && state.Blocked != "" {
-		scrollbars(ui.Scroll(), "工作区错误").MaxHeight(45).Children(func() {
+		w.scrollbars(ui.Scroll(), w.tr("工作区错误")).MaxHeight(45).Children(func() {
 			if p.err != nil {
-				ui.Wrap(p.err.Error()).FontSize(12).PadX(12).PadY(4).Color(red)
+				ui.Wrap(w.errorText(p.err)).FontSize(12).PadX(12).PadY(4).Color(red)
 			}
 			if state != nil && state.Blocked != "" {
-				ui.Wrap(state.Blocked).Color(amber).FontSize(12).Pad(8)
+				ui.Wrap(w.tr(state.Blocked)).Color(amber).FontSize(12).Pad(8)
 			}
 		})
 	}
 	if state == nil {
 		if p.err == nil {
-			ui.Text("正在读取工作区…").Muted().Pad(12)
+			ui.Text(w.tr("正在读取工作区…")).Muted().Pad(12)
 		}
 		return
 	}
@@ -191,14 +191,14 @@ func (p *commitPanel) view(w *workspace, h *historyPage, stacked bool) {
 		form = ui.Row
 	}
 	form().FillWidth().Items(ui.Center).Gap(6).Pad(9).Shrink(0).Children(func() {
-		summary := ui.TextField(&p.summary, "提交摘要", "提交摘要").Height(30).FontSize(13)
-		description := ui.TextArea(&p.description, "提交说明", "说明（可选）").FontSize(13)
+		summary := ui.TextField(&p.summary, w.tr("提交摘要"), w.tr("提交摘要")).Height(30).FontSize(13)
+		description := ui.TextArea(&p.description, w.tr("提交说明"), w.tr("说明（可选）")).FontSize(13)
 		disabled := state.Blocked != "" || len(state.Staged) == 0 || strings.TrimSpace(p.summary) == ""
-		submit := ui.Button("预览提交").Primary().Icon(commitIcon).Height(32).Disabled(disabled)
+		submit := ui.Button(w.tr("预览提交")).Primary().Icon(commitIcon).Height(32).Disabled(disabled)
 		if stacked {
 			summary.Width(0).Grow(1)
 			description.Width(0).Grow(1).Height(64)
-			submit.Width(112)
+			submit.Width(140)
 		} else {
 			summary.FillWidth()
 			description.FillWidth().Height(min(100, max(64, h.bounds.Height-530)))
@@ -212,10 +212,10 @@ func (p *commitPanel) view(w *workspace, h *historyPage, stacked bool) {
 }
 
 func (p *commitPanel) group(w *workspace, h *historyPage, state *history.Worktree, staged bool) {
-	files, list, title, action, all := state.Unstaged, &p.unstaged, "未暂存", "暂存", "全部暂存"
+	files, list, title, action, all := state.Unstaged, &p.unstaged, w.tr("未暂存"), w.tr("暂存"), w.tr("全部暂存")
 	icon := plusIcon
 	if staged {
-		files, list, title, action, all = state.Staged, &p.staged, "已暂存", "取消暂存", "全部取消暂存"
+		files, list, title, action, all = state.Staged, &p.staged, w.tr("已暂存"), w.tr("取消暂存"), w.tr("全部取消暂存")
 		icon = fileIcons["D"].icon
 	}
 	blocked := state.Blocked != ""
@@ -245,12 +245,12 @@ func (p *commitPanel) group(w *workspace, h *historyPage, state *history.Worktre
 			if file.OldPath != "" {
 				path = file.OldPath + " → " + path
 			}
-			button := ui.Button(title + " " + file.Path).Ghost().Width(0).Grow(1).Pad(0).Height(26).Gap(6).Tooltip(status.label + " · " + path)
+			button := ui.Button(title + " " + file.Path).Ghost().Width(0).Grow(1).Pad(0).Height(26).Gap(6).Tooltip(w.tr(status.label) + " · " + path)
 			button.Children(func() {
 				ui.Icon(status.icon).Size(14, 14).Color(status.color).Shrink(0)
 				ui.Text(path).Width(0).Grow(1).Ellipsis().FontSize(13).Color(ink)
 				if file.Status == "?" || file.Status == "U" {
-					ui.Text(status.label).FontSize(11).Color(status.color)
+					ui.Text(w.tr(status.label)).FontSize(11).Color(status.color)
 				}
 			})
 			if button.Clicked() {
@@ -260,8 +260,8 @@ func (p *commitPanel) group(w *workspace, h *historyPage, state *history.Worktre
 			if tool(action+" "+file.Path, icon, true).Size(24, 24).Color(blue).Disabled(blocked).Clicked() {
 				p.start(w, history.WorktreeEdit{File: file, Unstage: staged})
 			}
-		}).Label(title + "文件").Grow(1)
-		scrollbars(area, title+"文件")
+		}).Label(title + w.tr("文件")).Grow(1)
+		w.scrollbars(area, title+w.tr("文件"))
 	})
 }
 
@@ -271,14 +271,14 @@ func (p *commitPanel) preview(w *workspace) {
 	if body := strings.TrimSpace(p.description); body != "" {
 		message += "\n\n" + body
 	}
-	ui.Modal(&p.confirm, "核对提交", ui.ModalSpec{Width: 460}, func() {
+	ui.Modal(&p.confirm, w.tr("核对提交"), ui.ModalSpec{Width: 460}, func() {
 		ui.Column().FillWidth().Gap(8).Children(func() {
 			from := shortID(state.Head)
 			if from == "" {
-				from = "首次提交"
+				from = w.tr("首次提交")
 			}
-			ui.Text(fmt.Sprintf("%s · %s · 已暂存 %d 个文件", state.Branch, from, len(state.Staged))).Color(mint).FontSize(13).Ellipsis()
-			scrollbars(ui.Scroll(), "提交预览").MaxHeight(min(360, ui.PageBounds().Height-220)).Children(func() {
+			ui.Text(fmt.Sprintf(w.tr("%s · %s · 已暂存 %d 个文件"), state.Branch, from, len(state.Staged))).Color(mint).FontSize(13).Ellipsis()
+			w.scrollbars(ui.Scroll(), w.tr("提交预览")).MaxHeight(min(360, ui.PageBounds().Height-220)).Children(func() {
 				ui.Column().FillWidth().PadRight(12).Gap(6).Children(func() {
 					ui.Wrap(message).FontSize(14)
 					ui.Divider()
@@ -293,10 +293,10 @@ func (p *commitPanel) preview(w *workspace) {
 			})
 		})
 	}, func() {
-		if ui.Button("取消").Outline().Clicked() {
+		if ui.Button(w.tr("取消")).Outline().Clicked() {
 			p.confirm = false
 		}
-		if ui.Button("确认提交").Primary().Clicked() {
+		if ui.Button(w.tr("确认提交")).Primary().Clicked() {
 			p.start(w, history.WorktreeEdit{Message: message})
 		}
 	})

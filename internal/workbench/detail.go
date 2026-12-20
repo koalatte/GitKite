@@ -90,11 +90,11 @@ func (p *detailPanel) view(w *workspace, h *historyPage, stacked bool) {
 		}
 	}
 	if cmp := h.comparison; cmp != nil {
-		title, closeLabel := "与 HEAD 比较", "结束比较"
+		title, closeLabel := w.tr("与 HEAD 比较"), w.tr("结束比较")
 		name, from := "HEAD  →  "+cmp.name, shortID(base)
 		if cmp.stash {
-			title, closeLabel = "贮藏详情", "关闭贮藏详情"
-			name, from = cmp.name, "贮藏基准"
+			title, closeLabel = w.tr("贮藏详情"), w.tr("关闭贮藏详情")
+			name, from = cmp.name, w.tr("贮藏基准")
 		}
 		heading().Children(func() {
 			ui.Text(title).Bold().FontSize(13)
@@ -111,26 +111,26 @@ func (p *detailPanel) view(w *workspace, h *historyPage, stacked bool) {
 	} else {
 		if !stacked {
 			heading().Children(func() {
-				ui.Text("提交详情").Bold().FontSize(13).Color(secondary)
+				ui.Text(w.tr("提交详情")).Bold().FontSize(13).Color(secondary)
 				ui.Spacer()
 				ui.Text(c.ID[:min(len(c.ID), 8)]).Mono().FontSize(12).Color(blue)
-				if tool("复制提交 ID", copyIcon, true).Height(25).Clicked() {
+				if tool(w.tr("复制提交 ID"), copyIcon, true).Height(25).Clicked() {
 					w.copyText(c.ID)
 				}
 			})
 		}
 		if stacked {
 			heading().Children(func() {
-				label, arrow := "展开提交详情", nextIcon
+				label, arrow := w.tr("展开提交详情"), nextIcon
 				if p.showMetadata {
-					label, arrow = "收起提交详情", downIcon
+					label, arrow = w.tr("收起提交详情"), downIcon
 				}
 				if tool(label, arrow, true).Height(24).Clicked() {
 					p.showMetadata = !p.showMetadata
 				}
 				ui.Text(c.Subject).Width(0).Grow(1).Bold().FontSize(13).Ellipsis()
 				ui.Text(c.ID[:min(len(c.ID), 8)]).Mono().FontSize(12).Color(blue)
-				if tool("复制提交 ID", copyIcon, true).Height(24).Clicked() {
+				if tool(w.tr("复制提交 ID"), copyIcon, true).Height(24).Clicked() {
 					w.copyText(c.ID)
 				}
 			})
@@ -143,10 +143,10 @@ func (p *detailPanel) view(w *workspace, h *historyPage, stacked bool) {
 				maxHeight = ui.PageBounds().Height * 0.16
 			}
 			ui.Column().Height(0).Grow(1).Children(func() {
-				meta := scrollbars(ui.Scroll(), "提交详情").MaxHeight(maxHeight).Shrink(1)
+				meta := w.scrollbars(ui.Scroll(), w.tr("提交详情")).MaxHeight(maxHeight).Shrink(1)
 				p.scroll.track(meta, w.activation)
 				meta.Children(func() { p.metadata(c, h, w) })
-				split.divider(meta, "调整提交详情与文件高度", minMetadataHeight, p.fileAreaHeight())
+				split.divider(meta, w.tr("调整提交详情与文件高度"), minMetadataHeight, p.fileAreaHeight())
 				ui.Column().Basis(0).Grow(1).MinHeight(p.fileAreaHeight()).Children(func() { p.changes(w, h) })
 			})
 			return
@@ -164,11 +164,11 @@ func (p *detailPanel) view(w *workspace, h *historyPage, stacked bool) {
 func (p *detailPanel) changes(w *workspace, h *historyPage) {
 	switch {
 	case !p.ready:
-		ui.Text("正在读取变更…").Pad(12).Muted()
+		ui.Text(w.tr("正在读取变更…")).Pad(12).Muted()
 	case p.err != nil:
 		ui.Row().Pad(12).Gap(8).Items(ui.Center).Children(func() {
-			ui.Text("读取变更失败").OverflowTooltip(p.err.Error()).Muted()
-			if ui.Button("重试").Outline().Clicked() {
+			ui.Text(w.tr("读取变更失败")).OverflowTooltip(w.errorText(p.err)).Muted()
+			if ui.Button(w.tr("重试")).Outline().Clicked() {
 				p.key.attempt++
 				p.ready = false
 			}
@@ -182,7 +182,7 @@ func (p *detailPanel) metadata(c history.Commit, h *historyPage, w *workspace) {
 	ui.Column().FillWidth().Pad(14).Gap(9).Children(func() {
 		ui.Wrap(c.Subject).Bold().FontSize(15).LineHeight(22).Color(ink)
 		if p.data.Body != "" {
-			p.description()
+			p.description(w)
 		}
 		if c.Refs != "" {
 			ui.Text(c.Refs).Ellipsis().Color(blue).FontSize(12)
@@ -202,7 +202,7 @@ func (p *detailPanel) metadata(c history.Commit, h *historyPage, w *workspace) {
 		ui.Text(c.ID).Mono().FontSize(10).Color(secondary).Ellipsis().OverflowTooltip(c.ID)
 		if len(c.Parents) > 0 {
 			ui.Row().Gap(4).Items(ui.Center).Children(func() {
-				ui.Text("父提交").FontSize(12).Muted()
+				ui.Text(w.tr("父提交")).FontSize(12).Muted()
 				for _, id := range c.Parents[:min(2, len(c.Parents))] {
 					if ui.Button(id[:min(8, len(id))]).Ghost().PadX(5).Height(23).FontSize(12).Color(blue).Tooltip(id).Clicked() {
 						h.locate(id, w)
@@ -236,7 +236,7 @@ func (p *detailPanel) measurePreview(d *ui.DrawContext) {
 	}
 }
 
-func (p *detailPanel) description() {
+func (p *detailPanel) description(w *workspace) {
 	ui.Column().FillWidth().Background(canvasBG).Radius(5).PadX(12).Children(func() {
 		ui.Column().FillWidth().PadY(9).Children(func() {
 			text := ui.Wrap(p.data.Body).FillWidth().FontSize(bodyFontSize).LineHeight(20).Color(secondary).Draw(p.measurePreview)
@@ -248,9 +248,9 @@ func (p *detailPanel) description() {
 			return
 		}
 		ui.Divider()
-		label, icon := "展开说明", downIcon
+		label, icon := w.tr("展开说明"), downIcon
 		if p.expanded {
-			label, icon = "收起说明", upIcon
+			label, icon = w.tr("收起说明"), upIcon
 		}
 		if ui.Button(label).Ghost().Icon(icon).FillWidth().Height(29).FontSize(12).Gap(4).Color(blue).Clicked() {
 			p.expanded = !p.expanded
@@ -295,7 +295,7 @@ func changeStatus(file history.Change) string {
 	return "M"
 }
 
-func fileRow(file history.Change, flat bool, row ui.Box) {
+func (w *workspace) fileRow(file history.Change, flat bool, row ui.Box) {
 	status := fileIcons[changeStatus(file)]
 	if file.ObjectID != "" {
 		status = changeIcon{"未修改", documentIcon, subtle}
@@ -306,7 +306,7 @@ func fileRow(file history.Change, flat bool, row ui.Box) {
 	if file.OldPath != "" {
 		tooltip = file.OldPath + " → " + file.Path
 	}
-	row.Tooltip(status.label + " · " + tooltip)
+	row.Tooltip(w.tr(status.label) + " · " + tooltip)
 	if dir, _ := path.Split(file.Path); flat && dir != "" {
 		ui.Text(dir).MaxWidth(88).FontSize(12).Muted().Ellipsis().OverflowTooltip(tooltip)
 	}
@@ -315,7 +315,7 @@ func fileRow(file history.Change, flat bool, row ui.Box) {
 		return
 	}
 	if file.Binary {
-		ui.Text("二进制").FontSize(12).Shrink(0).Muted()
+		ui.Text(w.tr("二进制")).FontSize(12).Shrink(0).Muted()
 		return
 	}
 	counts(file.Added, file.Deleted)

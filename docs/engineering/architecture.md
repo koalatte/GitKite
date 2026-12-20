@@ -17,6 +17,8 @@ Viva 能复用的部分集中在列表、画布和代码对比。GitKite 自行�
 
 原生工作台使用 Viva 的 WindowCustomTitlebar、TitlebarInsets 和 Splitter。标题栏、工具栏和历史页分别由 titlebar.go、toolbar.go 和 history_view.go 组织。主题和图标集中在 theme.go、icons.go。历史文件预览由 internal/history.ReadPatch 以字面路径读取，按仓库、完整提交 ID、文件和请求序号隔离。工作台解析补丁行号和双栏配对，复用虚拟列表绘制。
 
+原生界面在 `internal/workbench/language.go` 中按当前工作台的语言查找译文。快捷栏持久化操作名继续作为稳定标识。Git 操作预览保留用于写前核对的数据，在显示时翻译格式串后填入原始引用名、路径和 Git 输出。
+
 ## 提交图如何保持连贯
 
 1. 首批与续读使用相同的排序。默认使用 `git log --all --date-order`，拓扑优先使用 `--topo-order`。每批 500 条，时间取 `%cd`。

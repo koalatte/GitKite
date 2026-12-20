@@ -173,7 +173,7 @@ func parse(data string) ([]Commit, error) {
 	}
 	fields := strings.Split(strings.TrimSuffix(data, "\x00"), "\x00")
 	if len(fields)%commitFields != 0 {
-		return nil, fmt.Errorf("提交记录字段不完整，收到 %d 个字段", len(fields))
+		return nil, messageError("提交记录字段不完整，收到 %d 个字段", len(fields))
 	}
 	commits := make([]Commit, 0, len(fields)/commitFields)
 	for len(fields) > 0 {
