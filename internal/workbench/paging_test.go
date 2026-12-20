@@ -161,14 +161,14 @@ func TestSwitchCancelsPage(t *testing.T) {
 		t.Fatal("page did not start")
 	}
 	clickLabel(t, s, "新建标签页")
-	waitLabel(t, s, "选择文件夹")
+	waitLabel(t, s, "打开本地仓库")
 	close(release)
 	select {
 	case <-done:
 	case <-time.After(3 * time.Second):
 		t.Fatal("page did not return")
 	}
-	waitLabel(t, s, "选择文件夹")
+	waitLabel(t, s, "打开本地仓库")
 	if h.paging.err != nil || w.current.path != "" {
 		t.Fatal("obsolete request applied")
 	}

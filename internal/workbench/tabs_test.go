@@ -68,7 +68,7 @@ func TestTabsAndScrollbars(t *testing.T) {
 	}
 	branch := branchX()
 	clickLabel(t, s, "新建标签页")
-	waitLabel(t, s, "选择文件夹")
+	waitLabel(t, s, "打开本地仓库")
 	clickLabel(t, s, "切换到 demo")
 	if got, next, top := subject(); got != name || next != x || top != y || branchX() != branch {
 		t.Fatalf("lost offsets %v %v -> %v %v", x, y, next, top)
@@ -76,7 +76,7 @@ func TestTabsAndScrollbars(t *testing.T) {
 	if err := s.Keys("ctrl+tab"); err != nil {
 		t.Fatal(err)
 	}
-	waitLabel(t, s, "选择文件夹")
+	waitLabel(t, s, "打开本地仓库")
 	if ok, err := s.Driver().ShortcutChord(ui.Primary, 'w'); err != nil || !ok {
 		t.Fatal("close shortcut", err)
 	}
@@ -84,7 +84,7 @@ func TestTabsAndScrollbars(t *testing.T) {
 		t.Fatal("lost tab")
 	}
 	clickLabel(t, s, "关闭 demo")
-	waitLabel(t, s, "选择文件夹")
+	waitLabel(t, s, "打开本地仓库")
 }
 
 func menuRepo(t *testing.T) (string, func(...string)) {
@@ -148,7 +148,7 @@ func TestToolbarSelectors(t *testing.T) {
 		t.Fatal(err)
 	}
 	clickLabel(t, s, "选择仓库")
-	clickLabel(t, s, "打开仓库")
+	clickLabel(t, s, "打开本地仓库")
 	waitBranch(t, s, "trunk")
 	waitLabel(t, s, "创建首次提交")
 	clickLabel(t, s, "选择仓库")

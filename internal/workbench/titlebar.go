@@ -135,8 +135,11 @@ func (w *workspace) repositories(m *ui.MenuItems) {
 
 func (w *workspace) openRepositoryItem(m *ui.MenuItems) {
 	m.WidthRange(240, 390)
-	if m.Item("打开仓库").Icon(openIcon).Keys(ui.Primary, "o").Clicked() {
+	if m.Item("打开本地仓库").Icon(openIcon).Keys(ui.Primary, "o").Clicked() {
 		ui.After(w.choose)
+	}
+	if m.Item("克隆仓库").Icon(pullIcon).Clicked() {
+		ui.After(w.startClone)
 	}
 }
 

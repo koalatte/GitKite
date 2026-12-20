@@ -47,6 +47,9 @@ func Read(ctx context.Context, repo string) ([]Commit, error) {
 func (order Order) Read(ctx context.Context, repo string) ([]Commit, error) {
 	data, err := readGit(ctx, repo, append(order.logArgs(), fmt.Sprintf("--max-count=%d", PageSize))...)
 	if err != nil {
+		if canInitialize(ctx, repo) {
+			return nil, ErrNotRepository
+		}
 		return nil, err
 	}
 	return parse(string(data))

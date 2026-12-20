@@ -25,12 +25,15 @@ type request struct {
 }
 
 type folderRequest struct {
+	clone             *cloneDialog
+	title             string
 	tabID, activation int
 	current           request
 }
 
 type workspace struct {
 	wheel   historyWheel
+	clone   *cloneDialog
 	writing bool
 	quick   quickBar
 	avatars avatarBook
@@ -56,6 +59,8 @@ type projectTab struct {
 	current                     request
 	nav                         navigation
 	loading                     bool
+	offerInit                   bool
+	initialize                  *ui.EffectState[struct{}, string]
 	restoring                   bool
 	opened                      bool
 	fromSession                 bool
@@ -126,11 +131,11 @@ func newWorkspace(path, version, file string) *workspace {
 	}
 	// AppKit's runModal pumps window events. Let Viva dispatch the panel to
 	// the main thread outside the paint that delivered the original click.
-	w.pickDirectory = ui.NewEffect[string, *folderRequest](func(ctx context.Context) (string, error) {
+	w.pickDirectory = ui.NewEffectKeyed(func(ctx context.Context, origin *folderRequest) (string, error) {
 		if err := ctx.Err(); err != nil {
 			return "", err
 		}
-		return app.OpenDirectory(app.OpenDirectoryOptions{Title: "选择本地 Git 仓库"})
+		return app.OpenDirectory(app.OpenDirectoryOptions{Title: origin.title})
 	})
 	w.load = ui.NewEffectKeyed(func(ctx context.Context, key request) ([]history.Commit, error) {
 		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
@@ -323,13 +328,18 @@ func (w *workspace) reload(id string) {
 	w.nav = navigation{hidden: w.nav.hidden, narrowOpen: w.nav.narrowOpen}
 	w.restoreID = id
 	w.repoMenu = false
+	w.offerInit = false
 	w.loading, w.history = true, nil
 	w.problem, w.notice = "", ""
 }
 
 func (w *workspace) choose() {
 	if w.choosing == nil && !w.writing {
-		w.choosing = &folderRequest{tabID: w.id, activation: w.activation, current: w.current}
+		title := "选择本地 Git 仓库"
+		if w.clone != nil {
+			title = "选择克隆目标目录"
+		}
+		w.choosing = &folderRequest{tabID: w.id, activation: w.activation, current: w.current, clone: w.clone, title: title}
 	}
 }
 
@@ -341,13 +351,19 @@ func (w *workspace) updateChoice() {
 		return
 	}
 	w.choosing = nil
-	if origin.tabID != w.id || origin.activation != w.activation || origin.current != w.current {
+	if origin.tabID != w.id || origin.activation != w.activation || origin.current != w.current || origin.clone != w.clone {
 		return
 	}
 	if w.writing || errors.Is(err, app.ErrCanceled) {
 		return
 	}
-	if err != nil {
+	if d := origin.clone; d != nil {
+		d.err = err
+		if err == nil && path != "" {
+			d.destination = path
+		}
+		ui.CurrentFrame().RequestRelayout()
+	} else if err != nil {
 		w.notice = err.Error()
 	} else if path != "" {
 		w.open(path)
@@ -364,7 +380,7 @@ func (w *workspace) config() app.Config {
 		},
 		WindowMode: app.WindowCustomTitlebar, TitlebarHeight: titleHeight, ClearColor: app.Color{Red: 16.0 / 255, Green: 20.0 / 255, Blue: 28.0 / 255, Alpha: 1}, Icon: icon,
 		OnFileDrop: func(e gfx.FileDropEvent) gfx.EventResult {
-			if w.writing {
+			if w.writing || w.clone != nil {
 				return gfx.EventResult{Handled: true}
 			}
 			if e.Phase == gfx.FileDropDrop {
@@ -395,6 +411,7 @@ func (w *workspace) update() {
 	restoring := w.restoring
 	w.restoring = false
 	if err != nil {
+		w.offerInit = errors.Is(err, history.ErrNotRepository) && !restoring && !w.opened
 		w.problem = err.Error()
 		if errors.Is(err, context.DeadlineExceeded) {
 			w.problem = "读取超时，请检查仓库路径后重试。"

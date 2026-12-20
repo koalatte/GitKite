@@ -67,7 +67,7 @@ func TestWorkbenchNavigation(t *testing.T) {
 	waitLabel(t, s, "id-71")
 	clickLabel(t, s, "仓库菜单")
 	clickLabel(t, s, "返回主页")
-	waitLabel(t, s, "选择文件夹")
+	waitLabel(t, s, "打开本地仓库")
 }
 
 func TestFileDiffReturnsToHistory(t *testing.T) {

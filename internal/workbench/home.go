@@ -9,7 +9,7 @@ import (
 )
 
 func (w *workspace) view() {
-	if !w.writing {
+	if !w.writing && w.clone == nil {
 		switch {
 		case ui.Shortcut(ui.Primary, "t"):
 			w.newTab()
@@ -26,6 +26,9 @@ func (w *workspace) view() {
 	}
 	if w.choosing != nil {
 		w.updateChoice()
+	}
+	if w.initialize != nil {
+		w.updateInit()
 	}
 	if w.loading {
 		w.update()
@@ -67,6 +70,7 @@ func (w *workspace) view() {
 			}
 		})
 	})
+	w.cloneView()
 	ui.Toasts(&w.messages)
 }
 
@@ -82,17 +86,20 @@ func (w *workspace) home() {
 		}
 		ui.Column().Width(0).Grow(1).FillHeight().PadX(32).Justify(ui.Center).Items(ui.Center).Children(func() {
 			ui.Column().FillWidth().MaxWidth(684).MaxHeight(ui.PageBounds().Height - 76).Gap(14).Children(func() {
-				ui.Text("打开本地仓库").FontSize(24).Bold()
+				ui.Text("仓库").FontSize(24).Bold()
 				ui.Row().Gap(14).Items(ui.Center).Children(func() {
-					if ui.Button("选择文件夹").Primary().Icon(openIcon).Height(38).PadX(18).Clicked() {
+					if ui.Button("打开本地仓库").Primary().Icon(openIcon).Height(38).PadX(18).Clicked() {
 						w.choose()
 					}
-					shortcut := "Ctrl + O"
-					if runtime.GOOS == "darwin" {
-						shortcut = "⌘ + O"
+					if ui.Button("克隆仓库").Outline().Icon(pullIcon).Height(38).PadX(18).Clicked() {
+						w.startClone()
 					}
-					ui.Text(shortcut + "  ·  或拖入仓库文件夹").Muted().FontSize(13)
 				})
+				shortcut := "Ctrl + O"
+				if runtime.GOOS == "darwin" {
+					shortcut = "⌘ + O"
+				}
+				ui.Text(shortcut + "  ·  或拖入仓库文件夹").Muted().FontSize(13)
 				ui.Row().Items(ui.Center).Height(32).Children(func() {
 					ui.Text("最近打开").FontSize(15).Bold()
 					ui.Spacer()
@@ -105,7 +112,7 @@ func (w *workspace) home() {
 					ui.Row().Height(96).Items(ui.Center).Gap(12).Children(func() { ui.Row().Size(23, 20).Draw(folder); ui.Text("打开过的仓库会显示在这里").Muted() })
 					return
 				}
-				scrollbars(ui.Scroll(), "最近打开").Height(min(float32(len(w.recent)*62), ui.PageBounds().Height-262)).Children(func() {
+				scrollbars(ui.Scroll(), "最近打开").Height(min(float32(len(w.recent)*62), ui.PageBounds().Height-292)).Children(func() {
 					ui.Column().FillWidth().Children(func() {
 						for i, path := range w.recent {
 							w.recentRow(i, path)
@@ -138,6 +145,11 @@ func (w *workspace) recentRow(index int, path string) {
 
 func (w *workspace) status() {
 	ui.Column().Grow(1).Items(ui.Center).Justify(ui.Center).Pad(30).Gap(16).Children(func() {
+		if w.initialize != nil {
+			running := true
+			ui.Modal(&running, "正在初始化仓库…", ui.ModalSpec{Width: 340, NoClose: true}, func() { ui.Spinner() }, nil)
+			return
+		}
 		if w.loading {
 			ui.Spinner()
 			ui.Text("正在读取仓库…")
@@ -146,6 +158,23 @@ func (w *workspace) status() {
 		ui.Row().Size(52, 46).Draw(folder)
 		ui.Text(w.current.path).FontSize(13).MaxWidth(ui.PageBounds().Width - 80).Muted().Ellipsis()
 		action := "刷新"
+		if w.offerInit {
+			ui.Text("此文件夹不是 Git 仓库").FontSize(22).Bold()
+			ui.Text("是否在此目录初始化 Git 仓库？已有文件会保留。")
+			ui.Row().Gap(12).Children(func() {
+				if ui.Button("否").Outline().Clicked() {
+					tab := w.projectTab
+					ui.After(func() { w.closeTab(tab) })
+				}
+				if ui.Button("是，初始化仓库").Primary().Clicked() {
+					w.startInit()
+				}
+			})
+			if ui.Button("重试").Ghost().Clicked() {
+				w.reload("")
+			}
+			return
+		}
 		if w.problem != "" {
 			ui.Text("无法打开仓库").FontSize(22).Bold()
 			ui.Text("请选择已有的 Git 仓库，或检查目录和 Git 安装。")

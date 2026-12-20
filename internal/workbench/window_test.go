@@ -863,7 +863,7 @@ func waitLabel(t *testing.T, s *headless.Session, want string) {
 func TestChooseFolderOnceBeforeRepaint(t *testing.T) {
 	w := newWorkspace("", "test", "")
 	s := openSession(t, w)
-	waitLabel(t, s, "选择文件夹")
+	waitLabel(t, s, "打开本地仓库")
 	first, _ := menuRepo(t)
 	second, _ := menuRepo(t)
 	for _, repo := range []string{first, second} {
@@ -909,8 +909,8 @@ func TestChooseFolderDuringRepaint(t *testing.T) {
 				}
 			})
 			s := openSession(t, w)
-			waitLabel(t, s, "选择文件夹")
-			clickLabel(t, s, "选择文件夹")
+			waitLabel(t, s, "打开本地仓库")
+			clickLabel(t, s, "打开本地仓库")
 			select {
 			case <-started:
 			case <-time.After(3 * time.Second):
@@ -940,7 +940,7 @@ func TestHomeAndChooseFolder(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "recent.json")
 	w := newWorkspace("", "test", file)
 	s := openSession(t, w)
-	waitLabel(t, s, "选择文件夹")
+	waitLabel(t, s, "打开本地仓库")
 	if w.current.sequence != 0 {
 		t.Fatal("opened repository on startup")
 	}
@@ -951,7 +951,7 @@ func TestHomeAndChooseFolder(t *testing.T) {
 		}
 	}
 	must(s.Driver().QueueOpenDirectory("", app.ErrCanceled))
-	must(s.ClickLabel("选择文件夹"))
+	must(s.ClickLabel("打开本地仓库"))
 	must(s.WaitFor(func(app.Snapshot) bool { return w.choosing == nil }, 3*time.Second))
 	waitLabel(t, s, "打开本地仓库")
 	repo := t.TempDir()
@@ -961,7 +961,7 @@ func TestHomeAndChooseFolder(t *testing.T) {
 	if !handled {
 		t.Fatal("open shortcut was ignored")
 	}
-	waitLabel(t, s, "无法打开仓库")
+	waitLabel(t, s, "此文件夹不是 Git 仓库")
 	if len(w.recent) != 0 {
 		t.Fatal("recorded invalid folder")
 	}
@@ -1051,7 +1051,7 @@ func TestRemoveRecentRepository(t *testing.T) {
 	}
 	w := newWorkspace("", "test", file)
 	s := openSession(t, w)
-	waitLabel(t, s, "选择文件夹")
+	waitLabel(t, s, "打开本地仓库")
 	if !slices.Equal(w.recent, paths) || w.current.path != "" || len(w.tabs) != 1 {
 		t.Fatalf("failed restore left %q and %v", w.current.path, w.recent)
 	}

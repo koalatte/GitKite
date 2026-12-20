@@ -31,11 +31,11 @@ func TestRestoreSessionTabsAndLazyLoad(t *testing.T) {
 
 	// 无效目录不应被写入会话，也不应破坏已有会话。
 	openRepositoryFromDialog(t, s, invalid)
-	waitLabel(t, s, "无法打开仓库")
+	waitLabel(t, s, "此文件夹不是 Git 仓库")
 
 	// 返回主页不应丢弃已打开的仓库标签。
 	clickLabel(t, s, "新建标签页")
-	waitLabel(t, s, "选择文件夹")
+	waitLabel(t, s, "打开本地仓库")
 
 	sessionPath := filepath.Join(filepath.Dir(file), "session.json")
 	var stored tabSession
@@ -113,7 +113,7 @@ func TestRestoreSessionTabsAndLazyLoad(t *testing.T) {
 	}
 
 	clickLabel(t, rs, "关闭 "+filepath.Base(first))
-	waitLabel(t, rs, "选择文件夹")
+	waitLabel(t, rs, "打开本地仓库")
 	empty := newWorkspace("", "test", file)
 	if empty.current.path != "" || len(empty.tabs) != 1 {
 		t.Fatalf("empty session should open home, got %q (%d tabs)", empty.current.path, len(empty.tabs))
@@ -166,7 +166,7 @@ func TestRestoreSessionFallback(t *testing.T) {
 	}
 	allBad := newWorkspace("", "test", file)
 	bs := openSession(t, allBad)
-	waitLabel(t, bs, "选择文件夹")
+	waitLabel(t, bs, "打开本地仓库")
 	if !strings.Contains(allBad.notice, "无法恢复上次的仓库 "+filepath.Base(missingA)) {
 		t.Fatalf("expected final missing notice, got %q", allBad.notice)
 	}
