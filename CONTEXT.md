@@ -17,6 +17,8 @@
 
 ## 验证与交接
 
+GK-045 在 GK-044 平滑滚动基础上加入速度自适应步长和临界阻尼。提交图慢拨跟随系统，快速同向连拨每格最高 3 倍，反向、点击和键盘立即接管。精细滚动和减少动态效果直接响应。TestHistoryWheel、TestHistoryWheelAcceleration、go fmt ./...、go run ./tools/build check 和 go run ./tools/build build 通过。Windows 96 DPI、1120 × 740 核对跨页和保留选择。高速跨页仍偶有较长帧间隔，物理滚轮与跨平台手感待复测。[滚动距离与截图](docs/quality/performance.md#gk-045-滚轮加速与阻尼)
+
 GK-042 各桌面平台共用异步目录选择流程。选择期间重复触发只保留一个请求，切换标签或仓库后丢弃过期路径和错误。Windows 上目录选择相关无窗口测试与竞态检测、`go fmt ./...`、`go run ./tools/build check` 和 `go run ./tools/build build` 通过。待 macOS 实机复测主页和 ⌘O 打开仓库、取消重选及确认后闪退。[任务看板](docs/planning/tasks.md)
 
 GK-041 已在 [v0.0.2](https://github.com/koalatte/GitKite/releases/tag/v0.0.2) 发布。提交 `256485c` 通过[主干验证](https://github.com/koalatte/GitKite/actions/runs/50500234959)和[标签验证](https://github.com/koalatte/GitKite/actions/runs/50500767883)。六个原生任务验证了 DMG 挂载与临时签名、NSIS 静默安装、DEB 安装和 RPM 依赖及程序内容。八个安装包的 GitHub 摘要与下载的 `SHA256SUMS` 一致。Windows 与 Linux 构建关闭 cgo，macOS 启用 cgo 并指定最低系统 12.0。Windows 重复构建使用独立临时文件，避免重复写入图标。

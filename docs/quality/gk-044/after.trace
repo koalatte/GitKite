@@ -1,0 +1,287 @@
+1199226.317975 viva trace: w1 event scroll
+1199226.320218 viva trace: w1 frame 13 reason=scroll passes=1 retries=0 paint=0.536ms publish=0.525ms instances=4690 changed=990 labels=96 accessibility present=1.040ms
+1199226.328336 viva trace: w1 frame 14 reason=animation passes=1 retries=0 paint=0.000ms publish=0.513ms instances=4698 changed=998 labels=98 accessibility present=3.139ms
+1199226.334873 viva trace: w1 frame 15 reason=animation passes=1 retries=0 paint=0.520ms publish=0.000ms instances=4599 changed=899 shrink labels=98 accessibility present=1.129ms
+1199226.341571 viva trace: w1 frame 16 reason=animation passes=1 retries=0 paint=0.533ms publish=0.531ms instances=4503 changed=803 shrink labels=98 accessibility present=1.047ms
+1199226.348206 viva trace: w1 frame 17 reason=animation passes=1 retries=0 paint=0.519ms publish=0.528ms instances=4481 changed=781 shrink labels=98 accessibility present=1.028ms
+1199226.355264 viva trace: w1 frame 18 reason=animation passes=1 retries=0 paint=1.213ms publish=0.000ms instances=4475 changed=775 shrink labels=95 accessibility present=0.503ms
+1199226.362816 viva trace: w1 frame 19 reason=animation passes=1 retries=0 paint=0.000ms publish=0.000ms instances=4553 changed=853 labels=96 accessibility present=2.532ms
+1199226.369839 viva trace: w1 frame 20 reason=animation passes=1 retries=0 paint=0.000ms publish=0.504ms instances=4562 changed=862 labels=97 accessibility present=1.671ms
+1199226.376468 viva trace: w1 frame 21 reason=animation passes=1 retries=0 paint=0.524ms publish=0.530ms instances=4563 changed=863 labels=98 accessibility present=0.524ms
+1199226.381862 viva trace: w1 frame 22 reason=animation passes=1 retries=0 paint=0.000ms publish=0.000ms instances=4563 changed=271 labels=98 accessibility present=0.000ms
+1199226.387576 viva trace: w1 frame 23 reason=animation passes=1 retries=0 paint=0.000ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=1.006ms
+1199226.393948 viva trace: w1 frame 24 reason=animation passes=1 retries=0 paint=0.505ms publish=0.575ms instances=4563 changed=270 labels=98 accessibility present=0.529ms
+1199226.400283 viva trace: w1 frame 25 reason=animation passes=1 retries=0 paint=0.521ms publish=0.528ms instances=4563 changed=270 labels=98 accessibility present=0.529ms
+1199226.406481 viva trace: w1 frame 26 reason=animation passes=1 retries=0 paint=0.525ms publish=0.571ms instances=4563 changed=270 labels=98 accessibility present=0.534ms
+1199226.412394 viva trace: w1 frame 27 reason=animation passes=1 retries=0 paint=0.000ms publish=0.548ms instances=4563 changed=270 labels=98 accessibility present=0.525ms
+1199226.420067 viva trace: w1 frame 28 reason=animation passes=1 retries=0 paint=0.554ms publish=0.596ms instances=4563 changed=270 labels=98 accessibility present=1.583ms
+1199226.425973 viva trace: w1 frame 29 reason=animation passes=1 retries=0 paint=0.536ms publish=0.534ms instances=4563 changed=0 empty present=0.000ms
+1199226.431893 viva trace: w1 frame 30 reason=animation passes=1 retries=0 paint=0.530ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=1.079ms
+1199226.768509 viva trace: w1 event scroll
+1199226.770379 viva trace: w1 frame 31 reason=scroll passes=1 retries=0 paint=0.534ms publish=0.526ms instances=4562 changed=862 shrink labels=98 accessibility present=0.532ms
+1199226.777662 viva trace: w1 frame 32 reason=animation passes=1 retries=0 paint=0.000ms publish=1.008ms instances=4553 changed=853 shrink labels=96 accessibility present=1.010ms
+1199226.784265 viva trace: w1 frame 33 reason=animation passes=1 retries=0 paint=0.000ms publish=0.728ms instances=4562 changed=862 labels=97 accessibility present=0.737ms
+1199226.791506 viva trace: w1 frame 34 reason=animation passes=1 retries=0 paint=0.511ms publish=0.000ms instances=4563 changed=863 labels=98 accessibility present=1.533ms
+1199226.797331 viva trace: w1 frame 35 reason=animation passes=1 retries=0 paint=0.000ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=1.010ms
+1199226.803764 viva trace: w1 frame 36 reason=animation passes=1 retries=0 paint=0.538ms publish=0.435ms instances=4563 changed=270 labels=98 accessibility present=0.000ms
+1199226.809963 viva trace: w1 frame 37 reason=animation passes=1 retries=0 paint=0.000ms publish=1.005ms instances=4563 changed=270 labels=98 accessibility present=0.507ms
+1199226.816235 viva trace: w1 frame 38 reason=animation passes=1 retries=0 paint=0.000ms publish=0.000ms instances=4562 changed=862 shrink labels=98 accessibility present=1.511ms
+1199226.823272 viva trace: w1 frame 39 reason=animation passes=1 retries=0 paint=0.000ms publish=1.005ms instances=4555 changed=855 shrink labels=96 accessibility present=1.007ms
+1199226.829482 viva trace: w1 frame 40 reason=animation passes=1 retries=0 paint=0.000ms publish=0.000ms instances=4553 changed=853 shrink labels=96 accessibility present=1.004ms
+1199226.836306 viva trace: w1 frame 41 reason=animation passes=1 retries=0 paint=0.000ms publish=1.016ms instances=4555 changed=855 labels=96 accessibility present=1.004ms
+1199226.843370 viva trace: w1 frame 42 reason=animation passes=1 retries=0 paint=0.577ms publish=0.574ms instances=4562 changed=862 labels=97 accessibility present=1.047ms
+1199226.850418 viva trace: w1 frame 43 reason=animation passes=1 retries=0 paint=0.527ms publish=0.527ms instances=4563 changed=863 labels=98 accessibility present=1.649ms
+1199226.855744 viva trace: w1 frame 44 reason=animation passes=1 retries=0 paint=0.000ms publish=0.532ms instances=4563 changed=270 labels=98 accessibility present=0.549ms
+1199226.862352 viva trace: w1 frame 45 reason=animation passes=1 retries=0 paint=0.540ms publish=0.522ms instances=4563 changed=270 labels=98 accessibility present=0.550ms
+1199226.868533 viva trace: w1 frame 46 reason=animation passes=1 retries=0 paint=0.573ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=1.047ms
+1199226.868631 viva trace: w1 event scroll
+1199226.873641 viva trace: w1 frame 47 reason=scroll,animation passes=1 retries=0 paint=0.536ms publish=0.521ms instances=4563 changed=270 labels=98 accessibility present=0.528ms
+1199226.879677 viva trace: w1 frame 48 reason=animation passes=1 retries=0 paint=0.521ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=1.070ms
+1199226.886101 viva trace: w1 frame 49 reason=animation passes=1 retries=0 paint=0.522ms publish=0.000ms instances=4562 changed=862 shrink labels=98 accessibility present=1.043ms
+1199226.892866 viva trace: w1 frame 50 reason=animation passes=1 retries=0 paint=0.529ms publish=0.570ms instances=4555 changed=855 shrink labels=96 accessibility present=1.071ms
+1199226.899993 viva trace: w1 frame 51 reason=animation passes=1 retries=0 paint=0.000ms publish=0.000ms instances=4555 changed=263 labels=96 accessibility present=2.553ms
+1199226.910592 viva trace: w1 frame 52 reason=animation passes=1 retries=0 paint=1.013ms publish=0.000ms instances=4563 changed=863 labels=98 accessibility present=4.347ms
+1199226.920495 viva trace: w1 frame 53 reason=animation passes=1 retries=0 paint=0.508ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=4.573ms
+1199226.926535 viva trace: w1 frame 54 reason=animation passes=1 retries=0 paint=0.568ms publish=0.634ms instances=4563 changed=270 labels=98 accessibility present=0.525ms
+1199226.932868 viva trace: w1 frame 55 reason=animation passes=1 retries=0 paint=0.532ms publish=0.582ms instances=4563 changed=270 labels=98 accessibility present=0.521ms
+1199226.940697 viva trace: w1 frame 56 reason=animation passes=1 retries=0 paint=0.516ms publish=0.000ms instances=4562 changed=862 shrink labels=98 accessibility present=2.592ms
+1199226.948501 viva trace: w1 frame 57 reason=animation passes=1 retries=0 paint=1.180ms publish=0.518ms instances=4555 changed=855 shrink labels=96 accessibility present=1.033ms
+1199226.955228 viva trace: w1 frame 58 reason=animation passes=1 retries=0 paint=0.531ms publish=0.523ms instances=4553 changed=853 shrink labels=96 accessibility present=1.004ms
+1199226.965961 viva trace: w1 frame 59 reason=animation passes=1 retries=0 paint=1.036ms publish=0.000ms instances=4553 changed=260 labels=96 accessibility present=4.575ms
+1199226.968593 viva trace: w1 event scroll
+1199226.972583 viva trace: w1 frame 60 reason=scroll,animation passes=1 retries=0 paint=0.000ms publish=0.000ms instances=4555 changed=855 labels=96 accessibility present=3.747ms
+1199226.982662 viva trace: w1 frame 61 reason=animation passes=1 retries=0 paint=0.510ms publish=0.580ms instances=4563 changed=863 labels=98 accessibility present=4.280ms
+1199226.989123 viva trace: w1 frame 62 reason=animation passes=1 retries=0 paint=1.167ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=0.587ms
+1199226.995118 viva trace: w1 frame 63 reason=animation passes=1 retries=0 paint=0.530ms publish=0.528ms instances=4563 changed=270 labels=98 accessibility present=0.531ms
+1199227.003271 viva trace: w1 frame 64 reason=animation passes=1 retries=0 paint=0.533ms publish=0.520ms instances=4558 changed=858 shrink labels=96 accessibility present=2.718ms
+1199227.010323 viva trace: w1 frame 65 reason=animation passes=1 retries=0 paint=0.515ms publish=0.000ms instances=4555 changed=855 shrink labels=96 accessibility present=1.005ms
+1199227.016460 viva trace: w1 frame 66 reason=animation passes=1 retries=0 paint=0.000ms publish=0.000ms instances=4562 changed=862 labels=97 accessibility present=1.007ms
+1199227.024542 viva trace: w1 frame 67 reason=animation passes=1 retries=0 paint=0.576ms publish=0.595ms instances=4563 changed=863 labels=98 accessibility present=2.210ms
+1199227.035581 viva trace: w1 frame 68 reason=animation passes=1 retries=0 paint=0.541ms publish=0.533ms instances=4563 changed=270 labels=98 accessibility present=5.375ms
+1199227.045362 viva trace: w1 frame 69 reason=animation passes=1 retries=0 paint=0.000ms publish=0.550ms instances=4563 changed=270 labels=98 accessibility present=4.816ms
+1199227.056394 viva trace: w1 frame 70 reason=animation passes=1 retries=0 paint=0.528ms publish=0.578ms instances=4563 changed=270 labels=98 accessibility present=5.213ms
+1199227.070156 viva trace: w1 frame 71 reason=animation passes=1 retries=0 paint=0.528ms publish=0.000ms instances=4563 changed=271 labels=98 accessibility present=8.508ms
+1199227.070182 viva trace: w1 event scroll
+1199227.077142 viva trace: w1 frame 72 reason=scroll,animation passes=1 retries=0 paint=0.552ms publish=0.525ms instances=4562 changed=862 shrink labels=98 accessibility present=5.928ms
+1199227.086032 viva trace: w1 frame 73 reason=animation passes=1 retries=0 paint=0.534ms publish=0.000ms instances=4558 changed=858 shrink labels=96 accessibility present=3.195ms
+1199227.092694 viva trace: w1 frame 74 reason=animation passes=1 retries=0 paint=0.519ms publish=0.000ms instances=4563 changed=863 labels=98 accessibility present=1.518ms
+1199227.098949 viva trace: w1 frame 75 reason=animation passes=1 retries=0 paint=0.511ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=1.163ms
+1199227.107349 viva trace: w1 frame 76 reason=animation passes=1 retries=0 paint=0.000ms publish=0.000ms instances=4563 changed=271 labels=98 accessibility present=3.523ms
+1199227.113439 viva trace: w1 frame 77 reason=animation passes=1 retries=0 paint=0.670ms publish=0.000ms instances=4562 changed=862 shrink labels=98 accessibility present=1.006ms
+1199227.120849 viva trace: w1 frame 78 reason=animation passes=1 retries=0 paint=0.508ms publish=0.000ms instances=4555 changed=855 shrink labels=96 accessibility present=2.433ms
+1199227.128354 viva trace: w1 frame 79 reason=animation passes=1 retries=0 paint=0.000ms publish=0.000ms instances=4555 changed=262 labels=96 accessibility present=2.441ms
+1199227.139809 viva trace: w1 frame 80 reason=animation passes=1 retries=0 paint=0.000ms publish=0.539ms instances=4562 changed=862 labels=97 accessibility present=5.883ms
+1199227.149303 viva trace: w1 frame 81 reason=animation passes=1 retries=0 paint=0.000ms publish=0.529ms instances=4563 changed=863 labels=98 accessibility present=4.316ms
+1199227.160625 viva trace: w1 frame 82 reason=animation passes=1 retries=0 paint=0.544ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=5.332ms
+1199227.174408 viva trace: w1 frame 83 reason=animation passes=1 retries=0 paint=0.000ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=9.413ms
+1199227.174451 viva trace: w1 event scroll
+1199227.181066 viva trace: w1 frame 84 reason=scroll,animation passes=1 retries=0 paint=0.503ms publish=0.514ms instances=4563 changed=271 labels=98 accessibility present=5.271ms
+1199227.191593 viva trace: w1 frame 85 reason=animation passes=1 retries=0 paint=0.545ms publish=0.567ms instances=4562 changed=862 shrink labels=97 accessibility present=4.870ms
+1199227.201773 viva trace: w1 frame 86 reason=animation passes=1 retries=0 paint=0.525ms publish=0.561ms instances=4555 changed=855 shrink labels=96 accessibility present=4.245ms
+1199227.211629 viva trace: w1 frame 87 reason=animation passes=1 retries=0 paint=0.533ms publish=0.000ms instances=4563 changed=863 labels=98 accessibility present=4.252ms
+1199227.222969 viva trace: w1 frame 88 reason=animation passes=1 retries=0 paint=0.000ms publish=0.000ms instances=4563 changed=271 labels=98 accessibility present=6.585ms
+1199227.236782 viva trace: w1 frame 89 reason=animation passes=1 retries=0 paint=0.520ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=9.066ms
+1199227.243810 viva trace: w1 frame 90 reason=animation passes=1 retries=0 paint=0.528ms publish=0.000ms instances=4555 changed=855 shrink labels=96 accessibility present=1.901ms
+1199227.252568 viva trace: w1 frame 91 reason=animation passes=1 retries=0 paint=0.526ms publish=0.589ms instances=4553 changed=853 shrink labels=96 accessibility present=3.278ms
+1199227.258306 viva trace: w1 frame 92 reason=animation passes=1 retries=0 paint=0.000ms publish=0.510ms instances=4555 changed=855 labels=96 accessibility present=0.531ms
+1199227.267389 viva trace: w1 frame 93 reason=animation passes=1 retries=0 paint=0.533ms publish=0.549ms instances=4562 changed=862 labels=97 accessibility present=3.220ms
+1199227.268995 viva trace: w1 event scroll
+1199227.271352 viva trace: w1 frame 94 reason=scroll,animation passes=1 retries=0 paint=0.000ms publish=1.005ms instances=4562 changed=269 labels=98 accessibility present=1.000ms
+1199227.278467 viva trace: w1 frame 95 reason=animation passes=1 retries=0 paint=0.000ms publish=1.007ms instances=4563 changed=863 labels=98 accessibility present=1.379ms
+1199227.292499 viva trace: w1 frame 96 reason=animation passes=1 retries=0 paint=0.000ms publish=1.010ms instances=4563 changed=270 labels=98 accessibility present=8.262ms
+1199227.299622 viva trace: w1 frame 97 reason=animation passes=1 retries=0 paint=0.528ms publish=0.591ms instances=4555 changed=855 shrink labels=96 accessibility present=1.046ms
+1199227.309393 viva trace: w1 frame 98 reason=animation passes=1 retries=0 paint=0.556ms publish=0.000ms instances=4555 changed=262 labels=96 accessibility present=3.191ms
+1199227.316530 viva trace: w1 frame 99 reason=animation passes=1 retries=0 paint=0.538ms publish=0.000ms instances=4563 changed=863 labels=98 accessibility present=1.664ms
+1199227.322403 viva trace: w1 frame 100 reason=animation passes=1 retries=0 paint=0.536ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=0.526ms
+1199227.329947 viva trace: w1 frame 101 reason=animation passes=1 retries=0 paint=1.373ms publish=0.530ms instances=4563 changed=270 labels=98 accessibility present=1.589ms
+1199227.341183 viva trace: w1 frame 102 reason=animation passes=1 retries=0 paint=0.541ms publish=0.542ms instances=4563 changed=270 labels=98 accessibility present=5.284ms
+1199227.350246 viva trace: w1 frame 103 reason=animation passes=1 retries=0 paint=0.565ms publish=0.590ms instances=4563 changed=270 labels=98 accessibility present=3.179ms
+1199227.357566 viva trace: w1 frame 104 reason=animation passes=1 retries=0 paint=1.076ms publish=0.000ms instances=4562 changed=862 shrink labels=97 accessibility present=1.557ms
+1199227.371967 viva trace: w1 frame 105 reason=animation passes=1 retries=0 paint=0.544ms publish=0.000ms instances=4558 changed=858 shrink labels=96 accessibility present=9.071ms
+1199227.371986 viva trace: w1 event scroll
+1199227.375795 viva trace: w1 frame 106 reason=scroll,animation passes=1 retries=0 paint=0.534ms publish=0.000ms instances=4555 changed=855 shrink labels=96 accessibility present=2.765ms
+1199227.382443 viva trace: w1 frame 107 reason=animation passes=1 retries=0 paint=1.009ms publish=0.000ms instances=4562 changed=862 labels=97 accessibility present=1.424ms
+1199227.396395 viva trace: w1 frame 108 reason=animation passes=1 retries=0 paint=0.000ms publish=0.819ms instances=4563 changed=863 labels=98 accessibility present=8.457ms
+1199227.403305 viva trace: w1 frame 109 reason=animation passes=1 retries=0 paint=0.509ms publish=0.504ms instances=4563 changed=270 labels=98 accessibility present=1.018ms
+1199227.414719 viva trace: w1 frame 110 reason=animation passes=1 retries=0 paint=0.507ms publish=0.000ms instances=4562 changed=862 shrink labels=97 accessibility present=5.637ms
+1199227.422141 viva trace: w1 frame 111 reason=animation passes=1 retries=0 paint=1.116ms publish=0.523ms instances=4555 changed=855 shrink labels=96 accessibility present=1.058ms
+1199227.428360 viva trace: w1 frame 112 reason=animation passes=1 retries=0 paint=0.000ms publish=0.542ms instances=4562 changed=862 labels=98 accessibility present=1.010ms
+1199227.435536 viva trace: w1 frame 113 reason=animation passes=1 retries=0 paint=0.550ms publish=0.522ms instances=4563 changed=863 labels=98 accessibility present=1.671ms
+1199227.441986 viva trace: w1 frame 114 reason=animation passes=1 retries=0 paint=0.523ms publish=0.570ms instances=4563 changed=270 labels=98 accessibility present=0.513ms
+1199227.447974 viva trace: w1 frame 115 reason=animation passes=1 retries=0 paint=0.000ms publish=1.018ms instances=4563 changed=270 labels=98 accessibility present=0.000ms
+1199227.459243 viva trace: w1 frame 116 reason=animation passes=1 retries=0 paint=0.000ms publish=1.005ms instances=4563 changed=270 labels=98 accessibility present=5.553ms
+1199227.466145 viva trace: w1 frame 117 reason=animation passes=1 retries=0 paint=0.506ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=1.511ms
+1199227.468494 viva trace: w1 event scroll
+1199227.476002 viva trace: w1 frame 118 reason=scroll,animation passes=1 retries=0 paint=0.596ms publish=0.591ms instances=4563 changed=270 labels=98 accessibility present=6.314ms
+1199227.486523 viva trace: w1 frame 119 reason=animation passes=1 retries=0 paint=0.544ms publish=0.000ms instances=4553 changed=853 shrink labels=96 accessibility present=5.341ms
+1199227.495479 viva trace: w1 frame 120 reason=animation passes=1 retries=0 paint=0.589ms publish=0.554ms instances=4563 changed=863 labels=98 accessibility present=3.271ms
+1199227.501630 viva trace: w1 frame 121 reason=animation passes=1 retries=0 paint=0.550ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=0.553ms
+1199227.507516 viva trace: w1 frame 122 reason=animation passes=1 retries=0 paint=0.531ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=0.512ms
+1199227.521665 viva trace: w1 frame 123 reason=animation passes=1 retries=0 paint=0.539ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=7.925ms
+1199227.528426 viva trace: w1 frame 124 reason=animation passes=1 retries=0 paint=0.000ms publish=0.566ms instances=4555 changed=855 shrink labels=96 accessibility present=1.682ms
+1199227.538417 viva trace: w1 frame 125 reason=animation passes=1 retries=0 paint=0.531ms publish=0.000ms instances=4553 changed=853 shrink labels=96 accessibility present=4.796ms
+1199227.545111 viva trace: w1 frame 126 reason=animation passes=1 retries=0 paint=0.524ms publish=0.000ms instances=4562 changed=862 labels=97 accessibility present=1.078ms
+1199227.552203 viva trace: w1 frame 127 reason=animation passes=1 retries=0 paint=0.528ms publish=0.534ms instances=4563 changed=863 labels=98 accessibility present=1.583ms
+1199227.559059 viva trace: w1 frame 128 reason=animation passes=1 retries=0 paint=1.006ms publish=0.512ms instances=4563 changed=270 labels=98 accessibility present=0.000ms
+1199227.564721 viva trace: w1 frame 129 reason=animation passes=1 retries=0 paint=0.000ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=1.006ms
+1199227.568755 viva trace: w1 event scroll
+1199227.570148 viva trace: w1 frame 130 reason=scroll,animation passes=1 retries=0 paint=0.000ms publish=0.510ms instances=4563 changed=270 labels=98 accessibility present=0.000ms
+1199227.584090 viva trace: w1 frame 131 reason=animation passes=1 retries=0 paint=0.558ms publish=0.525ms instances=4563 changed=270 labels=98 accessibility present=7.782ms
+1199227.590836 viva trace: w1 frame 132 reason=animation passes=1 retries=0 paint=0.525ms publish=0.601ms instances=4558 changed=858 shrink labels=96 accessibility present=1.031ms
+1199227.600183 viva trace: w1 frame 133 reason=animation passes=1 retries=0 paint=1.066ms publish=0.000ms instances=4555 changed=855 shrink labels=96 accessibility present=3.734ms
+1199227.607302 viva trace: w1 frame 134 reason=animation passes=1 retries=0 paint=0.611ms publish=0.530ms instances=4563 changed=863 labels=98 accessibility present=1.075ms
+1199227.613520 viva trace: w1 frame 135 reason=animation passes=1 retries=0 paint=0.000ms publish=0.527ms instances=4563 changed=270 labels=98 accessibility present=0.588ms
+1199227.621143 viva trace: w1 frame 136 reason=animation passes=1 retries=0 paint=1.030ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=1.006ms
+1199227.627110 viva trace: w1 frame 137 reason=animation passes=1 retries=0 paint=0.546ms publish=0.000ms instances=4563 changed=271 labels=98 accessibility present=0.582ms
+1199227.633005 viva trace: w1 frame 138 reason=animation passes=1 retries=0 paint=0.526ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=1.050ms
+1199227.642845 viva trace: w1 frame 139 reason=animation passes=1 retries=0 paint=0.539ms publish=1.132ms instances=4562 changed=862 shrink labels=98 accessibility present=3.276ms
+1199227.649274 viva trace: w1 frame 140 reason=animation passes=1 retries=0 paint=0.000ms publish=0.530ms instances=4555 changed=855 shrink labels=96 accessibility present=1.040ms
+1199227.656267 viva trace: w1 frame 141 reason=animation passes=1 retries=0 paint=0.000ms publish=1.508ms instances=4553 changed=853 shrink labels=96 accessibility present=0.509ms
+1199227.662383 viva trace: w1 frame 142 reason=animation passes=1 retries=0 paint=0.619ms publish=0.000ms instances=4553 changed=260 labels=96 accessibility present=1.004ms
+1199227.669310 viva trace: w1 frame 143 reason=animation passes=1 retries=0 paint=0.523ms publish=0.000ms instances=4555 changed=855 labels=96 accessibility present=1.247ms
+1199227.669336 viva trace: w1 event scroll
+1199227.674685 viva trace: w1 frame 144 reason=scroll,animation passes=1 retries=0 paint=0.000ms publish=0.918ms instances=4562 changed=862 labels=97 accessibility present=1.567ms
+1199227.688338 viva trace: w1 frame 145 reason=animation passes=1 retries=0 paint=0.541ms publish=0.561ms instances=4563 changed=863 labels=98 accessibility present=7.520ms
+1199227.695307 viva trace: w1 frame 146 reason=animation passes=1 retries=0 paint=0.534ms publish=0.650ms instances=4563 changed=271 labels=98 accessibility present=1.050ms
+1199227.705361 viva trace: w1 frame 147 reason=animation passes=1 retries=0 paint=0.000ms publish=0.000ms instances=4558 changed=858 shrink labels=96 accessibility present=5.582ms
+1199227.716142 viva trace: w1 frame 148 reason=animation passes=1 retries=0 paint=0.508ms publish=1.003ms instances=4555 changed=855 shrink labels=96 accessibility present=4.531ms
+1199227.725569 viva trace: w1 frame 149 reason=animation passes=1 retries=0 paint=0.539ms publish=1.096ms instances=4563 changed=863 labels=98 accessibility present=3.188ms
+1199227.732053 viva trace: w1 frame 150 reason=animation passes=1 retries=0 paint=0.529ms publish=0.525ms instances=4563 changed=271 labels=98 accessibility present=0.524ms
+1199227.738322 viva trace: w1 frame 151 reason=animation passes=1 retries=0 paint=0.536ms publish=0.568ms instances=4563 changed=270 labels=98 accessibility present=0.513ms
+1199227.746519 viva trace: w1 frame 152 reason=animation passes=1 retries=0 paint=0.516ms publish=0.577ms instances=4563 changed=270 labels=98 accessibility present=2.125ms
+1199227.757588 viva trace: w1 frame 153 reason=animation passes=1 retries=0 paint=0.514ms publish=0.572ms instances=4563 changed=270 labels=98 accessibility present=5.276ms
+1199227.767231 viva trace: w1 frame 154 reason=animation passes=1 retries=0 paint=0.530ms publish=0.587ms instances=4563 changed=270 labels=98 accessibility present=3.118ms
+1199227.768947 viva trace: w1 event scroll
+1199227.771691 viva trace: w1 frame 155 reason=scroll,animation passes=1 retries=0 paint=0.000ms publish=1.006ms instances=4562 changed=862 shrink labels=98 accessibility present=1.509ms
+1199227.778632 viva trace: w1 frame 156 reason=animation passes=1 retries=0 paint=0.000ms publish=0.536ms instances=4553 changed=853 shrink labels=96 accessibility present=2.083ms
+1199227.788557 viva trace: w1 frame 157 reason=animation passes=1 retries=0 paint=0.525ms publish=0.524ms instances=4562 changed=862 labels=98 accessibility present=3.578ms
+1199227.799259 viva trace: w1 frame 158 reason=animation passes=1 retries=0 paint=0.503ms publish=0.000ms instances=4563 changed=863 labels=98 accessibility present=5.249ms
+1199227.808928 viva trace: w1 frame 159 reason=animation passes=1 retries=0 paint=0.549ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=4.418ms
+1199227.820220 viva trace: w1 frame 160 reason=animation passes=1 retries=0 paint=0.535ms publish=0.000ms instances=4562 changed=862 shrink labels=97 accessibility present=5.811ms
+1199227.829768 viva trace: w1 frame 161 reason=animation passes=1 retries=0 paint=1.122ms publish=0.516ms instances=4555 changed=855 shrink labels=96 accessibility present=3.185ms
+1199227.836761 viva trace: w1 frame 162 reason=animation passes=1 retries=0 paint=0.537ms publish=0.000ms instances=4562 changed=862 labels=98 accessibility present=1.657ms
+1199227.843764 viva trace: w1 frame 163 reason=animation passes=1 retries=0 paint=0.532ms publish=0.562ms instances=4563 changed=863 labels=98 accessibility present=1.030ms
+1199227.851522 viva trace: w1 frame 164 reason=animation passes=1 retries=0 paint=0.555ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=2.767ms
+1199227.861436 viva trace: w1 frame 165 reason=animation passes=1 retries=0 paint=0.519ms publish=0.567ms instances=4563 changed=270 labels=98 accessibility present=4.239ms
+1199227.870848 viva trace: w1 frame 166 reason=animation passes=1 retries=0 paint=0.591ms publish=0.541ms instances=4563 changed=270 labels=98 accessibility present=4.228ms
+1199227.870896 viva trace: w1 event scroll
+1199227.875502 viva trace: w1 frame 167 reason=scroll,animation passes=1 retries=0 paint=0.528ms publish=0.585ms instances=4563 changed=270 labels=98 accessibility present=3.166ms
+1199227.882409 viva trace: w1 frame 168 reason=animation passes=1 retries=0 paint=0.521ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=1.807ms
+1199227.891693 viva trace: w1 frame 169 reason=animation passes=1 retries=0 paint=0.541ms publish=0.000ms instances=4555 changed=855 shrink labels=96 accessibility present=3.759ms
+1199227.898704 viva trace: w1 frame 170 reason=animation passes=1 retries=0 paint=1.145ms publish=0.000ms instances=4562 changed=862 labels=97 accessibility present=1.617ms
+1199227.905186 viva trace: w1 frame 171 reason=animation passes=1 retries=0 paint=0.526ms publish=0.519ms instances=4563 changed=863 labels=98 accessibility present=1.059ms
+1199227.913010 viva trace: w1 frame 172 reason=animation passes=1 retries=0 paint=0.505ms publish=0.574ms instances=4563 changed=270 labels=98 accessibility present=1.630ms
+1199227.918824 viva trace: w1 frame 173 reason=animation passes=1 retries=0 paint=0.540ms publish=0.522ms instances=4563 changed=270 labels=98 accessibility present=0.526ms
+1199227.927677 viva trace: w1 frame 174 reason=animation passes=1 retries=0 paint=0.519ms publish=0.529ms instances=4563 changed=270 labels=98 accessibility present=2.344ms
+1199227.934072 viva trace: w1 frame 175 reason=animation passes=1 retries=0 paint=0.505ms publish=0.513ms instances=4562 changed=862 shrink labels=97 accessibility present=1.009ms
+1199227.940684 viva trace: w1 frame 176 reason=animation passes=1 retries=0 paint=0.000ms publish=0.536ms instances=4555 changed=855 shrink labels=96 accessibility present=1.038ms
+1199227.948169 viva trace: w1 frame 177 reason=animation passes=1 retries=0 paint=0.000ms publish=1.006ms instances=4553 changed=853 shrink labels=96 accessibility present=1.509ms
+1199227.954906 viva trace: w1 frame 178 reason=animation passes=1 retries=0 paint=0.505ms publish=0.000ms instances=4555 changed=855 labels=96 accessibility present=1.506ms
+1199227.961871 viva trace: w1 frame 179 reason=animation passes=1 retries=0 paint=0.508ms publish=0.000ms instances=4562 changed=862 labels=97 accessibility present=1.002ms
+1199227.968545 viva trace: w1 frame 180 reason=animation passes=1 retries=0 paint=0.000ms publish=0.532ms instances=4562 changed=269 labels=98 accessibility present=1.135ms
+1199227.968704 viva trace: w1 event scroll
+1199227.973322 viva trace: w1 frame 181 reason=scroll,animation passes=1 retries=0 paint=0.550ms publish=0.525ms instances=4563 changed=863 labels=98 accessibility present=0.561ms
+1199227.979585 viva trace: w1 frame 182 reason=animation passes=1 retries=0 paint=0.000ms publish=0.511ms instances=4563 changed=270 labels=98 accessibility present=1.081ms
+1199227.989583 viva trace: w1 frame 183 reason=animation passes=1 retries=0 paint=0.000ms publish=0.534ms instances=4563 changed=270 labels=98 accessibility present=4.824ms
+1199227.996223 viva trace: w1 frame 184 reason=animation passes=1 retries=0 paint=0.000ms publish=0.524ms instances=4558 changed=858 shrink labels=96 accessibility present=1.512ms
+1199228.002670 viva trace: w1 frame 185 reason=animation passes=1 retries=0 paint=0.000ms publish=1.016ms instances=4553 changed=853 shrink labels=96 accessibility present=1.006ms
+1199228.010901 viva trace: w1 frame 186 reason=animation passes=1 retries=0 paint=0.000ms publish=0.000ms instances=4562 changed=862 labels=97 accessibility present=3.009ms
+1199228.018337 viva trace: w1 frame 187 reason=animation passes=1 retries=0 paint=1.029ms publish=0.000ms instances=4563 changed=863 labels=98 accessibility present=2.006ms
+1199228.024530 viva trace: w1 frame 188 reason=animation passes=1 retries=0 paint=0.000ms publish=1.014ms instances=4563 changed=270 labels=98 accessibility present=0.000ms
+1199228.032813 viva trace: w1 frame 189 reason=animation passes=1 retries=0 paint=0.510ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=3.002ms
+1199228.039113 viva trace: w1 frame 190 reason=animation passes=1 retries=0 paint=0.533ms publish=0.577ms instances=4563 changed=270 labels=98 accessibility present=0.531ms
+1199228.045504 viva trace: w1 frame 191 reason=animation passes=1 retries=0 paint=0.000ms publish=1.010ms instances=4563 changed=270 labels=98 accessibility present=0.000ms
+1199228.056080 viva trace: w1 frame 192 reason=animation passes=1 retries=0 paint=0.000ms publish=1.009ms instances=4562 changed=862 shrink labels=98 accessibility present=4.663ms
+1199228.063496 viva trace: w1 frame 193 reason=animation passes=1 retries=0 paint=0.526ms publish=0.000ms instances=4558 changed=858 shrink labels=96 accessibility present=2.209ms
+1199228.073637 viva trace: w1 frame 194 reason=animation passes=1 retries=0 paint=1.007ms publish=0.509ms instances=4555 changed=855 shrink labels=96 accessibility present=4.256ms
+1199228.073662 viva trace: w1 event scroll
+1199228.084125 viva trace: w1 frame 195 reason=scroll,animation passes=1 retries=0 paint=0.540ms publish=0.000ms instances=4555 changed=0 empty present=9.405ms
+1199228.095052 viva trace: w1 frame 196 reason=animation passes=1 retries=0 paint=1.062ms publish=0.530ms instances=4563 changed=863 labels=98 accessibility present=5.327ms
+1199228.101615 viva trace: w1 frame 197 reason=animation passes=1 retries=0 paint=0.534ms publish=0.569ms instances=4563 changed=270 labels=98 accessibility present=0.525ms
+1199228.108167 viva trace: w1 frame 198 reason=animation passes=1 retries=0 paint=0.000ms publish=1.012ms instances=4563 changed=271 labels=98 accessibility present=0.548ms
+1199228.115990 viva trace: w1 frame 199 reason=animation passes=1 retries=0 paint=0.896ms publish=0.000ms instances=4555 changed=855 shrink labels=96 accessibility present=1.554ms
+1199228.125511 viva trace: w1 frame 200 reason=animation passes=1 retries=0 paint=0.521ms publish=0.000ms instances=4555 changed=262 labels=96 accessibility present=4.044ms
+1199228.136092 viva trace: w1 frame 201 reason=animation passes=1 retries=0 paint=0.000ms publish=1.006ms instances=4562 changed=862 labels=98 accessibility present=5.016ms
+1199228.142335 viva trace: w1 frame 202 reason=animation passes=1 retries=0 paint=0.551ms publish=0.000ms instances=4563 changed=863 labels=98 accessibility present=1.078ms
+1199228.148850 viva trace: w1 frame 203 reason=animation passes=1 retries=0 paint=0.531ms publish=0.578ms instances=4563 changed=270 labels=98 accessibility present=0.531ms
+1199228.156457 viva trace: w1 frame 204 reason=animation passes=1 retries=0 paint=0.544ms publish=0.534ms instances=4563 changed=270 labels=98 accessibility present=1.579ms
+1199228.163351 viva trace: w1 frame 205 reason=animation passes=1 retries=0 paint=0.535ms publish=0.618ms instances=4563 changed=271 labels=98 accessibility present=1.076ms
+1199228.169386 viva trace: w1 frame 206 reason=animation passes=1 retries=0 paint=0.000ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=1.080ms
+1199228.169431 viva trace: w1 event scroll
+1199228.177629 viva trace: w1 frame 207 reason=scroll,animation passes=1 retries=0 paint=0.000ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=4.384ms
+1199228.188087 viva trace: w1 frame 208 reason=animation passes=1 retries=0 paint=0.000ms publish=1.007ms instances=4553 changed=853 shrink labels=96 accessibility present=4.515ms
+1199228.199042 viva trace: w1 frame 209 reason=animation passes=1 retries=0 paint=0.542ms publish=0.537ms instances=4563 changed=863 labels=98 accessibility present=5.299ms
+1199228.205665 viva trace: w1 frame 210 reason=animation passes=1 retries=0 paint=0.532ms publish=0.598ms instances=4563 changed=271 labels=98 accessibility present=0.606ms
+1199228.212165 viva trace: w1 frame 211 reason=animation passes=1 retries=0 paint=1.010ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=0.000ms
+1199228.220422 viva trace: w1 frame 212 reason=animation passes=1 retries=0 paint=0.000ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=3.309ms
+1199228.227438 viva trace: w1 frame 213 reason=animation passes=1 retries=0 paint=0.911ms publish=0.000ms instances=4555 changed=855 shrink labels=96 accessibility present=1.014ms
+1199228.233854 viva trace: w1 frame 214 reason=animation passes=1 retries=0 paint=0.534ms publish=0.523ms instances=4553 changed=853 shrink labels=96 accessibility present=0.530ms
+1199228.240496 viva trace: w1 frame 215 reason=animation passes=1 retries=0 paint=0.000ms publish=0.535ms instances=4555 changed=855 labels=96 accessibility present=1.095ms
+1199228.246437 viva trace: w1 frame 216 reason=animation passes=1 retries=0 paint=0.558ms publish=0.535ms instances=4562 changed=862 labels=97 accessibility present=1.038ms
+1199228.253864 viva trace: w1 frame 217 reason=animation passes=1 retries=0 paint=0.739ms publish=0.000ms instances=4563 changed=863 labels=98 accessibility present=1.961ms
+1199228.261003 viva trace: w1 frame 218 reason=animation passes=1 retries=0 paint=0.000ms publish=1.009ms instances=4563 changed=270 labels=98 accessibility present=1.006ms
+1199228.271575 viva trace: w1 frame 219 reason=animation passes=1 retries=0 paint=1.016ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=4.912ms
+1199228.271589 viva trace: w1 event scroll
+1199228.281233 viva trace: w1 frame 220 reason=scroll,animation passes=1 retries=0 paint=1.058ms publish=0.518ms instances=4563 changed=271 labels=98 accessibility present=7.974ms
+1199228.287355 viva trace: w1 frame 221 reason=animation passes=1 retries=0 paint=0.528ms publish=0.524ms instances=4563 changed=270 labels=98 accessibility present=0.525ms
+1199228.294627 viva trace: w1 frame 222 reason=animation passes=1 retries=0 paint=0.561ms publish=0.000ms instances=4555 changed=855 shrink labels=96 accessibility present=1.615ms
+1199228.302792 viva trace: w1 frame 223 reason=animation passes=1 retries=0 paint=1.071ms publish=0.000ms instances=4555 changed=262 labels=96 accessibility present=2.689ms
+1199228.309681 viva trace: w1 frame 224 reason=animation passes=1 retries=0 paint=0.538ms publish=0.000ms instances=4563 changed=863 labels=98 accessibility present=1.588ms
+1199228.315492 viva trace: w1 frame 225 reason=animation passes=1 retries=0 paint=0.000ms publish=0.520ms instances=4563 changed=270 labels=98 accessibility present=0.573ms
+1199228.323022 viva trace: w1 frame 226 reason=animation passes=1 retries=0 paint=0.525ms publish=0.563ms instances=4563 changed=270 labels=98 accessibility present=1.601ms
+1199228.329545 viva trace: w1 frame 227 reason=animation passes=1 retries=0 paint=0.552ms publish=0.533ms instances=4563 changed=270 labels=98 accessibility present=0.511ms
+1199228.335674 viva trace: w1 frame 228 reason=animation passes=1 retries=0 paint=0.000ms publish=1.014ms instances=4563 changed=270 labels=98 accessibility present=0.000ms
+1199228.345526 viva trace: w1 frame 229 reason=animation passes=1 retries=0 paint=0.519ms publish=0.580ms instances=4562 changed=862 shrink labels=98 accessibility present=3.849ms
+1199228.355103 viva trace: w1 frame 230 reason=animation passes=1 retries=0 paint=0.541ms publish=0.000ms instances=4555 changed=855 shrink labels=96 accessibility present=4.283ms
+1199228.368894 viva trace: w1 frame 231 reason=animation passes=1 retries=0 paint=0.586ms publish=0.560ms instances=4553 changed=853 shrink labels=96 accessibility present=7.927ms
+1199228.369003 viva trace: w1 event scroll
+1199228.375742 viva trace: w1 frame 232 reason=scroll,animation passes=1 retries=0 paint=0.552ms publish=0.000ms instances=4555 changed=855 labels=96 accessibility present=5.976ms
+1199228.389693 viva trace: w1 frame 233 reason=animation passes=1 retries=0 paint=0.521ms publish=0.000ms instances=4563 changed=863 labels=98 accessibility present=8.574ms
+1199228.396744 viva trace: w1 frame 234 reason=animation passes=1 retries=0 paint=0.503ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=1.526ms
+1199228.406664 viva trace: w1 frame 235 reason=animation passes=1 retries=0 paint=0.000ms publish=0.000ms instances=4555 changed=855 shrink labels=96 accessibility present=4.572ms
+1199228.417293 viva trace: w1 frame 236 reason=animation passes=1 retries=0 paint=1.122ms publish=0.583ms instances=4555 changed=263 labels=96 accessibility present=4.255ms
+1199228.427514 viva trace: w1 frame 237 reason=animation passes=1 retries=0 paint=0.519ms publish=0.000ms instances=4563 changed=863 labels=98 accessibility present=4.885ms
+1199228.433991 viva trace: w1 frame 238 reason=animation passes=1 retries=0 paint=0.523ms publish=0.522ms instances=4563 changed=270 labels=98 accessibility present=0.521ms
+1199228.439728 viva trace: w1 frame 239 reason=animation passes=1 retries=0 paint=0.534ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=0.519ms
+1199228.447749 viva trace: w1 frame 240 reason=animation passes=1 retries=0 paint=0.518ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=2.609ms
+1199228.459019 viva trace: w1 frame 241 reason=animation passes=1 retries=0 paint=0.532ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=5.852ms
+1199228.472879 viva trace: w1 frame 242 reason=animation passes=1 retries=0 paint=0.530ms publish=0.599ms instances=4563 changed=270 labels=98 accessibility present=8.013ms
+1199228.472934 viva trace: w1 event scroll
+1199228.479744 viva trace: w1 frame 243 reason=scroll,animation passes=1 retries=0 paint=0.521ms publish=0.545ms instances=4562 changed=862 shrink labels=97 accessibility present=5.262ms
+1199228.489155 viva trace: w1 frame 244 reason=animation passes=1 retries=0 paint=1.007ms publish=0.000ms instances=4558 changed=858 shrink labels=96 accessibility present=3.511ms
+1199228.495876 viva trace: w1 frame 245 reason=animation passes=1 retries=0 paint=0.000ms publish=1.228ms instances=4563 changed=863 labels=98 accessibility present=0.659ms
+1199228.502047 viva trace: w1 frame 246 reason=animation passes=1 retries=0 paint=0.000ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=1.537ms
+1199228.510854 viva trace: w1 frame 247 reason=animation passes=1 retries=0 paint=0.513ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=3.272ms
+1199228.521329 viva trace: w1 frame 248 reason=animation passes=1 retries=0 paint=0.519ms publish=0.523ms instances=4562 changed=862 shrink labels=97 accessibility present=4.756ms
+1199228.531278 viva trace: w1 frame 249 reason=animation passes=1 retries=0 paint=1.077ms publish=0.547ms instances=4553 changed=853 shrink labels=96 accessibility present=3.763ms
+1199228.542661 viva trace: w1 frame 250 reason=animation passes=1 retries=0 paint=0.560ms publish=0.534ms instances=4562 changed=862 labels=97 accessibility present=5.384ms
+1199228.556325 viva trace: w1 frame 251 reason=animation passes=1 retries=0 paint=0.523ms publish=0.547ms instances=4563 changed=863 labels=98 accessibility present=7.926ms
+1199228.566068 viva trace: w1 frame 252 reason=animation passes=1 retries=0 paint=0.543ms publish=0.584ms instances=4563 changed=270 labels=98 accessibility present=3.615ms
+1199228.568744 viva trace: w1 event scroll
+1199228.577084 viva trace: w1 frame 253 reason=scroll,animation passes=1 retries=0 paint=0.000ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=8.052ms
+1199228.591149 viva trace: w1 frame 254 reason=animation passes=1 retries=0 paint=0.504ms publish=0.535ms instances=4562 changed=862 shrink labels=97 accessibility present=7.989ms
+1199228.597926 viva trace: w1 frame 255 reason=animation passes=1 retries=0 paint=0.534ms publish=0.534ms instances=4562 changed=269 labels=98 accessibility present=1.045ms
+1199228.607137 viva trace: w1 frame 256 reason=animation passes=1 retries=0 paint=0.527ms publish=1.177ms instances=4563 changed=863 labels=98 accessibility present=2.651ms
+1199228.613447 viva trace: w1 frame 257 reason=animation passes=1 retries=0 paint=0.538ms publish=0.522ms instances=4563 changed=270 labels=98 accessibility present=0.524ms
+1199228.620282 viva trace: w1 frame 258 reason=animation passes=1 retries=0 paint=1.090ms publish=0.546ms instances=4563 changed=271 labels=98 accessibility present=0.533ms
+1199228.627883 viva trace: w1 frame 259 reason=animation passes=1 retries=0 paint=0.510ms publish=0.532ms instances=4563 changed=270 labels=98 accessibility present=1.572ms
+1199228.634716 viva trace: w1 frame 260 reason=animation passes=1 retries=0 paint=0.550ms publish=0.000ms instances=4558 changed=858 shrink labels=96 accessibility present=1.680ms
+1199228.641063 viva trace: w1 frame 261 reason=animation passes=1 retries=0 paint=0.539ms publish=0.529ms instances=4553 changed=853 shrink labels=96 accessibility present=0.524ms
+1199228.653678 viva trace: w1 frame 262 reason=animation passes=1 retries=0 paint=0.517ms publish=0.543ms instances=4555 changed=855 labels=96 accessibility present=6.526ms
+1199228.660236 viva trace: w1 frame 263 reason=animation passes=1 retries=0 paint=0.000ms publish=0.503ms instances=4562 changed=862 labels=97 accessibility present=1.004ms
+1199228.669062 viva trace: w1 frame 264 reason=animation passes=1 retries=0 paint=0.000ms publish=1.006ms instances=4562 changed=269 labels=98 accessibility present=3.057ms
+1199228.669103 viva trace: w1 event scroll
+1199228.674402 viva trace: w1 frame 265 reason=scroll,animation passes=1 retries=0 paint=0.546ms publish=0.570ms instances=4563 changed=863 labels=98 accessibility present=3.216ms
+1199228.687880 viva trace: w1 frame 266 reason=animation passes=1 retries=0 paint=0.000ms publish=0.570ms instances=4563 changed=270 labels=98 accessibility present=8.198ms
+1199228.695327 viva trace: w1 frame 267 reason=animation passes=1 retries=0 paint=0.547ms publish=0.576ms instances=4562 changed=862 shrink labels=97 accessibility present=1.619ms
+1199228.705738 viva trace: w1 frame 268 reason=animation passes=1 retries=0 paint=0.540ms publish=0.515ms instances=4553 changed=853 shrink labels=96 accessibility present=4.723ms
+1199228.712524 viva trace: w1 frame 269 reason=animation passes=1 retries=0 paint=0.555ms publish=0.000ms instances=4563 changed=863 labels=98 accessibility present=1.183ms
+1199228.717747 viva trace: w1 frame 270 reason=animation passes=1 retries=0 paint=0.000ms publish=0.533ms instances=4563 changed=270 labels=98 accessibility present=0.000ms
+1199228.725240 viva trace: w1 frame 271 reason=animation passes=1 retries=0 paint=0.000ms publish=0.512ms instances=4563 changed=270 labels=98 accessibility present=2.033ms
+1199228.731220 viva trace: w1 frame 272 reason=animation passes=1 retries=0 paint=0.000ms publish=1.007ms instances=4563 changed=271 labels=98 accessibility present=0.000ms
+1199228.738297 viva trace: w1 frame 273 reason=animation passes=1 retries=0 paint=1.006ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=1.537ms
+1199228.749880 viva trace: w1 frame 274 reason=animation passes=1 retries=0 paint=0.000ms publish=0.000ms instances=4563 changed=270 labels=98 accessibility present=6.710ms
+1199228.757608 viva trace: w1 frame 275 reason=animation passes=1 retries=0 paint=0.531ms publish=0.607ms instances=4562 changed=862 shrink labels=97 accessibility present=1.566ms
+1199228.768171 viva trace: w1 frame 276 reason=animation passes=1 retries=0 paint=0.555ms publish=0.541ms instances=4555 changed=855 shrink labels=96 accessibility present=4.815ms
+1199228.778398 viva trace: w1 frame 277 reason=animation passes=1 retries=0 paint=0.000ms publish=0.546ms instances=4555 changed=262 labels=96 accessibility present=4.858ms
+1199228.788229 viva trace: w1 frame 278 reason=animation passes=1 retries=0 paint=0.529ms publish=0.000ms instances=4553 changed=853 shrink labels=96 accessibility present=4.779ms

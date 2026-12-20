@@ -18,7 +18,6 @@ import (
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/headless"
 	"github.com/vivaui/viva/ui"
-	"github.com/vivaui/viva/ui/desktop"
 	"gitkite/internal/history"
 )
 
@@ -673,7 +672,7 @@ func TestDetailRetry(t *testing.T) {
 
 func openSession(t *testing.T, w *workspace) *headless.Session {
 	t.Helper()
-	session, err := headless.Open(desktop.Configure(ui.NewPage(w.page()), w.config()), nil, headless.Options{Scale: 1})
+	session, err := headless.Open(w.windowConfig(ui.NewPage(w.page())), nil, headless.Options{Scale: 1})
 	if err != nil {
 		t.Fatal(err)
 	}

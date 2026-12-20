@@ -77,6 +77,7 @@ func (h *historyPage) selected() history.Commit {
 }
 
 func (h *historyPage) locate(id string, w *workspace) {
+	w.wheel.stop()
 	h.paging.stopJump()
 	h.search.awaitFirst = false
 	pos, ok := h.positions[id]
@@ -188,6 +189,7 @@ func (h *historyPage) content(w *workspace, width float32, stacked bool) {
 				h.scroll = scrollPosition{activation: w.activation}
 			}
 			if h.diff.key.id != "" {
+				w.wheel = historyWheel{}
 				h.diffContent(listWidth, w.activation)
 			} else if len(h.commits) == 0 {
 				ui.Column().Grow(1).Center().Children(func() { ui.Text("仓库还没有提交").Muted() })
@@ -271,6 +273,7 @@ func (h *historyPage) historyList(w *workspace, width float32) {
 }
 
 func (h *historyPage) historyRows(w *workspace, columns columnWidths, width float32, selected, count int) {
+	w.wheel.advance(ui.CurrentPage())
 	today := time.Now().Format("2006-01-02")
 	area := ui.List(&h.list, len(h.commits), func(r ui.ListRow) {
 		active := r.Index == selected && !w.commit.active
@@ -329,6 +332,7 @@ func (h *historyPage) historyRows(w *workspace, columns columnWidths, width floa
 	scrollbars(area, "提交历史")
 	h.scroll.track(area, w.activation)
 	state := area.ScrollState()
+	w.wheel.area = state.ID
 	if state.Offset >= rowHeight {
 		button := ui.Button("回到顶部").Absolute().Self(ui.Center).Top(8).
 			Icon(backToTopIcon).Height(28).PadX(12).Gap(5).FontSize(13).Radius(14).

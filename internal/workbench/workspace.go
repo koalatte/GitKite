@@ -30,6 +30,7 @@ type folderRequest struct {
 }
 
 type workspace struct {
+	wheel   historyWheel
 	writing bool
 	quick   quickBar
 	avatars avatarBook
@@ -79,7 +80,34 @@ func Run(repo, version string) error {
 	}
 	w := newWorkspace(repo, version, file)
 	w.avatars.initOnline()
-	return desktop.Run(w.config(), w.page())
+	page := ui.NewPage(w.page())
+	defer page.Close()
+	return app.RunCanvas(w.windowConfig(page), new(gfx.Canvas))
+}
+
+func (w *workspace) windowConfig(page *ui.Page) app.Config {
+	config := desktop.Configure(page, w.config())
+	config.OnScroll = func(event gfx.ScrollEvent) gfx.EventResult {
+		return w.wheel.scroll(page, event)
+	}
+	pointer := config.OnPointer
+	config.OnPointer = func(event gfx.PointerEvent) gfx.EventResult {
+		if event.Kind == gfx.PointerDown {
+			w.wheel.stop()
+		}
+		return pointer(event)
+	}
+	stopOnKey := func(handle func(gfx.KeyEvent) gfx.EventResult) func(gfx.KeyEvent) gfx.EventResult {
+		return func(event gfx.KeyEvent) gfx.EventResult {
+			if !event.Release {
+				w.wheel.stop()
+			}
+			return handle(event)
+		}
+	}
+	config.OnKey = stopOnKey(config.OnKey)
+	config.OnShortcut = stopOnKey(config.OnShortcut)
+	return config
 }
 
 func newWorkspace(path, version, file string) *workspace {
@@ -183,6 +211,7 @@ func (w *workspace) activate(tab *projectTab) {
 		return
 	}
 	w.projectTab = tab
+	w.wheel = historyWheel{}
 	tab.activation++
 	if tab.deferred {
 		tab.deferred = false
@@ -286,6 +315,7 @@ func (w *workspace) open(path string) {
 }
 
 func (w *workspace) reload(id string) {
+	w.wheel = historyWheel{}
 	w.commit.reset()
 	w.commit.empty = nil
 	w.sequence++
@@ -351,7 +381,7 @@ func (w *workspace) config() app.Config {
 
 func (w *workspace) page() ui.PageConfig {
 	theme := workbenchTheme()
-	return ui.PageConfig{View: w.view, Theme: &theme, EllipsisTooltips: true}
+	return ui.PageConfig{View: w.view, Theme: &theme, EllipsisTooltips: true, Appearance: app.SystemAppearance}
 }
 
 func (w *workspace) update() {
