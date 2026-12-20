@@ -26,6 +26,7 @@ type changeTree struct {
 	leaves       []*changeNode
 	scroll       scrollPosition
 	width        float32
+	scale        int
 	root         changeNode
 	visible      []*changeNode
 	selected     *changeNode
@@ -90,7 +91,6 @@ func buildFileTree(files []history.Change, collapsed bool) *changeTree {
 	t.state.DisplayDepth = func(depth int) int { return min(depth, 7) }
 	t.state.Key = func(i int) int { return t.visible[i].key }
 	t.state.Label = func(i int) string { return t.visible[i].name }
-	t.state.SelectedColor = selectedBG
 	t.state.Node = func(i int) ui.TreeNode {
 		n := t.visible[i]
 		depth := n.depth
@@ -188,6 +188,11 @@ func (t *changeTree) flatten(parent *changeNode) {
 }
 
 func (t *changeTree) view(w *workspace, open func(history.Change)) {
+	t.state.SelectedColor = paintColors().selectedBG
+	t.state.RowHeight = w.prefs.rowHeight()
+	if t.scale != w.prefs.Scale {
+		t.scale, t.width = w.prefs.Scale, 0
+	}
 	if t.flat != w.flatFiles || t.descending != w.filesDescending {
 		if t.descending != w.filesDescending {
 			t.sort(w.filesDescending)
@@ -206,14 +211,14 @@ func (t *changeTree) view(w *workspace, open func(history.Change)) {
 				padding += 49 + changeIconSize
 			} else {
 				for _, count := range node.changes {
-					padding += 23 + ui.CurrentFrame().Surface.TextWidth(strconv.Itoa(count), 12)
+					padding += 23 + ui.CurrentFrame().Surface.TextWidth(strconv.Itoa(count), scaled(12))
 				}
 			}
 			if t.flat {
 				dir, _ := path.Split(node.file.Path)
-				padding = 97 + changeIconSize + min(88, ui.CurrentFrame().Surface.TextWidth(dir, 12))
+				padding = 97 + changeIconSize + min(88, ui.CurrentFrame().Surface.TextWidth(dir, scaled(12)))
 			}
-			t.width = max(t.width, padding+ui.CurrentFrame().Surface.TextWidth(node.name, 13))
+			t.width = max(t.width, padding+ui.CurrentFrame().Surface.TextWidth(node.name, scaled(13)))
 		}
 	}
 	area := ui.Tree(&t.state, len(t.visible), t.state.Label, func(i int) {
@@ -251,9 +256,9 @@ func (t *changeTree) view(w *workspace, open func(history.Change)) {
 			return
 		}
 		ui.Row().Size(16, 14).Shrink(0).Draw(folder)
-		name := ui.Text(n.name).FontSize(13).Ellipsis().OverflowTooltip(n.name)
+		name := ui.Text(n.name).FontSize(scaled(13)).Ellipsis().OverflowTooltip(n.name)
 		if len(n.changes) == 0 {
-			name.Color(subtle)
+			name.Color(paintColors().subtle)
 		}
 		for _, key := range fileStatusOrder {
 			if count := n.changes[key]; count > 0 {
@@ -261,7 +266,7 @@ func (t *changeTree) view(w *workspace, open func(history.Change)) {
 			}
 		}
 		ui.Spacer()
-		ui.Text(strconv.Itoa(n.count)).FontSize(11).Color(subtle).Shrink(0)
+		ui.Text(strconv.Itoa(n.count)).FontSize(scaled(11)).Color(paintColors().subtle).Shrink(0)
 	}).Label(w.tr("变更文件")).Grow(1).PadRight(10).PadBottom(10)
 	w.scrollbars(area, w.tr("变更文件")).Sideways().MinContentWidth(t.width)
 	t.scroll.track(area, w.activation)

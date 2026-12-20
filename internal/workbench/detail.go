@@ -20,20 +20,20 @@ type detailRequest struct {
 }
 
 type detailPanel struct {
-	search          contentSearch
-	snapshot        *ui.EffectState[*changeTree, detailRequest]
-	allTree         *changeTree
-	snapshotErr     error
-	scroll          scrollPosition
-	load            *ui.EffectState[history.Detail, detailRequest]
-	key             detailRequest
-	data            history.Detail
-	files           *changeTree
-	ready, expanded bool
-	previewWidth    float32
-	previewClipped  bool
-	showMetadata    bool
-	err             error
+	search                    contentSearch
+	snapshot                  *ui.EffectState[*changeTree, detailRequest]
+	allTree                   *changeTree
+	snapshotErr               error
+	scroll                    scrollPosition
+	load                      *ui.EffectState[history.Detail, detailRequest]
+	key                       detailRequest
+	data                      history.Detail
+	files                     *changeTree
+	ready, expanded           bool
+	previewWidth, previewFont float32
+	previewClipped            bool
+	showMetadata              bool
+	err                       error
 }
 
 func newDetailPanel(repo string, read detailReader) *detailPanel {
@@ -97,7 +97,7 @@ func (p *detailPanel) view(w *workspace, h *historyPage, stacked bool) {
 			name, from = cmp.name, w.tr("贮藏基准")
 		}
 		heading().Children(func() {
-			ui.Text(title).Bold().FontSize(13)
+			ui.Text(title).Bold().FontSize(scaled(13))
 			ui.Spacer()
 			if tool(closeLabel, closeIcon, true).Height(24).Clicked() {
 				h.endComparison()
@@ -105,15 +105,15 @@ func (p *detailPanel) view(w *workspace, h *historyPage, stacked bool) {
 			}
 		})
 		ui.Column().Pad(12).Gap(5).Children(func() {
-			ui.Text(name).FontSize(13).Color(blue).Ellipsis().OverflowTooltip(name)
-			ui.Text(from + " → " + shortID(id)).Mono().FontSize(12).Muted()
+			ui.Text(name).FontSize(scaled(13)).Color(paintColors().blue).Ellipsis().OverflowTooltip(name)
+			ui.Text(from + " → " + shortID(id)).Mono().FontSize(scaled(12)).Muted()
 		})
 	} else {
 		if !stacked {
 			heading().Children(func() {
-				ui.Text(w.tr("提交详情")).Bold().FontSize(13).Color(secondary)
+				ui.Text(w.tr("提交详情")).Bold().FontSize(scaled(13)).Color(paintColors().secondary)
 				ui.Spacer()
-				ui.Text(c.ID[:min(len(c.ID), 8)]).Mono().FontSize(12).Color(blue)
+				ui.Text(c.ID[:min(len(c.ID), 8)]).Mono().FontSize(scaled(12)).Color(paintColors().blue)
 				if tool(w.tr("复制提交 ID"), copyIcon, true).Height(25).Clicked() {
 					w.copyText(c.ID)
 				}
@@ -128,8 +128,8 @@ func (p *detailPanel) view(w *workspace, h *historyPage, stacked bool) {
 				if tool(label, arrow, true).Height(24).Clicked() {
 					p.showMetadata = !p.showMetadata
 				}
-				ui.Text(c.Subject).Width(0).Grow(1).Bold().FontSize(13).Ellipsis()
-				ui.Text(c.ID[:min(len(c.ID), 8)]).Mono().FontSize(12).Color(blue)
+				ui.Text(c.Subject).Width(0).Grow(1).Bold().FontSize(scaled(13)).Ellipsis()
+				ui.Text(c.ID[:min(len(c.ID), 8)]).Mono().FontSize(scaled(12)).Color(paintColors().blue)
 				if tool(w.tr("复制提交 ID"), copyIcon, true).Height(24).Clicked() {
 					w.copyText(c.ID)
 				}
@@ -152,8 +152,8 @@ func (p *detailPanel) view(w *workspace, h *historyPage, stacked bool) {
 			return
 		} else {
 			ui.Row().PadX(14).Height(34).Gap(10).Items(ui.Center).Children(func() {
-				ui.Text(c.Author).FontSize(13).Ellipsis()
-				ui.Text(c.Date).Muted().FontSize(12).Ellipsis()
+				ui.Text(c.Author).FontSize(scaled(13)).Ellipsis()
+				ui.Text(w.formatDate(c.Date, "")).Muted().FontSize(scaled(12)).Ellipsis()
 			})
 		}
 	}
@@ -180,31 +180,31 @@ func (p *detailPanel) changes(w *workspace, h *historyPage) {
 
 func (p *detailPanel) metadata(c history.Commit, h *historyPage, w *workspace) {
 	ui.Column().FillWidth().Pad(14).Gap(9).Children(func() {
-		ui.Wrap(c.Subject).Bold().FontSize(15).LineHeight(22).Color(ink)
+		ui.Wrap(c.Subject).Bold().FontSize(scaled(15)).LineHeight(22).Color(paintColors().ink)
 		if p.data.Body != "" {
 			p.description(w)
 		}
 		if c.Refs != "" {
-			ui.Text(c.Refs).Ellipsis().Color(blue).FontSize(12)
+			ui.Text(c.Refs).Ellipsis().Color(paintColors().blue).FontSize(scaled(12))
 		}
 		ui.Row().Gap(9).Items(ui.Center).Children(func() {
-			accent := blue
+			accent := paintColors().blue
 			if index, ok := h.positions[c.ID]; ok {
 				accent = color(h.rows[index].Lane)
 			}
 			authorIcon(c.Author, w.authorPhoto(w.avatars.path(c.Email), c.Email), accent)
 			ui.Column().Grow(1).Width(0).Gap(2).Children(func() {
-				ui.Text(c.Author).FontSize(13).Bold().Ellipsis()
-				ui.Text(c.Email).FontSize(12).Muted().Ellipsis()
+				ui.Text(c.Author).FontSize(scaled(13)).Bold().Ellipsis()
+				ui.Text(c.Email).FontSize(scaled(12)).Muted().Ellipsis()
 			})
 		})
-		ui.Text(c.Date).FontSize(12).Muted()
-		ui.Text(c.ID).Mono().FontSize(10).Color(secondary).Ellipsis().OverflowTooltip(c.ID)
+		ui.Text(w.formatDate(c.Date, "")).FontSize(scaled(12)).Muted()
+		ui.Text(c.ID).Mono().FontSize(scaled(10)).Color(paintColors().secondary).Ellipsis().OverflowTooltip(c.ID)
 		if len(c.Parents) > 0 {
 			ui.Row().Gap(4).Items(ui.Center).Children(func() {
-				ui.Text(w.tr("父提交")).FontSize(12).Muted()
+				ui.Text(w.tr("父提交")).FontSize(scaled(12)).Muted()
 				for _, id := range c.Parents[:min(2, len(c.Parents))] {
-					if ui.Button(id[:min(8, len(id))]).Ghost().PadX(5).Height(23).FontSize(12).Color(blue).Tooltip(id).Clicked() {
+					if ui.Button(id[:min(8, len(id))]).Ghost().PadX(5).Height(23).FontSize(scaled(12)).Color(paintColors().blue).Tooltip(id).Clicked() {
 						h.locate(id, w)
 					}
 				}
@@ -223,12 +223,12 @@ const (
 
 // Measure only when the description or its available width changes.
 func (p *detailPanel) measurePreview(d *ui.DrawContext) {
-	if d.Rect.Width == p.previewWidth {
+	if d.Rect.Width == p.previewWidth && p.previewFont == scaled(bodyFontSize) {
 		return
 	}
-	p.previewWidth = d.Rect.Width
+	p.previewWidth, p.previewFont = d.Rect.Width, scaled(bodyFontSize)
 	var lines [previewLines + 1]string
-	wrapped := d.Canvas.WrapLines(lines[:0], p.data.Body, bodyFontSize, gfx.WeightRegular, p.previewWidth, len(lines))
+	wrapped := d.Canvas.WrapLines(lines[:0], p.data.Body, p.previewFont, gfx.WeightRegular, p.previewWidth, len(lines))
 	clipped := len(wrapped) > previewLines
 	if clipped != p.previewClipped {
 		p.previewClipped = clipped
@@ -237,9 +237,9 @@ func (p *detailPanel) measurePreview(d *ui.DrawContext) {
 }
 
 func (p *detailPanel) description(w *workspace) {
-	ui.Column().FillWidth().Background(canvasBG).Radius(5).PadX(12).Children(func() {
+	ui.Column().FillWidth().Background(paintColors().canvasBG).Radius(5).PadX(12).Children(func() {
 		ui.Column().FillWidth().PadY(9).Children(func() {
-			text := ui.Wrap(p.data.Body).FillWidth().FontSize(bodyFontSize).LineHeight(20).Color(secondary).Draw(p.measurePreview)
+			text := ui.Wrap(p.data.Body).FillWidth().FontSize(scaled(bodyFontSize)).LineHeight(20).Color(paintColors().secondary).Draw(p.measurePreview)
 			if !p.expanded {
 				text.MaxLines(previewLines)
 			}
@@ -252,7 +252,7 @@ func (p *detailPanel) description(w *workspace) {
 		if p.expanded {
 			label, icon = w.tr("收起说明"), upIcon
 		}
-		if ui.Button(label).Ghost().Icon(icon).FillWidth().Height(29).FontSize(12).Gap(4).Color(blue).Clicked() {
+		if ui.Button(label).Ghost().Icon(icon).FillWidth().Height(29).FontSize(scaled(12)).Gap(4).Color(paintColors().blue).Clicked() {
 			p.expanded = !p.expanded
 			ui.CurrentFrame().RequestRelayout()
 		}
@@ -260,14 +260,14 @@ func (p *detailPanel) description(w *workspace) {
 }
 
 func counts(added, deleted int) {
-	ui.Text(fmt.Sprintf("+%d", added)).FontSize(12).Shrink(0).Color(mint)
-	ui.Text(fmt.Sprintf("−%d", deleted)).FontSize(12).Shrink(0).Color(red)
+	ui.Text(fmt.Sprintf("+%d", added)).FontSize(scaled(12)).Shrink(0).Color(paintColors().mint)
+	ui.Text(fmt.Sprintf("−%d", deleted)).FontSize(scaled(12)).Shrink(0).Color(paintColors().red)
 }
 
 type changeIcon struct {
 	label string
 	icon  gfx.Icon
-	color gfx.Color
+	color func() gfx.Color
 }
 
 const changeIconSize = 14
@@ -277,15 +277,15 @@ func statusGlyph(commands ...gfx.PathCommand) gfx.Icon {
 }
 
 var fileIcons = map[string]changeIcon{
-	"A": {"新增", statusGlyph(gfx.MoveTo(2, 7), gfx.LineTo(12, 7), gfx.MoveTo(7, 2), gfx.LineTo(7, 12)), mint},
-	"D": {"删除", statusGlyph(gfx.MoveTo(2, 7), gfx.LineTo(12, 7)), red},
+	"A": {"新增", statusGlyph(gfx.MoveTo(2, 7), gfx.LineTo(12, 7), gfx.MoveTo(7, 2), gfx.LineTo(7, 12)), func() gfx.Color { return paintColors().mint }},
+	"D": {"删除", statusGlyph(gfx.MoveTo(2, 7), gfx.LineTo(12, 7)), func() gfx.Color { return paintColors().red }},
 	"M": {"修改", gfx.Icon{ViewBox: changeIconSize, Commands: []gfx.PathCommand{
 		gfx.MoveTo(2, 12), gfx.LineTo(2, 9), gfx.LineTo(7.5, 3.5), gfx.LineTo(10.5, 6.5), gfx.LineTo(5, 12), gfx.ClosePath(),
 		gfx.MoveTo(8.5, 2.5), gfx.LineTo(9.5, 1.5), gfx.QuadTo(10, 1, 10.5, 1.5), gfx.LineTo(12.5, 3.5),
 		gfx.QuadTo(13, 4, 12.5, 4.5), gfx.LineTo(11.5, 5.5), gfx.ClosePath(),
-	}}, amber},
-	"R": {"重命名", statusGlyph(gfx.MoveTo(1.5, 7), gfx.LineTo(12, 7), gfx.MoveTo(7.5, 2.5), gfx.LineTo(12, 7), gfx.LineTo(7.5, 11.5)), blue},
-	"C": {"复制", copyIcon, blue},
+	}}, func() gfx.Color { return paintColors().amber }},
+	"R": {"重命名", statusGlyph(gfx.MoveTo(1.5, 7), gfx.LineTo(12, 7), gfx.MoveTo(7.5, 2.5), gfx.LineTo(12, 7), gfx.LineTo(7.5, 11.5)), func() gfx.Color { return paintColors().blue }},
+	"C": {"复制", copyIcon, func() gfx.Color { return paintColors().blue }},
 }
 
 func changeStatus(file history.Change) string {
@@ -298,9 +298,9 @@ func changeStatus(file history.Change) string {
 func (w *workspace) fileRow(file history.Change, flat bool, row ui.Box) {
 	status := fileIcons[changeStatus(file)]
 	if file.ObjectID != "" {
-		status = changeIcon{"未修改", documentIcon, subtle}
+		status = changeIcon{"未修改", documentIcon, func() gfx.Color { return paintColors().subtle }}
 	}
-	ui.Icon(status.icon).Size(changeIconSize, changeIconSize).Shrink(0).Color(status.color)
+	ui.Icon(status.icon).Size(changeIconSize, changeIconSize).Shrink(0).Color(status.color())
 	name := path.Base(file.Path)
 	tooltip := file.Path
 	if file.OldPath != "" {
@@ -308,14 +308,14 @@ func (w *workspace) fileRow(file history.Change, flat bool, row ui.Box) {
 	}
 	row.Tooltip(w.tr(status.label) + " · " + tooltip)
 	if dir, _ := path.Split(file.Path); flat && dir != "" {
-		ui.Text(dir).MaxWidth(88).FontSize(12).Muted().Ellipsis().OverflowTooltip(tooltip)
+		ui.Text(dir).MaxWidth(88).FontSize(scaled(12)).Muted().Ellipsis().OverflowTooltip(tooltip)
 	}
-	ui.Text(name).Width(0).Grow(1).FontSize(13).Ellipsis().Color(ink)
+	ui.Text(name).Width(0).Grow(1).FontSize(scaled(13)).Ellipsis().Color(paintColors().ink)
 	if file.ObjectID != "" {
 		return
 	}
 	if file.Binary {
-		ui.Text(w.tr("二进制")).FontSize(12).Shrink(0).Muted()
+		ui.Text(w.tr("二进制")).FontSize(scaled(12)).Shrink(0).Muted()
 		return
 	}
 	counts(file.Added, file.Deleted)

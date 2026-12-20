@@ -40,7 +40,7 @@ func (d *diffView) minimap(w *workspace, rows int, width float32) {
 	key := d.key
 	ui.Key("差异缩略图")
 	id := ui.ID()
-	ui.Column().Width(width).Shrink(0).FillHeight().MaxHeight(float32(rows)*5).Background(panelBG).HitWith(id, w.tr("差异缩略图"), gfx.HitOptions{Role: gfx.RoleSlider}).Draw(func(dc *ui.DrawContext) {
+	ui.Column().Width(width).Shrink(0).FillHeight().MaxHeight(float32(rows)*5).Background(paintColors().panelBG).HitWith(id, w.tr("差异缩略图"), gfx.HitOptions{Role: gfx.RoleSlider}).Draw(func(dc *ui.DrawContext) {
 		r := dc.Rect
 		if r.Height < 1 || key != d.key {
 			return
@@ -85,20 +85,20 @@ func (d *diffView) minimap(w *workspace, rows int, width float32) {
 		for i, strip := range m.strips {
 			y := r.Y + float32(i)*step
 			if strip.added || strip.removed {
-				fill := mint
+				fill := paintColors().mint
 				if strip.removed {
-					fill = red
+					fill = paintColors().red
 				}
 				dc.Canvas.Fill(gfx.Rect{X: r.X, Y: y, Width: r.Width, Height: step}, fill.WithAlpha(0.15))
 				if strip.removed {
-					dc.Canvas.Fill(gfx.Rect{X: r.X, Y: y, Width: 3, Height: max(2, step)}, red)
+					dc.Canvas.Fill(gfx.Rect{X: r.X, Y: y, Width: 3, Height: max(2, step)}, paintColors().red)
 				}
 				if strip.added {
-					dc.Canvas.Fill(gfx.Rect{X: r.Right() - 3, Y: y, Width: 3, Height: max(2, step)}, mint)
+					dc.Canvas.Fill(gfx.Rect{X: r.Right() - 3, Y: y, Width: 3, Height: max(2, step)}, paintColors().mint)
 				}
 			}
 			if strip.extent > strip.indent {
-				dc.Canvas.Fill(gfx.Rect{X: r.X + 4 + float32(strip.indent)*scale, Y: y + step/2, Width: max(1, float32(strip.extent-strip.indent)*scale), Height: min(2, step)}, secondary.WithAlpha(0.55))
+				dc.Canvas.Fill(gfx.Rect{X: r.X + 4 + float32(strip.indent)*scale, Y: y + step/2, Width: max(1, float32(strip.extent-strip.indent)*scale), Height: min(2, step)}, paintColors().secondary.WithAlpha(0.55))
 			}
 		}
 		first, last := d.list.Visible()
@@ -107,15 +107,15 @@ func (d *diffView) minimap(w *workspace, rows int, width float32) {
 			height := min(r.Height, max(6, float32(last-first+1)*unit))
 			top := min(r.Bottom()-height, r.Y+float32(first)*unit)
 			viewport := gfx.Rect{X: r.X, Y: top, Width: r.Width, Height: height}
-			dc.Canvas.Fill(viewport, blue.WithAlpha(0.12))
+			dc.Canvas.Fill(viewport, paintColors().blue.WithAlpha(0.12))
 			upper, _ := viewport.CutTop(1)
 			lower, _ := viewport.CutBottom(1)
-			dc.Canvas.Fill(upper, blue.WithAlpha(0.65))
-			dc.Canvas.Fill(lower, blue.WithAlpha(0.65))
+			dc.Canvas.Fill(upper, paintColors().blue.WithAlpha(0.65))
+			dc.Canvas.Fill(lower, paintColors().blue.WithAlpha(0.65))
 		}
 		if len(d.changes) > 0 {
 			y := r.Y + float32(d.changes[d.current])*unit
-			dc.Canvas.Fill(gfx.Rect{X: r.X, Y: min(y, r.Bottom()-2), Width: r.Width, Height: 2}, blue)
+			dc.Canvas.Fill(gfx.Rect{X: r.X, Y: min(y, r.Bottom()-2), Width: r.Width, Height: 2}, paintColors().blue)
 		}
 	})
 }

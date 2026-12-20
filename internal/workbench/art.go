@@ -12,5 +12,5 @@ func folder(d *ui.DrawContext) {
 
 func logo(d *ui.DrawContext) {
 	_, icon := kiteIcons()
-	d.Canvas.DrawIcon(icon, d.Rect, ink)
+	d.Canvas.DrawIcon(icon, d.Rect, paintColors().ink)
 }

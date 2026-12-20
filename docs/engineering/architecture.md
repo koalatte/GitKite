@@ -15,7 +15,7 @@
 
 Viva 能复用的部分集中在列表、画布和代码对比。GitKite 自行负责分支布局、Git 状态解释和操作流程。原型阶段若发现持续超出预算，先定位图形设备、Go 堆、Git 子进程及缓存各自的开销。若瓶颈集中在绘制层，再用相同仓库和窗口条件评估 Rust 的 GPUI 或 CPUI。
 
-原生工作台使用 Viva 的 WindowCustomTitlebar、TitlebarInsets 和 Splitter。标题栏、工具栏和历史页分别由 titlebar.go、toolbar.go 和 history_view.go 组织。主题和图标集中在 theme.go、icons.go。历史文件预览由 internal/history.ReadPatch 以字面路径读取，按仓库、完整提交 ID、文件和请求序号隔离。工作台解析补丁行号和双栏配对，复用虚拟列表绘制。
+原生工作台使用 Viva 的 WindowCustomTitlebar、TitlebarInsets 和 Splitter。标题栏、工具栏和历史页分别由 titlebar.go、toolbar.go 和 history_view.go 组织。主题和图标集中在 theme.go、icons.go。settings.go 声明分类设置，preferences.go 负责校验偏好、原子保存并更新当前工作台与新标签页默认值。每个工作台持有独立的 Viva 主题，图形绘制和文字测量使用当前页的配色和文字缩放。历史文件预览由 internal/history.ReadPatch 以字面路径读取，按仓库、完整提交 ID、文件和请求序号隔离。工作台解析补丁行号和双栏配对，复用虚拟列表绘制。
 
 原生界面在 `internal/workbench/language.go` 中按当前工作台的语言查找译文。快捷栏持久化操作名继续作为稳定标识。Git 操作预览保留用于写前核对的数据，在显示时翻译格式串后填入原始引用名、路径和 Git 输出。
 

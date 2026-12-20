@@ -76,9 +76,9 @@ func (w *workspace) cloneView() {
 	busy := running || w.choosing != nil
 	ui.Modal(&d.open, w.tr("克隆仓库"), ui.ModalSpec{Width: 490, NoClose: busy}, func() {
 		ui.Column().FillWidth().Gap(10).Children(func() {
-			ui.Text(w.tr("仓库地址")).Bold().FontSize(13)
+			ui.Text(w.tr("仓库地址")).Bold().FontSize(scaled(13))
 			ui.TextField(&d.source, w.tr("仓库地址"), w.tr("HTTPS、SSH 或本地仓库路径")).FillWidth().Disabled(busy)
-			ui.Text(w.tr("目标目录")).Bold().FontSize(13)
+			ui.Text(w.tr("目标目录")).Bold().FontSize(scaled(13))
 			ui.Row().FillWidth().Items(ui.Center).Gap(8).Children(func() {
 				ui.TextField(&d.destination, w.tr("目标目录"), w.tr("新目录或已有空目录")).Width(0).Grow(1).Disabled(busy)
 				if ui.Button(w.tr("浏览")).Icon(openIcon).Outline().Disabled(busy).Clicked() {
@@ -88,7 +88,7 @@ func (w *workspace) cloneView() {
 			if running {
 				ui.Row().Gap(8).Items(ui.Center).Children(func() { ui.Spinner(); ui.Text(w.tr("正在克隆仓库…")).Muted() })
 			} else if d.err != nil {
-				ui.Wrap(w.errorText(d.err)).Color(amber).FontSize(13)
+				ui.Wrap(w.errorText(d.err)).Color(paintColors().amber).FontSize(scaled(13))
 			}
 		})
 	}, func() {

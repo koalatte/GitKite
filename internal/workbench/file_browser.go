@@ -30,7 +30,7 @@ func (p *detailPanel) fileBrowser(w *workspace, h *historyPage) {
 		if len(p.data.Files) == 0 {
 			title = w.tr("没有文件变更")
 		}
-		ui.Text(title).FontSize(13).Color(secondary).Bold().Ellipsis()
+		ui.Text(title).FontSize(scaled(13)).Color(paintColors().secondary).Bold().Ellipsis()
 		ui.Spacer()
 		counts(p.data.Added, p.data.Deleted)
 		if tool(w.tr("搜索变更文件"), searchIcon, true).Size(24, 24).Tooltip(w.tr("搜索文件路径和内容  Ctrl+Shift+F")).Clicked() {
@@ -101,8 +101,8 @@ var fileStatusOrder = []string{"M", "A", "D", "R", "C"}
 func fileStat(key, label string) {
 	status := fileIcons[key]
 	ui.Row().Height(18).Shrink(0).Gap(3).Items(ui.Center).Children(func() {
-		ui.Icon(status.icon).Size(changeIconSize, changeIconSize).Shrink(0).Color(status.color)
-		ui.Text(label).FontSize(12).Color(secondary)
+		ui.Icon(status.icon).Size(changeIconSize, changeIconSize).Shrink(0).Color(status.color())
+		ui.Text(label).FontSize(scaled(12)).Color(paintColors().secondary)
 	})
 }
 
@@ -150,7 +150,7 @@ func (p *detailPanel) folderControl(w *workspace) {
 	if tree.hasCollapsed {
 		label = w.tr("全部展开")
 	}
-	if ui.Button(label).Ghost().Color(blue).FontSize(12).PadX(5).Height(26).Clicked() {
+	if ui.Button(label).Ghost().Color(paintColors().blue).FontSize(scaled(12)).PadX(5).Height(26).Clicked() {
 		tree.setCollapsed(!tree.hasCollapsed)
 		ui.CurrentFrame().RequestRelayout()
 	}
@@ -171,13 +171,13 @@ func (p *detailPanel) fileControls(w *workspace) {
 		if w.flatFiles {
 			icon, label = listIcon, w.tr("切换到树形视图")
 		}
-		if tool(label, icon, true).Size(30, 26).Background(selectedBG).Color(blue).Clicked() {
+		if tool(label, icon, true).Size(30, 26).Background(paintColors().selectedBG).Color(paintColors().blue).Clicked() {
 			w.flatFiles = !w.flatFiles
 			ui.CurrentFrame().RequestRelayout()
 		}
 		p.folderControl(w)
 		ui.Spacer()
-		if ui.Checkbox(&w.allFiles, w.tr("查看全部文件")).FontSize(12).Tooltip(w.tr("显示所选提交中存在的全部文件")).Changed() {
+		if ui.Checkbox(&w.allFiles, w.tr("查看全部文件")).FontSize(scaled(12)).Tooltip(w.tr("显示所选提交中存在的全部文件")).Changed() {
 			p.search.key.id = ""
 			ui.CurrentFrame().RequestRelayout()
 		}

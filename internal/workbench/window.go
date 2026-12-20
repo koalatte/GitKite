@@ -38,7 +38,7 @@ func drawLaneBand(d *ui.DrawContext, accent gfx.Color, lane, count int, hasRef b
 }
 
 func drawRow(d *ui.DrawContext, row graph.Row, first, count int, author string, photo gfx.Bitmap, selected bool) {
-	const h = rowHeight
+	h := d.Rect.Height
 	d.Canvas.Clip(d.Rect)
 	defer d.Canvas.Unclip()
 	// Keep off-screen bends outside the extra space before the first lane.
@@ -97,7 +97,7 @@ func drawRow(d *ui.DrawContext, row graph.Row, first, count int, author string, 
 	}
 	dot := gfx.Rect{X: d.Rect.X + mid - radius, Y: d.Rect.Y + h/2 - radius, Width: 2 * radius, Height: 2 * radius}
 	if selected {
-		d.Canvas.Rounded(dot.Inset(gfx.All(-2)), radius+2, ink)
+		d.Canvas.Rounded(dot.Inset(gfx.All(-2)), radius+2, paintColors().ink)
 	}
 	d.Canvas.Rounded(dot, radius, accent)
 	if row.Merge {
@@ -108,7 +108,7 @@ func drawRow(d *ui.DrawContext, row graph.Row, first, count int, author string, 
 		return
 	}
 	d.Canvas.Rounded(dot.Inset(gfx.All(2)), radius-2, initialBackground(accent))
-	d.Canvas.LabelCenter(authorInitial(author), dot, gfx.TextStyle{Size: 11, Weight: 700, Color: caption})
+	d.Canvas.LabelCenter(authorInitial(author), dot, gfx.TextStyle{Size: 11, Weight: 700, Color: darkColors.caption})
 }
 
 func authorInitial(name string) string {
@@ -129,6 +129,6 @@ func authorIcon(name string, photo gfx.Bitmap, accent gfx.Color) {
 		return
 	}
 	ui.Row().Size(30, 30).Shrink(0).Radius(15).Center().Background(initialBackground(accent)).Children(func() {
-		ui.Text(authorInitial(name)).FontSize(14).Bold().Color(caption)
+		ui.Text(authorInitial(name)).FontSize(scaled(14)).Bold().Color(darkColors.caption)
 	})
 }

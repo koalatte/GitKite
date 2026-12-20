@@ -72,11 +72,16 @@ func avatarURL(email string) string {
 		}
 		return "https://avatars.githubusercontent.com/" + account + "?s=80"
 	}
+	return gravatarURL(email)
+}
+
+func gravatarURL(email string) string {
 	return fmt.Sprintf("https://www.gravatar.com/avatar/%x?s=80&d=404", sha256.Sum256([]byte(email)))
 }
 
 type avatarRequest struct {
 	email, project, commit string
+	provider               avatarProvider
 }
 
 func (c avatarClient) fetch(ctx context.Context, author avatarRequest) (gfx.Bitmap, error) {
@@ -86,9 +91,17 @@ func (c avatarClient) fetch(ctx context.Context, author avatarRequest) (gfx.Bitm
 	case <-ctx.Done():
 		return gfx.Bitmap{}, ctx.Err()
 	}
-	image, err := c.download(ctx, avatarURL(author.email))
-	if err == nil || ctx.Err() != nil || author.commit == "" {
-		return image, err
+	if author.provider == gravatarOnly {
+		return c.download(ctx, gravatarURL(author.email))
+	}
+	if author.provider == automatic || githubEmail.MatchString(author.email) {
+		image, err := c.download(ctx, avatarURL(author.email))
+		if err == nil || ctx.Err() != nil || author.commit == "" {
+			return image, err
+		}
+	}
+	if author.commit == "" {
+		return gfx.Bitmap{}, fmt.Errorf("GitHub author unavailable")
 	}
 	// A public commit can identify a GitHub account even without a Gravatar.
 	endpoint := "https://api.github.com/repos/" + author.project + "/commits/" + author.commit
@@ -138,8 +151,8 @@ func (w *workspace) authorPhoto(key, email string) gfx.Bitmap {
 		return local
 	}
 	email = strings.ToLower(strings.TrimSpace(email))
-	author := avatarRequest{email: email}
-	if !githubEmail.MatchString(email) {
+	author := avatarRequest{email: email, provider: w.prefs.Provider}
+	if w.prefs.lookupGitHub() && !githubEmail.MatchString(email) {
 		if w.current.sequence > 0 && !w.authorsReady {
 			return local
 		}
@@ -147,6 +160,9 @@ func (w *workspace) authorPhoto(key, email string) gfx.Bitmap {
 			author.project, author.commit = w.authors.Project, commit
 			key += ":" + author.project
 		}
+	}
+	if author.provider == githubOnly && author.commit == "" && !githubEmail.MatchString(email) {
+		return local
 	}
 	now := time.Now()
 	entry := a.remote[key]

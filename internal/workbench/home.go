@@ -33,7 +33,7 @@ func (w *workspace) view() {
 	if w.loading {
 		w.update()
 	}
-	if w.avatars.online && !w.authorsReady && w.current.sequence > 0 && w.history != nil {
+	if w.avatars.online && w.prefs.lookupGitHub() && !w.authorsReady && w.current.sequence > 0 && w.history != nil {
 		ui.Effect(w.loadAuthors, w.current)
 		if authors, _, done := w.loadAuthors.Take(); done {
 			w.authors, w.authorsReady = authors, true
@@ -48,18 +48,23 @@ func (w *workspace) view() {
 			w.nav.setData(data)
 		}
 	}
+	if w.settingsOpen {
+		w.settingsView()
+		ui.Toasts(&w.messages)
+		return
+	}
 	ui.Column().Fill().Children(func() {
 		w.titlebar()
 		ui.Divider()
 		if w.notice != "" {
 			ui.Row().PadX(24).PadY(8).Children(func() {
-				ui.Text(w.notice).Color(red).Ellipsis()
+				ui.Text(w.notice).Color(paintColors().red).Ellipsis()
 			})
 		}
 		ui.KeyInt(w.id)
 		ui.Column().Height(0).Grow(1).FillWidth().Children(func() {
 			if w.current.path != "" && w.history == nil && w.problem == "" {
-				ui.Row().Height(50).Shrink(0).PadX(toolbarPadding).Gap(4).Background(panelBG).Items(ui.Center).Children(func() {
+				ui.Row().Height(50).Shrink(0).PadX(toolbarPadding).Gap(4).Background(paintColors().panelBG).Items(ui.Center).Children(func() {
 					w.selectors(nil, 286)
 				})
 				ui.Divider()
@@ -77,7 +82,6 @@ func (w *workspace) view() {
 		})
 	})
 	w.cloneView()
-	w.settingsView()
 	ui.Toasts(&w.messages)
 }
 
@@ -85,15 +89,15 @@ func (w *workspace) home() {
 	wide := ui.PageBounds().Width >= 840
 	ui.Row().Grow(1).FillWidth().Children(func() {
 		if wide {
-			ui.Column().Width(min(410, ui.PageBounds().Width*0.34)).FillHeight().Background(panelBG).Justify(ui.Center).Items(ui.Center).Gap(18).Children(func() {
+			ui.Column().Width(min(410, ui.PageBounds().Width*0.34)).FillHeight().Background(paintColors().panelBG).Justify(ui.Center).Items(ui.Center).Gap(18).Children(func() {
 				ui.Row().Size(144, 144).Draw(logo)
-				ui.Text("GitKite").FontSize(30).Bold()
-				ui.Text(w.version).FontSize(13).Muted()
+				ui.Text("GitKite").FontSize(scaled(30)).Bold()
+				ui.Text(w.version).FontSize(scaled(13)).Muted()
 			})
 		}
-		ui.Column().Width(0).Grow(1).FillHeight().PadX(32).Justify(ui.Center).Items(ui.Center).Children(func() {
+		ui.Column().Width(0).Grow(1).FillHeight().PadX(24).Justify(ui.Center).Items(ui.Center).Children(func() {
 			ui.Column().FillWidth().MaxWidth(684).MaxHeight(ui.PageBounds().Height - 76).Gap(14).Children(func() {
-				ui.Text(w.tr("仓库")).FontSize(24).Bold()
+				ui.Text(w.tr("仓库")).FontSize(scaled(24)).Bold()
 				ui.Row().Gap(14).Items(ui.Center).Children(func() {
 					if ui.Button(w.tr("打开本地仓库")).Primary().Icon(openIcon).Height(38).PadX(18).Clicked() {
 						w.choose()
@@ -106,11 +110,11 @@ func (w *workspace) home() {
 				if runtime.GOOS == "darwin" {
 					shortcut = "⌘ + O"
 				}
-				ui.Text(shortcut + w.tr("  ·  或拖入仓库文件夹")).Muted().FontSize(13)
+				ui.Text(shortcut + w.tr("  ·  或拖入仓库文件夹")).Muted().FontSize(scaled(13))
 				ui.Row().Items(ui.Center).Height(32).Children(func() {
-					ui.Text(w.tr("最近打开")).FontSize(15).Bold()
+					ui.Text(w.tr("最近打开")).FontSize(scaled(15)).Bold()
 					ui.Spacer()
-					if len(w.recent) > 0 && ui.Button(w.tr("清空记录")).Ghost().Color(subtle).FontSize(12).Clicked() {
+					if len(w.recent) > 0 && ui.Button(w.tr("清空记录")).Ghost().Color(paintColors().subtle).FontSize(scaled(12)).Clicked() {
 						w.setRecent(nil)
 					}
 				})
@@ -140,13 +144,13 @@ func (w *workspace) recentRow(index int, path string) {
 			ui.Row().Size(22, 20).Shrink(0).Draw(folder)
 			ui.Column().Width(0).Grow(1).Gap(3).Children(func() {
 				ui.Text(filepath.Base(path)).Bold().Ellipsis()
-				ui.Text(path).Muted().FontSize(12).Ellipsis()
+				ui.Text(path).Muted().FontSize(scaled(12)).Ellipsis()
 			})
 		})
-		if tool(w.tr("移除记录 ")+path, closeIcon, true).Color(subtle).Tooltip(w.tr("从最近打开中移除")).Clicked() {
+		if tool(w.tr("移除记录 ")+path, closeIcon, true).Color(paintColors().subtle).Tooltip(w.tr("从最近打开中移除")).Clicked() {
 			w.setRecent(slices.Delete(slices.Clone(w.recent), index, index+1))
 		}
-		arrow := tool(w.tr("打开 ")+path, nextIcon, true).Color(subtle).Tooltip(w.tr("打开仓库"))
+		arrow := tool(w.tr("打开 ")+path, nextIcon, true).Color(paintColors().subtle).Tooltip(w.tr("打开仓库"))
 		if open.Clicked() || arrow.Clicked() {
 			ui.After(func() { w.open(path) })
 		}
@@ -166,10 +170,10 @@ func (w *workspace) status() {
 			return
 		}
 		ui.Row().Size(52, 46).Draw(folder)
-		ui.Text(w.current.path).FontSize(13).MaxWidth(ui.PageBounds().Width - 80).Muted().Ellipsis()
+		ui.Text(w.current.path).FontSize(scaled(13)).MaxWidth(ui.PageBounds().Width - 80).Muted().Ellipsis()
 		action := w.tr("刷新")
 		if w.offerInit {
-			ui.Text(w.tr("此文件夹不是 Git 仓库")).FontSize(22).Bold()
+			ui.Text(w.tr("此文件夹不是 Git 仓库")).FontSize(scaled(22)).Bold()
 			ui.Wrap(w.tr("是否在此目录初始化 Git 仓库？已有文件会保留。")).MaxWidth(440)
 			ui.Row().Gap(12).Children(func() {
 				if ui.Button(w.tr("否")).Outline().Clicked() {
@@ -186,12 +190,12 @@ func (w *workspace) status() {
 			return
 		}
 		if w.problem != "" {
-			ui.Text(w.tr("无法打开仓库")).FontSize(22).Bold()
+			ui.Text(w.tr("无法打开仓库")).FontSize(scaled(22)).Bold()
 			ui.Wrap(w.tr("请选择已有的 Git 仓库，或检查目录和 Git 安装。")).MaxWidth(440)
 			ui.Wrap(w.problem).MaxWidth(520).Muted()
 			action = w.tr("重试")
 		} else {
-			ui.Text(w.tr("仓库还没有提交")).FontSize(22).Bold()
+			ui.Text(w.tr("仓库还没有提交")).FontSize(scaled(22)).Bold()
 			if ui.Button(w.tr("创建首次提交")).Primary().Clicked() {
 				w.commit.empty.openCommit(w)
 			}

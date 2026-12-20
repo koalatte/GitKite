@@ -187,7 +187,7 @@ func TestConsecutiveMergeNodes(t *testing.T) {
 			if p.Color == color(0) && p.Bounds.Width == 12 && p.Radius == 6 {
 				dots++
 			}
-			if p.Color == ink && p.Radius == 8 && p.Bounds.Y+8 == selected.Bounds.Y+rowHeight/2 {
+			if p.Color == darkColors.ink && p.Radius == 8 && p.Bounds.Y+8 == selected.Bounds.Y+rowHeight/2 {
 				outlines++
 			}
 		}

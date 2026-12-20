@@ -98,7 +98,7 @@ func (q *quickBar) settings(w *workspace) {
 				action := actions[item.Name]
 				ui.Key(item.Name)
 				ui.Row().FillWidth().Height(33).PadRight(14).Gap(6).Items(ui.Center).Children(func() {
-					ui.Icon(action.icon).Size(16, 16).Color(secondary)
+					ui.Icon(action.icon).Size(16, 16).Color(paintColors().secondary)
 					ui.Checkbox(&item.Visible, w.tr(action.label))
 					ui.Spacer()
 					if tool(w.tr("上移 ")+w.tr(action.label), pushIcon, true).Disabled(i == 0).Height(26).Clicked() {
@@ -173,20 +173,20 @@ func (q *quickBar) buttons(w *workspace, h *historyPage, buttonWidth float32, co
 		hasButton = true
 		a := actions[name]
 		blocked := name == "Undo" && h.cursor == 0 || name == "Redo" && h.cursor == len(h.trail)-1
-		labelColor, iconColor := secondary, ink
+		labelColor, iconColor := paintColors().secondary, paintColors().ink
 		if blocked {
-			labelColor, iconColor = subtle.WithAlpha(0.48), subtle.WithAlpha(0.48)
+			labelColor, iconColor = paintColors().subtle.WithAlpha(0.48), paintColors().subtle.WithAlpha(0.48)
 		}
 		ui.Key(name)
 		button := ui.Button(w.tr(a.label)).Ghost().Disabled(blocked).Tooltip(w.tr(a.hint)).Pad(0).Height(44).Width(buttonWidth)
 		if name == "提交" && w.commit.active {
-			button.Background(selectedBG)
-			labelColor, iconColor = blue, blue
+			button.Background(paintColors().selectedBG)
+			labelColor, iconColor = paintColors().blue, paintColors().blue
 		}
 		button.Children(func() {
 			ui.Column().Fill().Center().Gap(3).Children(func() {
 				if !compact {
-					ui.Text(w.tr(a.label)).FontSize(12).Color(labelColor).Ellipsis()
+					ui.Text(w.tr(a.label)).FontSize(scaled(12)).Color(labelColor).Ellipsis()
 				}
 				ui.Icon(a.icon).Size(17, 17).Color(iconColor)
 			})

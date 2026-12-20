@@ -33,7 +33,9 @@ type folderRequest struct {
 
 type workspace struct {
 	settingsOpen bool
-	avatarSwitch bool
+	section      string
+	prefs        preferences
+	theme        gfx.Theme
 	english      bool
 	wheel        historyWheel
 	clone        *cloneDialog
@@ -56,6 +58,7 @@ type workspace struct {
 }
 
 type projectTab struct {
+	diff                        *diffView
 	commit                      commitPanel
 	columns                     columnSettings
 	id                          int
@@ -99,6 +102,9 @@ func Run(repo, version string) error {
 func (w *workspace) windowConfig(page *ui.Page) app.Config {
 	config := desktop.Configure(page, w.config())
 	config.OnScroll = func(event gfx.ScrollEvent) gfx.EventResult {
+		if w.prefs.NoSmooth || w.settingsOpen {
+			return page.Wheel(event)
+		}
 		return w.wheel.scroll(page, event)
 	}
 	pointer := config.OnPointer
@@ -128,6 +134,7 @@ func newWorkspace(path, version, file string) *workspace {
 		w.english = string(language) == "en"
 		w.avatars.dir = filepath.Join(filepath.Dir(file), "avatars")
 	}
+	w.prefs = loadPreferences(file)
 	w.avatars.load()
 	w.quick.load(file)
 	w.newTab()
@@ -158,7 +165,7 @@ func newWorkspace(path, version, file string) *workspace {
 	})
 	if path != "" {
 		w.open(path)
-	} else if !w.restoreSession() && len(w.recent) > 0 && filepath.IsAbs(w.recent[0]) {
+	} else if !w.prefs.StartHome && !w.restoreSession() && len(w.recent) > 0 && filepath.IsAbs(w.recent[0]) {
 		w.open(w.recent[0])
 		w.restoring = w.loading
 	}
@@ -248,6 +255,7 @@ func (w *workspace) activate(tab *projectTab) {
 func (w *workspace) createTab() *projectTab {
 	w.nextID++
 	tab := &projectTab{id: w.nextID, commit: newCommitPanel()}
+	w.prefs.applyDefaults(tab)
 	tab.leftSplit.Pos = 236
 	tab.rightSplit.Ratio = 0.68
 	tab.stackSplit.Ratio = 0.5
@@ -338,7 +346,8 @@ func (w *workspace) reload(id string) {
 	w.commit.empty = nil
 	w.sequence++
 	w.current.sequence = w.sequence
-	w.nav = navigation{hidden: w.nav.hidden, narrowOpen: w.nav.narrowOpen}
+	w.diff = nil
+	w.nav = navigation{flatRemotes: w.prefs.FlatRemotes, hidden: w.nav.hidden, narrowOpen: w.nav.narrowOpen}
 	w.restoreID = id
 	w.repoMenu = false
 	w.authors, w.authorsReady = history.GitHubAuthors{}, false
@@ -387,6 +396,10 @@ func (w *workspace) updateChoice() {
 func (w *workspace) config() app.Config {
 	icon, _ := kiteIcons()
 	return app.Config{Title: "GitKite", Width: 1120, Height: 740, MinWidth: 540, MinHeight: 510,
+		WindowControls: func() app.WindowControlsStyle {
+			ink := w.theme.Foreground
+			return app.WindowControlsStyle{Foreground: ink, Hover: ink.WithAlpha(0.10), Pressed: ink.WithAlpha(0.18)}
+		},
 		OnCloseRequest: func(allow func()) {
 			if !w.writing {
 				allow()
@@ -410,8 +423,8 @@ func (w *workspace) config() app.Config {
 }
 
 func (w *workspace) page() ui.PageConfig {
-	theme := workbenchTheme()
-	return ui.PageConfig{View: w.view, Theme: &theme, EllipsisTooltips: true, Appearance: app.SystemAppearance}
+	w.theme = w.prefs.theme()
+	return ui.PageConfig{View: w.view, Theme: &w.theme, EllipsisTooltips: true, Appearance: app.SystemAppearance}
 }
 
 func (w *workspace) update() {
@@ -443,7 +456,7 @@ func (w *workspace) update() {
 	if len(commits) > 0 {
 		w.history = w.historyView(commits, history.ReadDetail)
 	} else {
-		w.commit.empty = &historyPage{repo: w.current.path, diff: newDiffView()}
+		w.commit.empty = &historyPage{repo: w.current.path, diff: w.newDiff()}
 	}
 	if !w.opened {
 		w.opened = true

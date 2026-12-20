@@ -4,9 +4,9 @@
 
 ## 当前可用
 
-- Windows 原生入口由 Go、Viva v0.7.1、系统 Git 组成。无参数启动优先恢复上次打开的仓库标签页会话（非激活标签延迟加载），无会话文件或文件损坏时回退上次打开的仓库。主页可指定目标目录克隆仓库，打开普通文件夹可确认初始化或拒绝。可打开本地仓库、按 Ctrl+O、拖入目录、逐条移除记录或打开最近 5 个仓库。显式传入路径时直接打开仓库。窗口和程序图标使用珊瑚风筝标志。`-summary` 默认查询当前目录。
+- Windows 原生入口由 Go、Viva v0.7.1、系统 Git 组成。无参数启动默认优先恢复上次打开的仓库标签页会话（非激活标签延迟加载），无会话文件或文件损坏时回退上次打开的仓库。主页可指定目标目录克隆仓库，打开普通文件夹可确认初始化或拒绝。可打开本地仓库、按 Ctrl+O、拖入目录、逐条移除记录或打开最近 5 个仓库。显式传入路径时直接打开仓库。窗口和程序图标使用珊瑚风筝标志。`-summary` 默认查询当前目录。
 - 工具栏左侧可打开仓库、浏览分支和预览切换，显示实际检出的分支或分离 HEAD 的短 ID。左栏默认只展开本地分支，远端分支、标签和贮藏默认折叠。搜索自动展开匹配组，清空后恢复。单击分支或标签自动续读至目标提交。贮藏按完整 ID 预览相对第一父提交的已跟踪变更。窗口宽度低于 1080 逻辑像素时可从工具栏展开左栏。[导航规格](docs/specs/branch-navigation.md)
-- 后台用 `git log --all --date-order`，右键历史表头可切换拓扑优先。首批读取 500 条，首批超时 15 秒。滚动、定位和 Ctrl+F 搜索按需续读，每次续读超时 2 分钟，可取消和重试。切换仓库时取消过期请求。空仓库可刷新，读取失败可重试。中栏默认显示分支 / 标签、提交图和提交信息。引用用细线连接对应节点。普通节点和详情优先显示本地头像，默认自动从 GitHub 或 Gravatar 加载缺失头像，无图时以调亮的轨道色显示首字圆标。GitHub 仓库普通邮箱缺图时通过已推送的提交匹配作者。标题栏与 GitKite 菜单的「设置」可关闭联网加载、即时切换简体中文和 English，重启恢复偏好。合并节点显示实心小圆点。分支标签与图等列可拖动调宽、双击重置。自动图列宽度上限 320 逻辑像素，最多展示 13 轨，拉宽图列可展示更多轨道，支持左右平移并跟随选择。
+- 后台用 `git log --all --date-order`，右键历史表头可切换拓扑优先。首批读取 500 条，首批超时 15 秒。滚动、定位和 Ctrl+F 搜索按需续读，每次续读超时 2 分钟，可取消和重试。切换仓库时取消过期请求。空仓库可刷新，读取失败可重试。中栏默认显示分支 / 标签、提交图和提交信息。引用用细线连接对应节点。普通节点和详情优先显示本地头像，默认自动从 GitHub 或 Gravatar 加载缺失头像，无图时以调亮的轨道色显示首字圆标。GitHub 仓库普通邮箱缺图时通过已推送的提交匹配作者。合并节点显示实心小圆点。分支标签与图等列可拖动调宽、双击重置。自动图列宽度上限 320 逻辑像素，最多展示 13 轨，拉宽图列可展示更多轨道，支持左右平移并跟随选择。
 - 默认选中首条提交，右侧显示作者、完整 ID、父提交、引用和说明。`git show --raw --numstat -z` 异步读取变更状态、路径与增删统计，合并提交与第一父提交比较。树形和列表在文件左侧显示变更状态图标。变更树默认展开，勾选「查看全部文件」后快照树默认折叠，目录名旁汇总各类变更，支持全部展开或折叠。搜索直接展开匹配路径。窗口宽度低于 840 逻辑像素时详情移至下方。单击文件查看只读差异，Esc 恢复列表位置。二进制文件单独提示，文本预览上限 1 MiB。
 - 交互示例在 [工作台](docs/workbench.html)。多选、从右键拣选、按块取回、贮藏、撤销和重做均使用页内模拟数据。协作服务入口是待接入状态，终端仅展示示例查询。
 - [检查与构建](docs/engineering/development.md) 由 Go 工具 `tools/build` 执行，GNU Make 提供快捷命令。打包配置在 [viva.toml](viva.toml)，GitHub Actions 在 macOS、Windows、Linux 的 amd64 与 arm64 共 6 个原生 runner 上运行 `go run ./tools/build verify -ci`，再由 `viva package` 生成 `.dmg`、NSIS `-setup.exe`、`.deb`，`tools/build rpm` 调用 Viva 的 `rpmpkg` 生成包含 Git 依赖的 `.rpm`，发布时汇总 `SHA256SUMS`。内存、响应时间与大型仓库容量见 [性能预算与 Windows 实测](docs/quality/performance.md)。
@@ -14,8 +14,11 @@
 - 右键引用或提交可与已加载的 HEAD 做只读比较。提交可跳转到父提交和已加载的子提交。右侧变更文件可切换树形和列表，右键查看差异或复制路径。
 - 右键历史表头可设置六列显隐，包括短 SHA。右端的放大镜用于搜索提交。时间列标题和内容左对齐。文件差异隐藏 Git 补丁头，对比栏使用纯图标按钮，单栏和双栏均可选择改动附近或全文。F7 / Shift+F7 在变更间跳转，可切换空白标记、点击和拖动缩略图，标题右端箭头返回历史。
 - 快捷栏中间的「提交」、历史顶部「待提交」及空仓库「创建首次提交」进入[原生工作区](docs/product/workbench.md#原生工作区与提交)。可查看未暂存和已暂存差异，按整文件或整组暂存、取消暂存，预览后提交完整索引。失败保留当前标签的草稿。
+- 标题栏齿轮和 GitKite 菜单打开[分类设置](docs/product/workbench.md#原生设置)。支持深浅主题、文字缩放、列表间距、简体中文和 English、布局、日期、启动行为、分支分组、头像来源与联网开关、差异查看器和快捷栏。
 
 ## 验证与交接
+
+GK-049 通过 go fmt ./...、go run ./tools/build check 和 go run ./tools/build build。Windows 106 DPI 实测 1236 × 817 像素切换外观，重启恢复英文、浅色和宽松间距。597 × 564 像素、文字 120% 核对英文导航、滚动、历史和主页。macOS 和 Linux 原生窗口待复测。
 
 GK-046 至 GK-048 通过 go fmt ./...、go run ./tools/build check、go run ./tools/build build 和仓库创建、头像、设置相关竞态测试。Windows 106 DPI 实测 1236 × 817 和 597 × 564 像素。GitKite 的公开提交 21011c7 对应作者的 Gravatar 返回 404，GitHub 头像返回 200，已核对提交图和详情。克隆写入使用本地临时仓库，私有远端认证和 macOS、Linux 原生窗口待复测。[交互和验证记录](docs/planning/tasks.md#已完成)
 
@@ -29,7 +32,7 @@ GK-042 各桌面平台共用异步目录选择流程。选择期间重复触发�
 
 GK-041 已在 [v0.0.2](https://github.com/koalatte/GitKite/releases/tag/v0.0.2) 发布。提交 `256485c` 通过[主干验证](https://github.com/koalatte/GitKite/actions/runs/50500234959)和[标签验证](https://github.com/koalatte/GitKite/actions/runs/50500767883)。六个原生任务验证了 DMG 挂载与临时签名、NSIS 静默安装、DEB 安装和 RPM 依赖及程序内容。八个安装包的 GitHub 摘要与下载的 `SHA256SUMS` 一致。Windows 与 Linux 构建关闭 cgo，macOS 启用 cgo 并指定最低系统 12.0。Windows 重复构建使用独立临时文件，避免重复写入图标。
 
-GK-040：新增 `session.json` 持久化当前已打开的仓库标签页与激活索引。无参数启动优先恢复全部仓库标签页，仅立即加载激活标签，其余标签在首次切换时延迟读取；会话缺失或损坏时回退 `recent.json`，主动关闭全部标签后停在主页；部分或全部恢复失败时跳过失效标签、保留提示并自动回退；同步修复 Windows 路径在 `recent` 重排与菜单勾选中的大小写匹配。`TestRestoreSessionTabsAndLazyLoad`、`TestRestoreSessionFallback`、`TestRestoreSessionDeduplicatesAndHandlesCase`、`TestRestoreSessionCorruptFallsBackToRecent`、`TestRestoreSessionSaveFailureKeepsTabsOpen`、`TestRestoreRecentRepository`、`go fmt ./...`、`go run ./tools/build check` 和 `go run ./tools/build build` 均通过（受沙盒临时目录权限限制，测试在标准 Windows 权限下执行）。Windows 实机窗口重启核对多标签恢复待验。
+GK-040：新增 `session.json` 持久化当前已打开的仓库标签页与激活索引。无参数启动默认优先恢复全部仓库标签页，仅立即加载激活标签，其余标签在首次切换时延迟读取；会话缺失或损坏时回退 `recent.json`，主动关闭全部标签后停在主页；部分或全部恢复失败时跳过失效标签、保留提示并自动回退；同步修复 Windows 路径在 `recent` 重排与菜单勾选中的大小写匹配。`TestRestoreSessionTabsAndLazyLoad`、`TestRestoreSessionFallback`、`TestRestoreSessionDeduplicatesAndHandlesCase`、`TestRestoreSessionCorruptFallsBackToRecent`、`TestRestoreSessionSaveFailureKeepsTabsOpen`、`TestRestoreRecentRepository`、`go fmt ./...`、`go run ./tools/build check` 和 `go run ./tools/build build` 均通过（受沙盒临时目录权限限制，测试在标准 Windows 权限下执行）。Windows 实机窗口重启核对多标签恢复待验。
 
 GK-039：窗口、Windows 可执行文件和 macOS 应用包使用用户提供的珊瑚风筝图标。无参数启动恢复上次成功使用的仓库，恢复无效时回退主页并保留历史。主页可单独移除记录。验收与测试结果见 [任务看板](docs/planning/tasks.md)。
 

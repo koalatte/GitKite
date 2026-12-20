@@ -40,7 +40,7 @@ type commitSearch struct {
 func (h *historyPage) toolbar(w *workspace, width float32) {
 	refresh := !w.writing && ui.Shortcut(0, "f5")
 	side, button, compact := w.quick.layout(width)
-	ui.Row().Height(50).Shrink(0).PadX(toolbarPadding).Gap(toolbarGap).Background(panelBG).Items(ui.Center).Children(func() {
+	ui.Row().Height(50).Shrink(0).PadX(toolbarPadding).Gap(toolbarGap).Background(paintColors().panelBG).Items(ui.Center).Children(func() {
 		ui.Row().Width(0).Grow(1).Gap(4).Items(ui.Center).Children(func() {
 			left := w.tr("展开左栏")
 			if w.nav.visible(width) {
@@ -86,15 +86,15 @@ func selector(label, value, hint string, icon gfx.Icon, color gfx.Color, width f
 	arrow := downIcon
 	if *open {
 		arrow = upIcon
-		button.Background(selectedBG)
+		button.Background(paintColors().selectedBG)
 	}
 	return button.Children(func() {
 		if width < 44 || width >= 80 {
 			ui.Icon(icon).Size(16, 16).Shrink(0).Color(color)
 		}
 		if width >= 44 {
-			ui.Text(value).Width(0).Grow(1).FontSize(13).Color(ink).Ellipsis()
-			ui.Icon(arrow).Size(12, 12).Shrink(0).Color(subtle)
+			ui.Text(value).Width(0).Grow(1).FontSize(scaled(13)).Color(paintColors().ink).Ellipsis()
+			ui.Icon(arrow).Size(12, 12).Shrink(0).Color(paintColors().subtle)
 		}
 	})
 }
@@ -104,22 +104,22 @@ func (w *workspace) selectors(h *historyPage, width float32) {
 	name, head := w.tabName(w.projectTab), n.headLabel(w)
 	// Allow for padding, two icons and their gaps. Short names keep the arrow close.
 	surface := ui.CurrentFrame().Surface
-	repoWidth := min(154, max(80, surface.TextWidth(name, 13)+56))
-	branchWidth := min(204, max(80, surface.TextWidth(head, 13)+56))
+	repoWidth := min(154, max(80, surface.TextWidth(name, scaled(13))+56))
+	branchWidth := min(204, max(80, surface.TextWidth(head, scaled(13))+56))
 	const divider = 4 + 1 + 4
 	if width < 172 || (n.data.headErr != nil || n.data.checkout.DetachedID != "") && width < branchWidth+divider+80 {
 		repoWidth = 28
 	} else {
 		repoWidth = min(repoWidth, max(80, width-divider-branchWidth))
 	}
-	repo := selector(w.tr("选择仓库"), name, w.current.path, openIcon, secondary, repoWidth, &n.repoMenu)
+	repo := selector(w.tr("选择仓库"), name, w.current.path, openIcon, paintColors().secondary, repoWidth, &n.repoMenu)
 	ui.Menu(repo, &n.repoMenu, func(m *ui.MenuItems) {
 		w.openRepositoryItem(m)
 		w.recentRepositories(m)
 	})
 	separator()
 	branchWidth = min(branchWidth, width-repoWidth-divider)
-	branch := selector(w.tr("选择分支"), head, head, branchIcon, mint, branchWidth, &n.branchMenu)
+	branch := selector(w.tr("选择分支"), head, head, branchIcon, paintColors().mint, branchWidth, &n.branchMenu)
 	ui.Menu(branch, &n.branchMenu, func(m *ui.MenuItems) {
 		m.WidthRange(224, 380)
 		m.RowHeight(30)
@@ -179,8 +179,8 @@ func (w *workspace) branchItems(h *historyPage, m *ui.MenuItems, switching bool)
 
 func (h *historyPage) searchField(w *workspace) {
 	s := &h.search
-	ui.Row().Height(38).Shrink(0).PadX(8).Gap(5).Items(ui.Center).Background(panelBG).Children(func() {
-		field := ui.TextField(&s.query, w.tr("搜索提交"), w.tr("提交信息、作者或 ID")).Icon(searchIcon).Width(0).Grow(1).Height(30).FontSize(13)
+	ui.Row().Height(38).Shrink(0).PadX(8).Gap(5).Items(ui.Center).Background(paintColors().panelBG).Children(func() {
+		field := ui.TextField(&s.query, w.tr("搜索提交"), w.tr("提交信息、作者或 ID")).Icon(searchIcon).Width(0).Grow(1).Height(30).FontSize(scaled(13))
 		if s.focus {
 			s.focus = false
 			field.RequestFocus()
@@ -222,16 +222,16 @@ func (h *historyPage) searchField(w *workspace) {
 			if h.paging.paused || h.paging.err != nil {
 				progress = w.tr("部分历史")
 			}
-			ui.Text(progress).FontSize(12).Color(subtle)
+			ui.Text(progress).FontSize(scaled(12)).Color(paintColors().subtle)
 		}
 		n := len(s.matches)
 		if n == 0 {
 			if !h.paging.more {
-				ui.Text(w.tr("无结果")).FontSize(12).Color(subtle)
+				ui.Text(w.tr("无结果")).FontSize(scaled(12)).Color(paintColors().subtle)
 			}
 			return
 		}
-		ui.Text(fmt.Sprintf("%d / %d", s.index+1, n)).FontSize(12).Color(secondary)
+		ui.Text(fmt.Sprintf("%d / %d", s.index+1, n)).FontSize(scaled(12)).Color(paintColors().secondary)
 		if tool(w.tr("上一条"), backIcon, true).Clicked() {
 			prev = true
 		}

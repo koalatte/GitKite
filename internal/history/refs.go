@@ -42,6 +42,7 @@ func ResolveHead(ctx context.Context, repo string) (string, error) {
 
 type References struct {
 	Local, Remote, Tags []Reference
+	Upstreams           map[string]string
 }
 
 // Older stash entries live in the reflog and may be absent from log --all.
@@ -65,14 +66,14 @@ func ReadStashes(ctx context.Context, repo string) ([]Reference, error) {
 }
 
 func ReadReferences(ctx context.Context, repo string) (References, error) {
-	data, err := readGit(ctx, repo, "for-each-ref", "--sort=-committerdate", "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(symref)", "refs/heads/", "refs/remotes/", "refs/tags/")
+	data, err := readGit(ctx, repo, "for-each-ref", "--sort=-committerdate", "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(symref)%00%(upstream)", "refs/heads/", "refs/remotes/", "refs/tags/")
 	if err != nil {
 		return References{}, err
 	}
 	var refs References
 	for line := range strings.Lines(string(data)) {
 		fields := strings.Split(strings.TrimRight(line, "\r\n"), "\x00")
-		if len(fields) != 4 {
+		if len(fields) != 5 {
 			return References{}, errors.New("引用记录不完整")
 		}
 		if fields[3] != "" {
@@ -85,7 +86,14 @@ func ReadReferences(ctx context.Context, repo string) (References, error) {
 		name := fields[0]
 		switch {
 		case strings.HasPrefix(name, "refs/heads/"):
-			refs.Local = append(refs.Local, Reference{strings.TrimPrefix(name, "refs/heads/"), id})
+			local := strings.TrimPrefix(name, "refs/heads/")
+			refs.Local = append(refs.Local, Reference{local, id})
+			if remote, ok := strings.CutPrefix(fields[4], "refs/remotes/"); ok {
+				if refs.Upstreams == nil {
+					refs.Upstreams = make(map[string]string)
+				}
+				refs.Upstreams[local] = remote
+			}
 		case strings.HasPrefix(name, "refs/remotes/"):
 			refs.Remote = append(refs.Remote, Reference{strings.TrimPrefix(name, "refs/remotes/"), id})
 		case strings.HasPrefix(name, "refs/tags/"):

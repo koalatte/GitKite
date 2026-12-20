@@ -33,6 +33,7 @@ type diffView struct {
 	source          []patchLine
 	scroll          scrollPosition
 	lineWidth       float32
+	measuredScale   int
 	key             diffRequest
 	load            *ui.EffectState[history.Patch, diffRequest]
 	lines           []patchLine
@@ -75,7 +76,7 @@ func (d *diffView) request() {
 	d.pairs = nil
 	d.list = ui.ListState{}
 	d.scroll = scrollPosition{}
-	d.lineWidth = 0
+	d.lineWidth, d.measuredScale = 0, 0
 	ui.CurrentFrame().RequestRelayout()
 }
 
@@ -168,7 +169,7 @@ func (d *diffView) controls(w *workspace, width float32, mode diffMode) {
 	} {
 		button := tool(option.label, option.icon, true).Size(26, 26)
 		if mode == option.mode {
-			button.Background(selectedBG).Color(blue)
+			button.Background(paintColors().selectedBG).Color(paintColors().blue)
 		}
 		if button.Clicked() {
 			d.mode = option.mode
@@ -183,7 +184,7 @@ func (d *diffView) controls(w *workspace, width float32, mode diffMode) {
 		}
 		button := tool(label, icon, true).Size(26, 26)
 		if full == d.key.options.Full {
-			button.Background(selectedBG).Color(blue)
+			button.Background(paintColors().selectedBG).Color(paintColors().blue)
 		}
 		if button.Clicked() && full != d.key.options.Full {
 			d.key.options.Full = full
@@ -197,7 +198,7 @@ func (d *diffView) controls(w *workspace, width float32, mode diffMode) {
 	}
 	spaceButton := tool(spaceLabel, paragraphIcon, true).Size(26, 26)
 	if d.whitespace {
-		spaceButton.Color(blue).Background(selectedBG)
+		spaceButton.Color(paintColors().blue).Background(paintColors().selectedBG)
 	}
 	if spaceButton.Clicked() {
 		d.whitespace = !d.whitespace
@@ -209,7 +210,7 @@ func (d *diffView) controls(w *workspace, width float32, mode diffMode) {
 	}
 	mapButton := tool(mapLabel, rightIcon, true).Size(26, 26)
 	if !d.hideMap {
-		mapButton.Color(blue).Background(selectedBG)
+		mapButton.Color(paintColors().blue).Background(paintColors().selectedBG)
 	}
 	if mapButton.Clicked() {
 		d.hideMap = !d.hideMap
@@ -219,7 +220,7 @@ func (d *diffView) controls(w *workspace, width float32, mode diffMode) {
 	n := len(d.changes)
 	prev := tool(w.tr("上一处变更"), upIcon, true).Size(24, 24).Tooltip(w.tr("上一处变更  Shift+F7")).Disabled(n == 0).Clicked() || ui.Shortcut(ui.Shift, "f7")
 	if n > 0 && width >= 330 {
-		ui.Text(fmt.Sprintf("%d / %d", d.current+1, n)).FontSize(12).Muted()
+		ui.Text(fmt.Sprintf("%d / %d", d.current+1, n)).FontSize(scaled(12)).Muted()
 	}
 	next := tool(w.tr("下一处变更"), downIcon, true).Size(24, 24).Tooltip(w.tr("下一处变更  F7")).Disabled(n == 0).Clicked() || ui.Shortcut(0, "f7")
 	if n > 0 && (prev || next) {
@@ -316,9 +317,9 @@ func (h *historyPage) diffContent(w *workspace, width float32) {
 	d := h.diff
 	c := h.selected()
 	heading().Children(func() {
-		ui.Text(d.key.file.Path).Width(0).Grow(1).FontSize(13).Ellipsis().OverflowTooltip(d.key.file.Path)
+		ui.Text(d.key.file.Path).Width(0).Grow(1).FontSize(scaled(13)).Ellipsis().OverflowTooltip(d.key.file.Path)
 		if d.truncated {
-			ui.Text(w.tr("预览已截断")).FontSize(12).Color(amber)
+			ui.Text(w.tr("预览已截断")).FontSize(scaled(12)).Color(paintColors().amber)
 		}
 		if tool(w.tr("返回历史"), backIcon, true).Size(26, 26).Tooltip(w.tr("返回历史  Esc")).Clicked() {
 			h.closeDiff()
@@ -344,7 +345,7 @@ func (h *historyPage) diffContent(w *workspace, width float32) {
 	if d.source != nil && mode != d.displayed {
 		d.display(mode)
 	}
-	ui.Row().PadX(8).Height(34).Shrink(0).Gap(4).Background(panelBG).Items(ui.Center).Children(func() {
+	ui.Row().PadX(8).Height(34).Shrink(0).Gap(4).Background(paintColors().panelBG).Items(ui.Center).Children(func() {
 		label := fmt.Sprintf("%s → %s", from, shortID(d.key.id))
 		if d.key.work != nil {
 			label = w.tr("索引 → 工作区")
@@ -359,7 +360,7 @@ func (h *historyPage) diffContent(w *workspace, width float32) {
 			label = w.tr("文件快照 · ") + shortID(d.key.id)
 		}
 		if snapshot || width >= 480 {
-			ui.Text(label).FontSize(12).Mono().Color(secondary).Ellipsis().OverflowTooltip(label)
+			ui.Text(label).FontSize(scaled(12)).Mono().Color(paintColors().secondary).Ellipsis().OverflowTooltip(label)
 		}
 		if !snapshot && !d.key.file.Binary && !d.binary {
 			d.controls(w, width, mode)
@@ -391,17 +392,6 @@ func (h *historyPage) diffContent(w *workspace, width float32) {
 					d.display(mode)
 					ui.CurrentFrame().RequestRelayout()
 				}
-				measure := d.lines
-				if !snapshot {
-					measure = d.source
-				}
-				for _, line := range measure {
-					if line.old == 0 && line.new == 0 {
-						continue
-					}
-					text := strings.ReplaceAll(line.text, "\t", "    ")
-					d.lineWidth = max(d.lineWidth, ui.CurrentFrame().Surface.TextWidthStyle(text, gfx.TextStyle{Size: 12, Mono: true})+6)
-				}
 				d.truncated = patch.Truncated
 			}
 		}
@@ -427,6 +417,21 @@ func (h *historyPage) diffContent(w *workspace, width float32) {
 	if d.lines == nil {
 		ui.Text(w.tr("正在读取预览…")).Pad(12).Muted()
 		return
+	}
+	if d.measuredScale != w.prefs.Scale {
+		d.measuredScale = w.prefs.Scale
+		d.lineWidth = 0
+		measure := d.lines
+		if !snapshot {
+			measure = d.source
+		}
+		for _, line := range measure {
+			if line.old == 0 && line.new == 0 {
+				continue
+			}
+			text := strings.ReplaceAll(line.text, "\t", "    ")
+			d.lineWidth = max(d.lineWidth, ui.CurrentFrame().Surface.TextWidthStyle(text, gfx.TextStyle{Size: scaled(12), Mono: true})+6)
+		}
 	}
 	if len(d.lines) == 0 && len(d.pairs) == 0 {
 		text := w.tr("空文件")
@@ -462,17 +467,17 @@ func (d *diffView) renderRows(w *workspace, n int, width float32, split, snapsho
 		if len(d.changes) > 0 && row.Index == d.changes[d.current] {
 			row.Element.Draw(func(dc *ui.DrawContext) {
 				bar, _ := dc.Rect.CutLeft(3)
-				dc.Canvas.Fill(bar, blue)
+				dc.Canvas.Fill(bar, paintColors().blue)
 			})
 		}
 		if snapshot {
-			ui.Text(lineNumber(row.Index + 1)).Mono().Width(48).FontSize(11).TextEnd().Muted()
+			ui.Text(lineNumber(row.Index + 1)).Mono().Width(48).FontSize(scaled(11)).TextEnd().Muted()
 			ui.Column().Width(10)
 			text := d.lines[row.Index].text
 			if d.key.file.Gitlink {
 				text = w.tr("子模块提交 ") + d.key.file.ObjectID
 			}
-			scrollingText(text, d.lineWidth, d.scroll.x, true, ink)
+			scrollingText(text, d.lineWidth, d.scroll.x, true, paintColors().ink)
 			return
 		}
 		if !split {
@@ -481,7 +486,7 @@ func (d *diffView) renderRows(w *workspace, n int, width float32, split, snapsho
 		}
 		pair := d.pairs[row.Index]
 		d.patchCell(pair.left, true, true)
-		ui.Column().Size(1, 24).Background(rule)
+		ui.Column().Size(1, 24).Background(paintColors().rule)
 		d.patchCell(pair.right, true, false)
 	}).Label(w.tr("文件差异")).Grow(1)
 	content := d.lineWidth + 110
@@ -505,21 +510,21 @@ func (d *diffView) patchCell(line *patchLine, split, left bool) {
 	if line == nil {
 		return
 	}
-	fg := ink
+	fg := paintColors().ink
 	switch {
 	case line.old == 0 && line.new > 0:
-		fg = mint
-		cell.Background(mint.WithAlpha(0.10))
+		fg = paintColors().mint
+		cell.Background(paintColors().mint.WithAlpha(0.10))
 	case line.new == 0 && line.old > 0:
-		fg = red
-		cell.Background(red.WithAlpha(0.10))
+		fg = paintColors().red
+		cell.Background(paintColors().red.WithAlpha(0.10))
 	}
 	cell.Children(func() {
 		if !split || left {
-			ui.Text(lineNumber(line.old)).Mono().Width(37).FontSize(11).TextEnd().Muted()
+			ui.Text(lineNumber(line.old)).Mono().Width(37).FontSize(scaled(11)).TextEnd().Muted()
 		}
 		if !split || !left {
-			ui.Text(lineNumber(line.new)).Mono().Width(37).FontSize(11).TextEnd().Muted()
+			ui.Text(lineNumber(line.new)).Mono().Width(37).FontSize(scaled(11)).TextEnd().Muted()
 		}
 		text := line.text
 		if d.whitespace && len(text) > 0 {

@@ -17,6 +17,7 @@ type historyPage struct {
 	repo                          string
 	diff                          *diffView
 	scroll                        scrollPosition
+	lastRowHeight                 float32
 	photoKeys                     []string
 	commits                       []history.Commit
 	rows                          []graph.Row
@@ -39,7 +40,7 @@ func (w *workspace) historyView(commits []history.Commit, read detailReader) fun
 		trail:    []string{commits[0].ID},
 		action:   newActionDialog(),
 		children: make(map[string][]string),
-		repo:     w.current.path, diff: newDiffView(),
+		repo:     w.current.path, diff: w.newDiff(),
 		positions: make(map[string]int, len(commits)),
 		panel:     newDetailPanel(w.current.path, read), previous: -1,
 	}
@@ -153,7 +154,7 @@ func (h *historyPage) view(w *workspace) {
 				remaining += handleWidth + minDetailWidth
 			}
 			side := min(w.leftSplit.Pos, width-handleWidth-remaining)
-			ui.Column().Width(side).FillHeight().Shrink(0).Background(panelBG).Children(func() { w.sidebar(h, side) })
+			ui.Column().Width(side).FillHeight().Shrink(0).Background(paintColors().panelBG).Children(func() { w.sidebar(h, side) })
 			w.leftSplit.divider(w.tr("调整左栏宽度"), minSidebarWidth, remaining,
 				func(x float32) bool { return x <= minSidebarWidth },
 				func() { w.nav.setVisible(bounds.Width, false) })
@@ -177,7 +178,7 @@ func (h *historyPage) content(w *workspace, width float32, stacked bool) {
 		listWidth = max(minHistoryWidth, min(span-minDetailWidth, w.rightSplit.Ratio*span))
 	}
 	split().Grow(1).Children(func() {
-		list := ui.Column().Background(canvasBG)
+		list := ui.Column().Background(paintColors().canvasBG)
 		if w.hideDetail {
 			list.Basis(0).Grow(1)
 		} else if !stacked {
@@ -204,7 +205,7 @@ func (h *historyPage) content(w *workspace, width float32, stacked bool) {
 			return
 		}
 		if stacked {
-			minList := float32(headerHeight + rowHeight + 12)
+			minList := float32(headerHeight + w.prefs.rowHeight() + 12)
 			if h.search.open {
 				minList += 38
 			}
@@ -230,7 +231,7 @@ func (h *historyPage) content(w *workspace, width float32, stacked bool) {
 					}
 				})
 		}
-		ui.Column().Basis(0).Grow(1).Background(panelBG).Children(func() {
+		ui.Column().Basis(0).Grow(1).Background(paintColors().panelBG).Children(func() {
 			if w.commit.active {
 				w.commit.view(w, h, stacked)
 				return
@@ -273,6 +274,11 @@ func (h *historyPage) historyList(w *workspace, width float32) {
 }
 
 func (h *historyPage) historyRows(w *workspace, columns columnWidths, width float32, selected, count int) {
+	rowHeight := w.prefs.rowHeight()
+	if h.lastRowHeight > 0 && h.lastRowHeight != rowHeight {
+		h.scroll.y *= rowHeight / h.lastRowHeight
+	}
+	h.lastRowHeight = rowHeight
 	w.wheel.advance(ui.CurrentPage())
 	today := time.Now().Format("2006-01-02")
 	area := ui.List(&h.list, len(h.commits), func(r ui.ListRow) {
@@ -283,20 +289,20 @@ func (h *historyPage) historyRows(w *workspace, columns columnWidths, width floa
 		}
 		r.Element.Height(rowHeight).Width(width).PadLeft(historyLeft).PadRight(historyRight).Gap(8).Items(ui.Center)
 		if active {
-			r.Element.Background(selectedBG)
+			r.Element.Background(paintColors().selectedBG)
 			if h.comparison != nil && h.comparison.stash && r.Element.Clicked() {
 				h.endComparison()
 			}
 		}
 		row, c := h.rows[r.Index], h.commits[r.Index]
 		if active {
-			ui.Row().Absolute().Left(0).Top(0).Size(3, rowHeight).Background(blue)
+			ui.Row().Absolute().Left(0).Top(0).Size(3, rowHeight).Background(paintColors().blue)
 		}
 		if columns.refs+columns.graph > 0 {
 			accent := color(row.Lane)
 			ui.Row().Height(rowHeight).Shrink(0).Gap(8).Items(ui.Center).Children(func() {
 				if columns.refs > 0 && c.Refs != "" {
-					parseBadge(c.Refs).view(c.Refs, accent, columns.refs)
+					w.badge(c.Refs).view(c.Refs, accent, columns.refs)
 				} else if columns.refs > 0 {
 					ui.Row().Width(columns.refs).Shrink(0)
 				}
@@ -316,16 +322,16 @@ func (h *historyPage) historyRows(w *workspace, columns columnWidths, width floa
 		if w.columns.hideMessage {
 			ui.Spacer()
 		} else {
-			ui.Text(c.Subject).Width(0).Grow(1).FontSize(13).Color(ink).Ellipsis().OverflowTooltip(c.Subject)
+			ui.Text(c.Subject).Width(0).Grow(1).FontSize(scaled(13)).Color(paintColors().ink).Ellipsis().OverflowTooltip(c.Subject)
 		}
 		if columns.author > 0 {
-			ui.Text(c.Author).Width(columns.author).Shrink(0).Ellipsis().FontSize(12).Muted()
+			ui.Text(c.Author).Width(columns.author).Shrink(0).Ellipsis().FontSize(scaled(12)).Muted()
 		}
 		if columns.date > 0 {
-			ui.Text(strings.Replace(c.Date, today+" ", w.tr("今天  "), 1)).Width(columns.date).Shrink(0).FontSize(12).Muted()
+			ui.Text(w.formatDate(c.Date, today)).Width(columns.date).Shrink(0).FontSize(scaled(12)).Muted().Ellipsis().OverflowTooltip(w.formatDate(c.Date, ""))
 		}
 		if columns.sha > 0 {
-			ui.Text(shortID(c.ID)).Width(columns.sha).Shrink(0).Mono().FontSize(12).Color(blue).OverflowTooltip(c.ID)
+			ui.Text(shortID(c.ID)).Width(columns.sha).Shrink(0).Mono().FontSize(scaled(12)).Color(paintColors().blue).OverflowTooltip(c.ID)
 		}
 		ui.ContextMenu(r.Element, func(menu *ui.MenuItems) { h.commitMenu(w, menu, c) })
 	}).Label(w.tr("提交历史")).Grow(1)
@@ -335,7 +341,7 @@ func (h *historyPage) historyRows(w *workspace, columns columnWidths, width floa
 	w.wheel.area = state.ID
 	if state.Offset >= rowHeight {
 		button := ui.Button(w.tr("回到顶部")).Absolute().Self(ui.Center).Top(8).
-			Icon(backToTopIcon).Height(28).PadX(12).Gap(5).FontSize(13).Radius(14).
+			Icon(backToTopIcon).Height(28).PadX(12).Gap(5).FontSize(scaled(13)).Radius(14).
 			Background(gfx.RGB24(0x0969c7)).Color(gfx.RGB24(0xffffff)).Shadow(gfx.ShadowSM).
 			Hover(ui.Look{}.Background(gfx.RGB24(0x1379dc))).Pressed(ui.Look{}.Background(gfx.RGB24(0x0858a6)))
 		if button.Clicked() {
@@ -373,9 +379,43 @@ func (h *historyPage) historyRows(w *workspace, columns columnWidths, width floa
 }
 
 type referenceBadge struct {
-	name, more string
-	symbol     gfx.Icon
-	head       bool
+	name, more    string
+	symbol        gfx.Icon
+	head, grouped bool
+}
+
+// Git decorations share a row only when the refs point to this exact commit.
+func (w *workspace) badge(refs string) referenceBadge {
+	if !w.prefs.GroupBranches || !strings.Contains(refs, ", ") {
+		return parseBadge(refs)
+	}
+	names := strings.Split(refs, ", ")
+	present := make(map[string]bool, len(names))
+	for _, name := range names {
+		present[name] = true
+	}
+	var grouped referenceBadge
+	count := 0
+	for _, name := range names {
+		local := strings.TrimPrefix(name, "HEAD -> ")
+		remote := w.nav.data.refs.Upstreams[local]
+		if remote == "" || remote == name || !present[remote] {
+			continue
+		}
+		if count == 0 {
+			grouped = parseBadge(name)
+			grouped.grouped = true
+		}
+		delete(present, remote)
+		count++
+	}
+	if count == 0 || strings.HasPrefix(names[0], "HEAD -> ") && !grouped.head {
+		return parseBadge(refs)
+	}
+	if extra := len(names) - count - 1; extra > 0 {
+		grouped.more = fmt.Sprintf("+%d", extra)
+	}
+	return grouped
 }
 
 func parseBadge(refs string) referenceBadge {
@@ -399,35 +439,38 @@ func parseBadge(refs string) referenceBadge {
 }
 
 func (b referenceBadge) view(refs string, accent gfx.Color, width float32) {
-	foreground := accent.Mix(ink, 0.8)
-	iconColor := accent.Mix(ink, 0.5)
+	foreground := accent.Mix(paintColors().ink, 0.8)
+	iconColor := accent.Mix(paintColors().ink, 0.5)
 	if b.head {
-		iconColor = mint
+		iconColor = paintColors().mint
 	}
 	ui.Row().Width(width).Height(22).Shrink(0).PadX(6).Gap(4).Radius(3).Background(accent.WithAlpha(0.2)).Items(ui.Center).Children(func() {
 		ui.Icon(b.symbol).Size(12, 12).Shrink(0).Color(iconColor)
-		ui.Text(b.name).Width(0).Grow(1).FontSize(12).Color(foreground).Ellipsis().OverflowTooltip(refs)
+		ui.Text(b.name).Width(0).Grow(1).FontSize(scaled(12)).Color(foreground).Ellipsis().OverflowTooltip(refs)
+		if b.grouped {
+			ui.Icon(remoteIcon).Size(13, 13).Color(iconColor).Shrink(0).Tooltip(refs)
+		}
 		if b.more != "" {
-			ui.Text(b.more).FontSize(11).Shrink(0).Color(foreground)
+			ui.Text(b.more).FontSize(scaled(11)).Shrink(0).Color(foreground)
 		}
 	})
 }
 
 func (h *historyPage) statusbar(w *workspace) {
 	ui.Divider()
-	ui.Row().Height(28).Shrink(0).PadX(12).Items(ui.Center).Gap(7).Background(headerBG).Children(func() {
-		ui.Text(h.paging.progress(w, len(h.commits))).FontSize(12).Color(secondary).Shrink(0)
+	ui.Row().Height(28).Shrink(0).PadX(12).Items(ui.Center).Gap(7).Background(paintColors().headerBG).Children(func() {
+		ui.Text(h.paging.progress(w, len(h.commits))).FontSize(scaled(12)).Color(paintColors().secondary).Shrink(0)
 		h.pageControls(w)
 		if h.bounds.Width >= 780 {
 			separator()
-			ui.Text(w.current.path).FontSize(12).Muted().Ellipsis().Width(0).Grow(1)
+			ui.Text(w.current.path).FontSize(scaled(12)).Muted().Ellipsis().Width(0).Grow(1)
 		} else {
 			ui.Spacer()
 		}
 		if h.diff.key.id != "" {
-			ui.Text(w.tr("Esc  返回历史")).Muted().FontSize(12)
+			ui.Text(w.tr("Esc  返回历史")).Muted().FontSize(scaled(12))
 		} else if !w.columns.hideGraph && h.count < h.lanes {
-			ui.Text(fmt.Sprintf(w.tr("轨道 %d–%d / %d"), h.first+1, h.first+h.count, h.lanes)).FontSize(12).Muted()
+			ui.Text(fmt.Sprintf(w.tr("轨道 %d–%d / %d"), h.first+1, h.first+h.count, h.lanes)).FontSize(scaled(12)).Muted()
 		}
 	})
 }
@@ -469,11 +512,11 @@ func (s *columnScrollbar) view(label string, width float32, offset *int, visible
 				d.Canvas.Consume()
 			}
 		}
-		shade := subtle
+		shade := paintColors().subtle
 		if s.dragging || d.Canvas.Hovered() == id {
-			shade = blue
+			shade = paintColors().blue
 		}
-		d.Canvas.Rounded(gfx.Rect{X: bar.X, Y: bar.Y + 4, Width: bar.Width, Height: 4}, 2, rule)
+		d.Canvas.Rounded(gfx.Rect{X: bar.X, Y: bar.Y + 4, Width: bar.Width, Height: 4}, 2, paintColors().rule)
 		d.Canvas.Rounded(gfx.Rect{X: left, Y: bar.Y + 2, Width: thumb, Height: 8}, 4, shade)
 	})
 }

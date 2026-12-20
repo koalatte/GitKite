@@ -117,9 +117,9 @@ func (s *columnSettings) divider(label string, preferred *float32, value, minimu
 			canvas.Consume()
 		}
 	}
-	line, thickness := subtle.WithAlpha(0.48), float32(1)
+	line, thickness := paintColors().subtle.WithAlpha(0.48), float32(1)
 	if canvas.Hovered() == id || s.active == label {
-		line, thickness = blue, 2
+		line, thickness = paintColors().blue, 2
 	}
 	grip.Center().Children(func() { ui.Row().Size(thickness, 20).Background(line) })
 	ui.ContextMenu(grip, menu)
@@ -150,29 +150,29 @@ func (h *historyPage) header(w *workspace, c columnWidths, width float32) {
 		HitWith(ui.ID(), w.tr("提交历史表头"), gfx.HitOptions{Role: gfx.RoleColumnHeader})
 	header.Children(func() {
 		if c.refs > 0 {
-			ui.Text(w.tr("分支 / 标签")).Width(c.refs).Shrink(0).FontSize(12).Color(secondary).Ellipsis()
+			ui.Text(w.tr("分支 / 标签")).Width(c.refs).Shrink(0).FontSize(scaled(12)).Color(paintColors().secondary).Ellipsis()
 			s.divider(w.tr("调整分支标签列宽"), &s.preferred.refs, c.refs, 60, extra, 1, options)
 		}
 		if c.graph > 0 {
-			ui.Text(w.tr("提交图")).Width(c.graph).Shrink(0).FontSize(12).Color(secondary)
+			ui.Text(w.tr("提交图")).Width(c.graph).Shrink(0).FontSize(scaled(12)).Color(paintColors().secondary)
 			s.divider(w.tr("调整提交图列宽"), &s.preferred.graph, c.graph, 44, extra, 1, options)
 		}
 		if s.hideMessage {
 			ui.Spacer()
 		} else {
-			ui.Text(w.tr("提交信息")).Width(0).Grow(1).Ellipsis().FontSize(12).Color(secondary)
+			ui.Text(w.tr("提交信息")).Width(0).Grow(1).Ellipsis().FontSize(scaled(12)).Color(paintColors().secondary)
 		}
 		if c.author > 0 {
 			s.divider(w.tr("调整作者列宽"), &s.preferred.author, c.author, 55, extra, -1, options)
-			ui.Text(w.tr("作者")).Width(c.author).Shrink(0).FontSize(12).Color(secondary)
+			ui.Text(w.tr("作者")).Width(c.author).Shrink(0).FontSize(scaled(12)).Color(paintColors().secondary)
 		}
 		if c.date > 0 {
 			s.divider(w.tr("调整时间列宽"), &s.preferred.date, c.date, 68, extra, -1, options)
-			ui.Text(w.tr("时间")).Width(c.date).Shrink(0).FontSize(12).Color(secondary)
+			ui.Text(w.tr("时间")).Width(c.date).Shrink(0).FontSize(scaled(12)).Color(paintColors().secondary)
 		}
 		if c.sha > 0 {
 			s.divider(w.tr("调整 SHA 列宽"), &s.preferred.sha, c.sha, 58, extra, -1, options)
-			ui.Text("SHA").Width(c.sha).Shrink(0).FontSize(12).Color(secondary)
+			ui.Text("SHA").Width(c.sha).Shrink(0).FontSize(scaled(12)).Color(paintColors().secondary)
 		}
 		ui.Row().Width(headerGap).Shrink(0)
 		if tool(w.tr("搜索提交信息"), searchIcon, true).Size(headerButton, headerButton).Tooltip(w.tr("搜索提交信息或作者  Ctrl+F")).Clicked() {

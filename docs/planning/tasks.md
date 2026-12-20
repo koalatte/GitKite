@@ -36,6 +36,7 @@
 
 | 编号 | 交付范围 | 验证结果与证据 |
 | --- | --- | --- |
+| GK-049 | [FR-001、002](../product/workbench.md#原生设置) 齿轮入口和分类设置，覆盖外观、布局、日期、环境、分支、头像、差异与快捷栏。依赖 GK-048 | TestSettingsPages、TestPreferenceSaveFailure、TestGroupedBranchBadge、TestAvatarProviderIsolation 通过。Windows 106 DPI 实测 1236 × 817、597 × 564，核对深浅主题、120% 文字缩放、窄窗滚动和重启恢复。 |
 | GK-048 | [FR-001](../product/PRD.md#fr-001-主页与仓库管理) 原生工作台切换简体中文和 English，保存语言偏好。依赖 GK-047 | TestLanguageSettings、TestSettingsSaveFailure、TestEnglishDiagnostics 通过。Windows 106 DPI 实测切换语言、重启进入英文工作台和 597 × 564 像素窄窗提示。 |
 | GK-047 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) 标题栏设置、头像开关与 GitHub 作者匹配。依赖 GK-029 | TestGitHubCommitAvatar 修复前查询次数为 0，修复后为 1，TestOnlineAvatars 通过。Windows 106 DPI、1236 × 817 像素核对 GitKite 仓库作者头像在历史与详情均可见。 |
 | GK-046 | [FR-001](../product/PRD.md#fr-001-主页与仓库管理) 主页打开本地仓库、普通目录确认初始化、指定目标目录克隆。依赖 GK-001 | TestRepositoryCreation、TestCloneRepository、TestInitializeFolder、TestHomeAndChooseFolder 通过。临时仓库复测拒绝和确认、非空目录重试、克隆后 HEAD 一致。Windows 106 DPI 核对主页、克隆窗口和初始化提示。 |

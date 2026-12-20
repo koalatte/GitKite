@@ -47,7 +47,7 @@ func (s *contentSearch) field(w *workspace, all bool) {
 		if all {
 			placeholder = w.tr("全部文件路径或文件内容")
 		}
-		field := ui.TextField(&s.query, w.tr("搜索提交内容"), placeholder).Icon(searchIcon).Width(0).Grow(1).Height(29).FontSize(12)
+		field := ui.TextField(&s.query, w.tr("搜索提交内容"), placeholder).Icon(searchIcon).Width(0).Grow(1).Height(29).FontSize(scaled(12))
 		if s.focus {
 			field.RequestFocus()
 			s.focus = false
@@ -101,13 +101,13 @@ func (p *detailPanel) searchedFiles(w *workspace, source *changeTree, all bool) 
 	}
 	ui.Row().PadX(12).Height(24).Shrink(0).Items(ui.Center).Children(func() {
 		if s.err != nil {
-			ui.Text(w.tr("内容搜索失败，仅显示路径匹配")).FontSize(12).Color(amber).Ellipsis()
+			ui.Text(w.tr("内容搜索失败，仅显示路径匹配")).FontSize(scaled(12)).Color(paintColors().amber).Ellipsis()
 			if ui.Button(w.tr("重试搜索")).Ghost().Height(22).Clicked() {
 				s.key.sequence++
 				s.ready = false
 			}
 		} else {
-			ui.Text(fmt.Sprintf(w.tr("匹配 %d 个文件"), len(s.results.leaves))).FontSize(12).Muted()
+			ui.Text(fmt.Sprintf(w.tr("匹配 %d 个文件"), len(s.results.leaves))).FontSize(scaled(12)).Muted()
 		}
 	})
 	if len(s.results.leaves) == 0 {

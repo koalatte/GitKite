@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"image"
 	"image/draw"
+	"math"
 	"sync"
 
 	"github.com/vivaui/viva/app"
@@ -14,6 +15,28 @@ import (
 func glyph(commands ...gfx.PathCommand) gfx.Icon {
 	return gfx.Icon{ViewBox: 24, Stroke: 1.8, Cap: gfx.CapRound, Join: gfx.JoinRound, Commands: commands}
 }
+
+func gearGlyph() gfx.Icon {
+	var teeth []gfx.PathCommand
+	for i := 0; i < 8; i++ {
+		for j, radius := range []float64{8, 10.5, 10.5, 8} {
+			angle := float64(i)*math.Pi/4 + []float64{-0.23, -0.14, 0.14, 0.23}[j]
+			x, y := 12+float32(radius*math.Cos(angle)), 12+float32(radius*math.Sin(angle))
+			if i == 0 && j == 0 {
+				teeth = append(teeth, gfx.MoveTo(x, y))
+			} else {
+				teeth = append(teeth, gfx.LineTo(x, y))
+			}
+		}
+	}
+	return glyph(append(teeth, gfx.ClosePath(), gfx.MoveTo(15.5, 12), gfx.CubicTo(15.5, 16.7, 8.5, 16.7, 8.5, 12), gfx.CubicTo(8.5, 7.3, 15.5, 7.3, 15.5, 12), gfx.ClosePath())...)
+}
+
+var (
+	gearIcon    = gearGlyph()
+	clockIcon   = glyph(gfx.MoveTo(22, 12), gfx.CubicTo(22, 25.3, 2, 25.3, 2, 12), gfx.CubicTo(2, -1.3, 22, -1.3, 22, 12), gfx.ClosePath(), gfx.MoveTo(12, 6), gfx.LineTo(12, 12), gfx.LineTo(16, 15))
+	paletteIcon = glyph(gfx.MoveTo(12, 2), gfx.CubicTo(0, 2, -2, 21, 12, 22), gfx.QuadTo(15, 22, 14, 19), gfx.QuadTo(12, 15, 17, 15), gfx.CubicTo(26, 15, 22, 2, 12, 2), gfx.ClosePath(), gfx.MoveTo(6, 12), gfx.LineTo(6.6, 12), gfx.MoveTo(8, 7.5), gfx.LineTo(8.6, 7.5), gfx.MoveTo(13, 6.5), gfx.LineTo(13.6, 6.5), gfx.MoveTo(17, 9.5), gfx.LineTo(17.6, 9.5))
+)
 
 func panelGlyph(x float32) gfx.Icon {
 	return glyph(gfx.MoveTo(4, 3), gfx.LineTo(20, 3), gfx.QuadTo(22, 3, 22, 5), gfx.LineTo(22, 19), gfx.QuadTo(22, 21, 20, 21), gfx.LineTo(4, 21), gfx.QuadTo(2, 21, 2, 19), gfx.LineTo(2, 5), gfx.QuadTo(2, 3, 4, 3), gfx.ClosePath(), gfx.MoveTo(x, 3), gfx.LineTo(x, 21))

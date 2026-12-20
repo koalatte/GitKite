@@ -207,7 +207,7 @@ func (h *historyPage) pageControls(w *workspace) {
 	default:
 		return
 	}
-	if ui.Button(label).Ghost().Height(24).PadX(5).FontSize(12).Color(blue).Clicked() {
+	if ui.Button(label).Ghost().Height(24).PadX(5).FontSize(scaled(12)).Color(paintColors().blue).Clicked() {
 		switch {
 		case p.job != nil:
 			p.job = nil

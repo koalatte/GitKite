@@ -25,13 +25,13 @@ func (w *workspace) tabName(tab *projectTab) string {
 func (w *workspace) titlebar() {
 	leading, trailing := ui.TitlebarInsets()
 	available := ui.PageBounds().Width - leading - trailing
-	ui.Row().Height(titleHeight).Shrink(0).PadLeft(leading + 8).PadRight(trailing + 6).Items(ui.Center).Gap(4).Background(caption).Children(func() {
+	ui.Row().Height(titleHeight).Shrink(0).PadLeft(leading + 8).PadRight(trailing + 6).Items(ui.Center).Gap(4).Background(paintColors().caption).Children(func() {
 		repo := ui.Button(w.tr("仓库菜单")).Ghost().Height(32).PadX(5).Gap(6).Items(ui.Center).Tooltip(w.tr("仓库菜单")).Children(func() {
 			ui.Row().Size(26, 26).Draw(logo)
 			if available >= 650 {
-				ui.Text("GitKite").Bold().FontSize(14)
+				ui.Text("GitKite").Bold().FontSize(scaled(14))
 			}
-			ui.Icon(downIcon).Size(12, 12).Color(subtle)
+			ui.Icon(downIcon).Size(12, 12).Color(paintColors().subtle)
 		})
 		if repo.Clicked() {
 			w.repoMenu = !w.repoMenu
@@ -69,8 +69,8 @@ func (w *workspace) titlebar() {
 			})
 		}
 		ui.Row().Grow(1).FillHeight().MovesWindow()
-		if tool(w.tr("设置"), settingsIcon, true).Disabled(w.writing || w.choosing != nil).Clicked() {
-			w.settingsOpen = true
+		if tool(w.tr("设置"), gearIcon, true).Disabled(w.writing || w.choosing != nil).Clicked() {
+			w.openSettings()
 		}
 		if w.current.path != "" && w.history == nil && tool(w.tr("返回主页"), homeIcon, true).Clicked() {
 			ui.After(w.newTab)
@@ -82,10 +82,10 @@ func (w *workspace) tabButton(tab *projectTab, width float32) {
 	ui.KeyInt(tab.id)
 	active := w.projectTab == tab
 	box := ui.Column().Width(width).Height(titleHeight).Shrink(0)
-	fg, line := secondary, rule
+	fg, line := paintColors().secondary, paintColors().rule
 	if active {
-		box.Background(headerBG)
-		fg, line = ink, blue
+		box.Background(paintColors().headerBG)
+		fg, line = paintColors().ink, paintColors().blue
 	}
 	box.Children(func() {
 		ui.Row().Height(titleHeight - 2).Items(ui.Center).PadRight(4).Children(func() {
@@ -96,7 +96,7 @@ func (w *workspace) tabButton(tab *projectTab, width float32) {
 					icon = homeIcon
 				}
 				ui.Icon(icon).Size(15, 15).Shrink(0).Color(fg)
-				ui.Text(name).FontSize(13).Ellipsis().Color(fg)
+				ui.Text(name).FontSize(scaled(13)).Ellipsis().Color(fg)
 			})
 			if button.Clicked() {
 				ui.After(func() { w.activate(tab) })
@@ -128,8 +128,8 @@ func (w *workspace) repositories(m *ui.MenuItems) {
 	if w.current.path != "" && m.Item(w.tr("返回主页")).Icon(homeIcon).Clicked() {
 		ui.After(w.newTab)
 	}
-	if m.Item(w.tr("设置")).Icon(settingsIcon).Clicked() {
-		w.settingsOpen = true
+	if m.Item(w.tr("设置")).Icon(gearIcon).Disabled(w.writing || w.choosing != nil).Clicked() {
+		w.openSettings()
 	}
 	w.recentRepositories(m)
 }

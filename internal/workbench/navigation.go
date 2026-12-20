@@ -64,13 +64,13 @@ const (
 )
 
 type navigation struct {
-	repoMenu, branchMenu bool
-	data                 navigationData
-	ready                bool
-	groups               [groupCount]refGroup
-	query, filtered      string
-	hidden, narrowOpen   bool
-	browsing, message    string
+	repoMenu, branchMenu            bool
+	data                            navigationData
+	ready                           bool
+	groups                          [groupCount]refGroup
+	query, filtered                 string
+	hidden, narrowOpen, flatRemotes bool
+	browsing, message               string
 }
 
 func (n *navigation) setData(data navigationData) {
@@ -100,7 +100,7 @@ func (n *navigation) filter() {
 				group.matching = append(group.matching, ref)
 			}
 		}
-		group.rebuild(i == remoteGroup && query == "")
+		group.rebuild(i == remoteGroup && !n.flatRemotes && query == "")
 		group.scroll = scrollPosition{}
 		group.list.Select(-1)
 		group.list.ScrollTo(0, ui.ListStart)
@@ -127,7 +127,7 @@ func (n *navigation) setCollapsed(collapsed bool) {
 			remote.expanded[dir] = true
 		}
 	}
-	remote.rebuild(strings.TrimSpace(n.query) == "")
+	remote.rebuild(!n.flatRemotes && strings.TrimSpace(n.query) == "")
 	ui.CurrentFrame().RequestRelayout()
 }
 
@@ -296,7 +296,7 @@ func (w *workspace) sidebar(h *historyPage, width float32) {
 		ui.CurrentFrame().RequestRelayout()
 	}
 	if n.message != "" {
-		ui.Wrap(w.tr(n.message)).PadX(10).PadY(6).FontSize(12).Color(amber)
+		ui.Wrap(w.tr(n.message)).PadX(10).PadY(6).FontSize(scaled(12)).Color(paintColors().amber)
 	}
 	w.sidebarGroups(h, width, 0)
 }
@@ -315,14 +315,14 @@ func (w *workspace) sidebarGroups(h *historyPage, width float32, start int) {
 			header.Tooltip(w.tr("贮藏 (Stashes)"))
 		}
 		if header.Children(func() {
-			ui.Icon(arrow).Size(13, 13).Color(subtle)
-			ui.Icon(g.icon).Size(15, 15).Color(secondary)
-			ui.Text(w.tr(g.title)).Bold().FontSize(13).Ellipsis()
+			ui.Icon(arrow).Size(13, 13).Color(paintColors().subtle)
+			ui.Icon(g.icon).Size(15, 15).Color(paintColors().secondary)
+			ui.Text(w.tr(g.title)).Bold().FontSize(scaled(13)).Ellipsis()
 			ui.Spacer()
 			if i == stashGroup && n.data.stashErr != nil {
-				ui.Text(w.tr("读取失败")).FontSize(12).Color(amber).OverflowTooltip(w.errorText(n.data.stashErr))
+				ui.Text(w.tr("读取失败")).FontSize(scaled(12)).Color(paintColors().amber).OverflowTooltip(w.errorText(n.data.stashErr))
 			} else {
-				ui.Text(strconv.Itoa(len(g.matching))).FontSize(12).Muted()
+				ui.Text(strconv.Itoa(len(g.matching))).FontSize(scaled(12)).Muted()
 			}
 		}).Clicked() {
 			g.collapsed = !g.collapsed
@@ -398,7 +398,7 @@ func (w *workspace) refList(h *historyPage, width float32, i int) ui.Box {
 			if ref.count > 0 || i == localGroup && ref.Name == n.data.checkout.Branch {
 				padding += 44
 			}
-			g.width = max(g.width, ui.CurrentFrame().Surface.TextWidth(ref.label, 13)+padding)
+			g.width = max(g.width, ui.CurrentFrame().Surface.TextWidth(ref.label, scaled(13))+padding)
 		}
 	}
 	box := ui.List(&g.list, len(g.rows), func(row ui.ListRow) {
@@ -409,10 +409,10 @@ func (w *workspace) refList(h *historyPage, width float32, i int) ui.Box {
 			if g.expanded[ref.Name] {
 				arrow = downIcon
 			}
-			ui.Icon(arrow).Size(13, 13).Color(subtle)
+			ui.Icon(arrow).Size(13, 13).Color(paintColors().subtle)
 			ui.Row().Size(15, 13).Shrink(0).Draw(folder)
-			ui.Text(ref.label).FontSize(13).Width(0).Grow(1).Ellipsis()
-			ui.Text(strconv.Itoa(ref.count)).FontSize(11).Muted()
+			ui.Text(ref.label).FontSize(scaled(13)).Width(0).Grow(1).Ellipsis()
+			ui.Text(strconv.Itoa(ref.count)).FontSize(scaled(11)).Muted()
 			if row.Element.Clicked() {
 				ui.After(func() {
 					g.expanded[ref.Name] = !g.expanded[ref.Name]
@@ -430,19 +430,19 @@ func (w *workspace) refList(h *historyPage, width float32, i int) ui.Box {
 			return
 		}
 		if ref.ID == selectedID && n.browsing == g.title+ref.Name && (h.comparison == nil || !h.comparison.stash) {
-			row.Element.Background(selectedBG)
+			row.Element.Background(paintColors().selectedBG)
 		}
 		active := i == localGroup && ref.Name == n.data.checkout.Branch
 		if active {
-			ui.Text("✓").Width(12).Color(mint)
+			ui.Text("✓").Width(12).Color(paintColors().mint)
 		} else {
 			icon := g.icon
 			if i == remoteGroup {
 				icon = branchIcon
 			}
-			ui.Icon(icon).Size(13, 13).Color(subtle)
+			ui.Icon(icon).Size(13, 13).Color(paintColors().subtle)
 		}
-		name := ui.Text(ref.label).Width(0).Grow(1).FontSize(13).Ellipsis().Color(secondary).OverflowTooltip(ref.Name)
+		name := ui.Text(ref.label).Width(0).Grow(1).FontSize(scaled(13)).Ellipsis().Color(paintColors().secondary).OverflowTooltip(ref.Name)
 		locate := func() { w.locateRef(h, g, ref.Reference) }
 		ui.ContextMenu(row.Element, func(menu *ui.MenuItems) {
 			if i == localGroup || i == remoteGroup {
@@ -465,8 +465,8 @@ func (w *workspace) refList(h *historyPage, width float32, i int) ui.Box {
 			w.copyIDs(menu, ref.ID)
 		})
 		if active {
-			name.Color(mint)
-			ui.Text("HEAD").Color(mint).FontSize(10).Bold()
+			name.Color(paintColors().mint)
+			ui.Text("HEAD").Color(paintColors().mint).FontSize(scaled(10)).Bold()
 		}
 		if row.Element.Clicked() || row.Selected() && g.list.Changed() {
 			locate()
@@ -489,10 +489,10 @@ func (w *workspace) refList(h *historyPage, width float32, i int) ui.Box {
 
 func (w *workspace) stashRow(h *historyPage, row ui.ListRow, ref refRow, g *refGroup) {
 	if cmp := h.comparison; cmp != nil && cmp.stash && cmp.name == ref.Name && cmp.target == ref.ID {
-		row.Element.Background(selectedBG)
+		row.Element.Background(paintColors().selectedBG)
 	}
-	ui.Icon(g.icon).Size(13, 13).Color(subtle)
-	ui.Text(ref.Name).FontSize(13).Color(secondary).Ellipsis().OverflowTooltip(ref.Name)
+	ui.Icon(g.icon).Size(13, 13).Color(paintColors().subtle)
+	ui.Text(ref.Name).FontSize(scaled(13)).Color(paintColors().secondary).Ellipsis().OverflowTooltip(ref.Name)
 	preview := func() {
 		w.commit.active = false
 		h.paging.stopJump()
