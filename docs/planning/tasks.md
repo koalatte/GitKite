@@ -17,9 +17,7 @@
 
 ## 本轮 · 在原生窗口浏览仓库
 
-| 编号 | 状态 | 用户操作与验收条件 | 依赖 | 负责人 / 交接 |
-| --- | --- | --- | --- | --- |
-| GK-010 | 待办 | [NFR-001](../product/PRD.md#质量要求) 在十万条历史样本上复测跨页合并和大文件切换，记录 Windows 发布版首屏时间、内存、CPU 和帧耗时，列出超出预算的项目 | GK-008、GK-009 | — |
+本轮开发项已完成，剩余实机验证见[验收与环境](#验收与环境)。
 
 ## 验收与环境
 
@@ -27,7 +25,7 @@
 | --- | --- | --- | --- | --- |
 | GK-043 | 待验收 | [发布核对](../engineering/development.md#发布核对) 推送 `vX.Y.Z-beta.N` 后验证主干归属，生成八个安装包并发布为 GitHub 预发布版，Latest 指向稳定版 | GK-041 | TestCIVersion、actionlint、完整检查和 Windows 开发构建通过。使用临时文件模拟正式版、Beta 和无效标签，核对包名、校验清单和发布参数。待首次实际发布 Beta 时核对安装包和 GitHub 标记。 |
 | GK-042 | 待验收 | [FR-001](../product/PRD.md#fr-001-主页与仓库管理) macOS 从主页或 ⌘O 选择仓库，确认后只打开一次并进入仓库，取消后可重新选择 | GK-001 | Codex / 01a28f0e。TestChooseFolderOnceBeforeRepaint 修复前打开两个标签，修复后只打开一个。TestChooseFolderDuringRepaint、TestHomeAndChooseFolder 和相关竞态检测通过。待 macOS 实机核对 Open 后无第二个弹窗、无闪退及取消后重选，记录窗口尺寸、缩放和截图。 |
-| GK-011 | 待验收 | [NFR-002](../product/PRD.md#质量要求) Windows 实测系统目录选择、取消、资源管理器拖放和跨屏缩放，附窗口尺寸、缩放与截图 | GK-001 | 已有无窗口测试和启动实测，待实机交互记录 |
+| GK-011 | 待验收 | [NFR-002](../product/PRD.md#质量要求) Windows 实测系统目录选择、取消、资源管理器拖放和跨屏缩放，附窗口尺寸、缩放与截图 | GK-001 | Codex / 01a28f35。系统取消、Ctrl+O 重选、确认单标签、125% 和 200% 固定缩放与窄窗通过。桌面工具拦截跨窗口拖放，当前会话只有一屏。待手动从资源管理器拖入目录，在两块不同 DPI 的扩展屏间往返并补图。[记录与截图](../quality/performance.md#gk-011-windows-交互) |
 | GK-040 | 待验收 | [FR-001](../product/PRD.md#fr-001-主页与仓库管理) 无参数启动从 `session.json` 恢复全部已打开的仓库标签页，非激活标签延迟加载，会话缺失或损坏时回退 `recent.json`，修复 Windows 路径大小写匹配 | GK-018、GK-039 | 会话恢复系列测试、`TestRestoreRecentRepository`、完整检查和 Windows 开发构建通过；待 Windows 实机重启核对双仓库标签恢复与延迟切换 |
 
 ## 已完成
@@ -40,6 +38,7 @@
 | --- | --- | --- |
 | GK-045 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) 提交图慢拨精确定位，快速同向连拨增加步长，松手平稳减速，反向和直接输入清除加速。依赖 GK-044 | TestHistoryWheel、TestHistoryWheelAcceleration 连续三轮通过。普通滚轮 5 格按间隔从 180 ms 缩至 15 ms，距离从 240 增至 534 逻辑像素。Windows 1120 × 740、96 DPI 核对跨页续读和保留选择。[测试记录](../quality/performance.md#gk-045-滚轮加速与阻尼) |
 | GK-044 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) 提交历史普通滚轮分帧平滑移动，连续滚动累计距离，反向立即响应，点击和定位中止动画，精细输入直接跟随。依赖 GK-009 | TestHistoryWheel、TestHistoryBackToTop、TestScrollBeyondFirstPage、TestTabsAndScrollbars 和完整检查通过。Windows 1120 × 740、96 DPI，连续 20 格滚轮的有效更新由 20 帧增至 247 帧。[测试记录](../quality/performance.md#gk-044-提交图滚轮) |
+| GK-010 | [NFR-001](../product/PRD.md#质量要求) 十万条历史的跨页合并、大文件切换及 Windows 发布版首屏、内存、CPU 和帧耗时。依赖 GK-008、GK-009 | 21011c7 逐行比对 200 个合并所在的完整历史，十轮差异预览通过。热启动中位数 318.18 ms，末轮静置私有工作集 153.24 MB，空闲 CPU 0.025%。发布参数定速补测 99.75 FPS，帧间隔 P95 为 14.20 ms。[超预算项、测量口径与原始数据](../quality/performance.md#gk-010-windows-21011c7) |
 | GK-001 | [FR-001](../product/PRD.md#fr-001-主页与仓库管理) 主页、目录选择、空仓库、重试、返回及最近记录 | Windows 无参数启动实测通过，`TestHomeAndChooseFolder` 和 `TestRecentSaveFailureKeepsRepositoryOpen` 通过。[窗口测试](../../internal/workbench/window_test.go) |
 | GK-009 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) 跨页浏览、定位和搜索 | [分页测试](../../internal/workbench/paging_test.go) 与 TestContinueHistory 通过，覆盖连续下拉自动续读、总数与展示数更新、切库取消和跨页合并线。AutoGPT 实测定位第 11,425 条并搜索到第 26,764 条。 |
 | GK-002 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) 后台读取最多 500 条提交，切库取消旧请求 | `TestReadLocalHistory` 和 `TestDropCancelsPreviousRead` 通过。[历史测试](../../internal/history/log_test.go) · [切库测试](../../internal/workbench/window_test.go) |

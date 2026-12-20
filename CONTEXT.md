@@ -9,7 +9,7 @@
 - 后台用 `git log --all --date-order`，右键历史表头可切换拓扑优先。首批读取 500 条，首批超时 15 秒。滚动、定位和 Ctrl+F 搜索按需续读，每次续读超时 2 分钟，可取消和重试。切换仓库时取消过期请求。空仓库可刷新，读取失败可重试。中栏默认显示分支 / 标签、提交图和提交信息。引用用细线连接对应节点。普通节点和详情优先显示本地头像，默认自动从 GitHub 或 Gravatar 加载缺失头像，无图时以调亮的轨道色显示首字圆标。左上角 GitKite 菜单可关闭联网加载。合并节点显示实心小圆点。分支标签与图等列可拖动调宽、双击重置。自动图列宽度上限 320 逻辑像素，最多展示 13 轨，拉宽图列可展示更多轨道，支持左右平移并跟随选择。
 - 默认选中首条提交，右侧显示作者、完整 ID、父提交、引用和说明。`git show --raw --numstat -z` 异步读取变更状态、路径与增删统计，合并提交与第一父提交比较。树形和列表在文件左侧显示变更状态图标。变更树默认展开，勾选「查看全部文件」后快照树默认折叠，目录名旁汇总各类变更，支持全部展开或折叠。搜索直接展开匹配路径。窗口宽度低于 840 逻辑像素时详情移至下方。单击文件查看只读差异，Esc 恢复列表位置。二进制文件单独提示，文本预览上限 1 MiB。
 - 交互示例在 [工作台](docs/workbench.html)。多选、从右键拣选、按块取回、贮藏、撤销和重做均使用页内模拟数据。协作服务入口是待接入状态，终端仅展示示例查询。
-- [检查与构建](docs/engineering/development.md) 由 Go 工具 `tools/build` 执行，GNU Make 提供快捷命令。打包配置在 [viva.toml](viva.toml)，GitHub Actions 在 macOS、Windows、Linux 的 amd64 与 arm64 共 6 个原生 runner 上运行 `go run ./tools/build verify -ci`，再由 `viva package` 生成 `.dmg`、NSIS `-setup.exe`、`.deb`，`tools/build rpm` 调用 Viva 的 `rpmpkg` 生成包含 Git 依赖的 `.rpm`，发布时汇总 `SHA256SUMS`。内存、响应时间与大型仓库容量是 [待测预算](docs/quality/performance.md)。
+- [检查与构建](docs/engineering/development.md) 由 Go 工具 `tools/build` 执行，GNU Make 提供快捷命令。打包配置在 [viva.toml](viva.toml)，GitHub Actions 在 macOS、Windows、Linux 的 amd64 与 arm64 共 6 个原生 runner 上运行 `go run ./tools/build verify -ci`，再由 `viva package` 生成 `.dmg`、NSIS `-setup.exe`、`.deb`，`tools/build rpm` 调用 Viva 的 `rpmpkg` 生成包含 Git 依赖的 `.rpm`，发布时汇总 `SHA256SUMS`。内存、响应时间与大型仓库容量见 [性能预算与 Windows 实测](docs/quality/performance.md)。
 - 标题栏支持多项目标签，Ctrl+T 打开主页，Ctrl+Tab 切换，Ctrl+W 关闭。各页在会话内独立保留搜索、选择、分栏、滚动位置和文件差异。Ctrl+F 查找提交，F5 刷新当前项目。提交图按需在列底横滚，长引用和长摘要省略并可悬停查看。左右栏可调宽、拖窄收起并从工具栏恢复，分支分组、详情与文件、窄窗历史与详情可上下拖动分隔线。
 - 右键引用或提交可与已加载的 HEAD 做只读比较。提交可跳转到父提交和已加载的子提交。右侧变更文件可切换树形和列表，右键查看差异或复制路径。
 - 右键历史表头可设置六列显隐，包括短 SHA。右端的放大镜用于搜索提交。时间列标题和内容左对齐。文件差异隐藏 Git 补丁头，对比栏使用纯图标按钮，单栏和双栏均可选择改动附近或全文。F7 / Shift+F7 在变更间跳转，可切换空白标记、点击和拖动缩略图，标题右端箭头返回历史。
@@ -18,6 +18,10 @@
 ## 验证与交接
 
 GK-045 在 GK-044 平滑滚动基础上加入速度自适应步长和临界阻尼。提交图慢拨跟随系统，快速同向连拨每格最高 3 倍，反向、点击和键盘立即接管。精细滚动和减少动态效果直接响应。TestHistoryWheel、TestHistoryWheelAcceleration、go fmt ./...、go run ./tools/build check 和 go run ./tools/build build 通过。Windows 96 DPI、1120 × 740 核对跨页和保留选择。高速跨页仍偶有较长帧间隔，物理滚轮与跨平台手感待复测。[滚动距离与测试结果](docs/quality/performance.md#gk-045-滚轮加速与阻尼)
+
+GK-010 已用 Windows 发布版 21011c7 核对十万条历史、200 个合并与十轮大文件预览。热启动首屏中位数 318.18 ms，末轮静置私有工作集 153.24 MB，空闲 CPU 0.025%。发布参数定速补测 99.75 FPS。go fmt ./...、go run ./tools/build check 和 go run ./tools/build build 均通过。[测量方法、超预算项及原始样本](docs/quality/performance.md#gk-010-windows-21011c7)
+
+GK-011 在 Windows 106 DPI 核对系统选择、取消和 Ctrl+O 重开，固定 125% 与 200% 核对跨页父线和第 501 行选择。待具备两块不同 DPI 的扩展屏时复测同一窗口跨屏，另需手动从资源管理器拖入目录。[实机截图与复测条件](docs/quality/performance.md#gk-011-windows-交互)
 
 GK-042 各桌面平台共用异步目录选择流程。选择期间重复触发只保留一个请求，切换标签或仓库后丢弃过期路径和错误。Windows 上目录选择相关无窗口测试与竞态检测、`go fmt ./...`、`go run ./tools/build check` 和 `go run ./tools/build build` 通过。待 macOS 实机复测主页和 ⌘O 打开仓库、取消重选及确认后闪退。[任务看板](docs/planning/tasks.md)
 
