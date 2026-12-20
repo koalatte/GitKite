@@ -17,7 +17,7 @@
 
 ## 验证与交接
 
-GK-045 在 GK-044 平滑滚动基础上加入速度自适应步长和临界阻尼。提交图慢拨跟随系统，快速同向连拨每格最高 3 倍，反向、点击和键盘立即接管。精细滚动和减少动态效果直接响应。TestHistoryWheel、TestHistoryWheelAcceleration、go fmt ./...、go run ./tools/build check 和 go run ./tools/build build 通过。Windows 96 DPI、1120 × 740 核对跨页和保留选择。高速跨页仍偶有较长帧间隔，物理滚轮与跨平台手感待复测。[滚动距离与截图](docs/quality/performance.md#gk-045-滚轮加速与阻尼)
+GK-045 在 GK-044 平滑滚动基础上加入速度自适应步长和临界阻尼。提交图慢拨跟随系统，快速同向连拨每格最高 3 倍，反向、点击和键盘立即接管。精细滚动和减少动态效果直接响应。TestHistoryWheel、TestHistoryWheelAcceleration、go fmt ./...、go run ./tools/build check 和 go run ./tools/build build 通过。Windows 96 DPI、1120 × 740 核对跨页和保留选择。高速跨页仍偶有较长帧间隔，物理滚轮与跨平台手感待复测。[滚动距离与测试结果](docs/quality/performance.md#gk-045-滚轮加速与阻尼)
 
 GK-042 各桌面平台共用异步目录选择流程。选择期间重复触发只保留一个请求，切换标签或仓库后丢弃过期路径和错误。Windows 上目录选择相关无窗口测试与竞态检测、`go fmt ./...`、`go run ./tools/build check` 和 `go run ./tools/build build` 通过。待 macOS 实机复测主页和 ⌘O 打开仓库、取消重选及确认后闪退。[任务看板](docs/planning/tasks.md)
 

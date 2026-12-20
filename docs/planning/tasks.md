@@ -38,8 +38,8 @@
 
 | 编号 | 交付范围 | 验证结果与证据 |
 | --- | --- | --- |
-| GK-045 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) 提交图慢拨精确定位，快速同向连拨增加步长，松手平稳减速，反向和直接输入清除加速。依赖 GK-044 | TestHistoryWheel、TestHistoryWheelAcceleration 连续三轮通过。普通滚轮 5 格按间隔从 180 ms 缩至 15 ms，距离从 240 增至 534 逻辑像素。Windows 1120 × 740、96 DPI 核对跨页续读和保留选择。[测试与截图](../quality/performance.md#gk-045-滚轮加速与阻尼) |
-| GK-044 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) 提交历史普通滚轮分帧平滑移动，连续滚动累计距离，反向立即响应，点击和定位中止动画，精细输入直接跟随。依赖 GK-009 | TestHistoryWheel、TestHistoryBackToTop、TestScrollBeyondFirstPage、TestTabsAndScrollbars 和完整检查通过。Windows 1120 × 740、96 DPI，连续 20 格滚轮的有效更新由 20 帧增至 247 帧。[记录与截图](../quality/performance.md#gk-044-提交图滚轮) |
+| GK-045 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) 提交图慢拨精确定位，快速同向连拨增加步长，松手平稳减速，反向和直接输入清除加速。依赖 GK-044 | TestHistoryWheel、TestHistoryWheelAcceleration 连续三轮通过。普通滚轮 5 格按间隔从 180 ms 缩至 15 ms，距离从 240 增至 534 逻辑像素。Windows 1120 × 740、96 DPI 核对跨页续读和保留选择。[测试记录](../quality/performance.md#gk-045-滚轮加速与阻尼) |
+| GK-044 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) 提交历史普通滚轮分帧平滑移动，连续滚动累计距离，反向立即响应，点击和定位中止动画，精细输入直接跟随。依赖 GK-009 | TestHistoryWheel、TestHistoryBackToTop、TestScrollBeyondFirstPage、TestTabsAndScrollbars 和完整检查通过。Windows 1120 × 740、96 DPI，连续 20 格滚轮的有效更新由 20 帧增至 247 帧。[测试记录](../quality/performance.md#gk-044-提交图滚轮) |
 | GK-001 | [FR-001](../product/PRD.md#fr-001-主页与仓库管理) 主页、目录选择、空仓库、重试、返回及最近记录 | Windows 无参数启动实测通过，`TestHomeAndChooseFolder` 和 `TestRecentSaveFailureKeepsRepositoryOpen` 通过。[窗口测试](../../internal/workbench/window_test.go) |
 | GK-009 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) 跨页浏览、定位和搜索 | [分页测试](../../internal/workbench/paging_test.go) 与 TestContinueHistory 通过，覆盖连续下拉自动续读、总数与展示数更新、切库取消和跨页合并线。AutoGPT 实测定位第 11,425 条并搜索到第 26,764 条。 |
 | GK-002 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) 后台读取最多 500 条提交，切库取消旧请求 | `TestReadLocalHistory` 和 `TestDropCancelsPreviousRead` 通过。[历史测试](../../internal/history/log_test.go) · [切库测试](../../internal/workbench/window_test.go) |
