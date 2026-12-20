@@ -37,7 +37,7 @@ func (w *workspace) titlebar() {
 			w.repoMenu = !w.repoMenu
 		}
 		ui.Menu(repo, &w.repoMenu, w.repositories)
-		budget := available - 162
+		budget := available - 198
 		if available >= 650 {
 			budget -= 62
 		}
@@ -69,6 +69,9 @@ func (w *workspace) titlebar() {
 			})
 		}
 		ui.Row().Grow(1).FillHeight().MovesWindow()
+		if tool("设置", settingsIcon, true).Disabled(w.writing || w.choosing != nil).Clicked() {
+			w.settingsOpen = true
+		}
 		if w.current.path != "" && w.history == nil && tool("返回主页", homeIcon, true).Clicked() {
 			ui.After(w.newTab)
 		}
@@ -125,10 +128,8 @@ func (w *workspace) repositories(m *ui.MenuItems) {
 	if w.current.path != "" && m.Item("返回主页").Icon(homeIcon).Clicked() {
 		ui.After(w.newTab)
 	}
-	if m.Item("自动加载作者头像").Checked(w.avatars.online).Description("GitHub 用户标识或 Gravatar 邮箱哈希").Clicked() {
-		if err := w.avatars.toggleOnline(); err != nil {
-			w.messages.Show("头像设置保存失败", err.Error(), ui.ToastError)
-		}
+	if m.Item("设置").Icon(settingsIcon).Clicked() {
+		w.settingsOpen = true
 	}
 	w.recentRepositories(m)
 }

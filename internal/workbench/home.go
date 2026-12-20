@@ -9,7 +9,7 @@ import (
 )
 
 func (w *workspace) view() {
-	if !w.writing && w.clone == nil {
+	if !w.writing && w.clone == nil && !w.settingsOpen {
 		switch {
 		case ui.Shortcut(ui.Primary, "t"):
 			w.newTab()
@@ -32,6 +32,12 @@ func (w *workspace) view() {
 	}
 	if w.loading {
 		w.update()
+	}
+	if w.avatars.online && !w.authorsReady && w.current.sequence > 0 && w.history != nil {
+		ui.Effect(w.loadAuthors, w.current)
+		if authors, _, done := w.loadAuthors.Take(); done {
+			w.authors, w.authorsReady = authors, true
+		}
 	}
 	if !w.nav.ready && w.current.sequence > 0 && w.current.path != "" && w.problem == "" {
 		ui.Effect(w.loadNav, w.current)
@@ -71,6 +77,7 @@ func (w *workspace) view() {
 		})
 	})
 	w.cloneView()
+	w.settingsView()
 	ui.Toasts(&w.messages)
 }
 

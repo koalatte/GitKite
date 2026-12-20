@@ -32,11 +32,12 @@ type folderRequest struct {
 }
 
 type workspace struct {
-	wheel   historyWheel
-	clone   *cloneDialog
-	writing bool
-	quick   quickBar
-	avatars avatarBook
+	settingsOpen bool
+	wheel        historyWheel
+	clone        *cloneDialog
+	writing      bool
+	quick        quickBar
+	avatars      avatarBook
 	*projectTab
 	tabs                []*projectTab
 	nextID              int
@@ -49,6 +50,7 @@ type workspace struct {
 	pickDirectory       *ui.EffectState[string, *folderRequest]
 	load                *ui.EffectState[[]history.Commit, request]
 	loadNav             *ui.EffectState[navigationData, request]
+	loadAuthors         *ui.EffectState[history.GitHubAuthors, request]
 }
 
 type projectTab struct {
@@ -58,6 +60,8 @@ type projectTab struct {
 	activation                  int
 	current                     request
 	nav                         navigation
+	authors                     history.GitHubAuthors
+	authorsReady                bool
 	loading                     bool
 	offerInit                   bool
 	initialize                  *ui.EffectState[struct{}, string]
@@ -143,6 +147,11 @@ func newWorkspace(path, version, file string) *workspace {
 		return key.order.Read(ctx, key.path)
 	})
 	w.loadNav = ui.NewEffectKeyed(readNavigation)
+	w.loadAuthors = ui.NewEffectKeyed(func(ctx context.Context, key request) (history.GitHubAuthors, error) {
+		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		return history.ReadGitHubAuthors(ctx, key.path)
+	})
 	if path != "" {
 		w.open(path)
 	} else if !w.restoreSession() && len(w.recent) > 0 && filepath.IsAbs(w.recent[0]) {
@@ -328,6 +337,7 @@ func (w *workspace) reload(id string) {
 	w.nav = navigation{hidden: w.nav.hidden, narrowOpen: w.nav.narrowOpen}
 	w.restoreID = id
 	w.repoMenu = false
+	w.authors, w.authorsReady = history.GitHubAuthors{}, false
 	w.offerInit = false
 	w.loading, w.history = true, nil
 	w.problem, w.notice = "", ""
@@ -380,7 +390,7 @@ func (w *workspace) config() app.Config {
 		},
 		WindowMode: app.WindowCustomTitlebar, TitlebarHeight: titleHeight, ClearColor: app.Color{Red: 16.0 / 255, Green: 20.0 / 255, Blue: 28.0 / 255, Alpha: 1}, Icon: icon,
 		OnFileDrop: func(e gfx.FileDropEvent) gfx.EventResult {
-			if w.writing || w.clone != nil {
+			if w.writing || w.clone != nil || w.settingsOpen {
 				return gfx.EventResult{Handled: true}
 			}
 			if e.Phase == gfx.FileDropDrop {

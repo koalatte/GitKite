@@ -3,7 +3,9 @@ package history
 import (
 	"context"
 	"errors"
+	"net/url"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -91,4 +93,55 @@ func ReadReferences(ctx context.Context, repo string) (References, error) {
 		}
 	}
 	return refs, nil
+}
+
+var githubProjectName = regexp.MustCompile("^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$")
+
+// GitHubProject returns only the public host's owner/repo path, never userinfo.
+func GitHubProject(ctx context.Context, repo string) string {
+	raw, err := readGit(ctx, repo, "remote", "get-url", "origin")
+	if err != nil {
+		return ""
+	}
+	remote := strings.TrimSpace(string(raw))
+	project, scp := strings.CutPrefix(remote, "git@github.com:")
+	if !scp {
+		u, err := url.Parse(remote)
+		if err != nil || !strings.EqualFold(u.Hostname(), "github.com") || (u.Scheme != "https" && u.Scheme != "ssh" && u.Scheme != "git") {
+			return ""
+		}
+		project = strings.TrimPrefix(u.Path, "/")
+	}
+	project = strings.TrimSuffix(strings.TrimSuffix(project, "/"), ".git")
+	if !githubProjectName.MatchString(project) || strings.HasSuffix(project, "/.") || strings.HasSuffix(project, "/..") {
+		return ""
+	}
+	return project
+}
+
+// GitHubAuthors limits lookups to commits already reachable from origin.
+// Map each email to a single published example even when HEAD is local.
+type GitHubAuthors struct {
+	Project string
+	Commits map[string]string
+}
+
+func ReadGitHubAuthors(ctx context.Context, repo string) (GitHubAuthors, error) {
+	project := GitHubProject(ctx, repo)
+	if project == "" {
+		return GitHubAuthors{}, nil
+	}
+	data, err := readGit(ctx, repo, "log", "--remotes=origin", "--max-count=2000", "--no-show-signature", "--format=%H%x00%ae", "-z")
+	if err != nil {
+		return GitHubAuthors{}, err
+	}
+	authors := GitHubAuthors{Project: project, Commits: make(map[string]string)}
+	fields := strings.Split(string(data), "\x00")
+	for i := 0; i+1 < len(fields); i += 2 {
+		email := strings.ToLower(strings.TrimSpace(fields[i+1]))
+		if _, ok := authors.Commits[email]; !ok {
+			authors.Commits[email] = fields[i]
+		}
+	}
+	return authors, nil
 }

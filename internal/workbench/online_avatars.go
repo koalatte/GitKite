@@ -3,7 +3,9 @@ package workbench
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -18,7 +20,7 @@ import (
 
 type remoteAvatar struct {
 	photo   gfx.Bitmap
-	load    *ui.EffectState[gfx.Bitmap, string]
+	load    *ui.EffectState[gfx.Bitmap, avatarRequest]
 	expires time.Time
 	touched time.Time
 }
@@ -47,11 +49,16 @@ func (a *avatarBook) initOnline() {
 }
 
 func (a *avatarBook) toggleOnline() error {
-	a.online = !a.online
-	if a.dir == "" {
-		return nil
+	if a.dir != "" {
+		if err := saveConfig(filepath.Join(a.dir, "online"), []byte(fmt.Sprint(!a.online))); err != nil {
+			return err
+		}
 	}
-	return saveConfig(filepath.Join(a.dir, "online"), []byte(fmt.Sprint(a.online)))
+	a.online = !a.online
+	if !a.online {
+		clear(a.remote)
+	}
+	return nil
 }
 
 var githubEmail = regexp.MustCompile(`^([0-9]+[+])?([a-z0-9][a-z0-9-]{0,38}(?:\[bot\])?)@users[.]noreply[.]github[.]com$`)
@@ -68,14 +75,42 @@ func avatarURL(email string) string {
 	return fmt.Sprintf("https://www.gravatar.com/avatar/%x?s=80&d=404", sha256.Sum256([]byte(email)))
 }
 
-func (c avatarClient) fetch(ctx context.Context, email string) (gfx.Bitmap, error) {
+type avatarRequest struct {
+	email, project, commit string
+}
+
+func (c avatarClient) fetch(ctx context.Context, author avatarRequest) (gfx.Bitmap, error) {
 	select {
 	case c.slots <- struct{}{}:
 		defer func() { <-c.slots }()
 	case <-ctx.Done():
 		return gfx.Bitmap{}, ctx.Err()
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, avatarURL(email), nil)
+	image, err := c.download(ctx, avatarURL(author.email))
+	if err == nil || ctx.Err() != nil || author.commit == "" {
+		return image, err
+	}
+	// A public commit can identify a GitHub account even without a Gravatar.
+	endpoint := "https://api.github.com/repos/" + author.project + "/commits/" + author.commit
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return gfx.Bitmap{}, err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	res, err := c.http.Do(req)
+	if err != nil {
+		return gfx.Bitmap{}, err
+	}
+	defer res.Body.Close()
+	var commit struct{ Author struct{ ID int64 } }
+	if res.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(res.Body, 2<<20)).Decode(&commit) != nil || commit.Author.ID <= 0 {
+		return gfx.Bitmap{}, fmt.Errorf("GitHub author unavailable (HTTP %d)", res.StatusCode)
+	}
+	return c.download(ctx, fmt.Sprintf("https://avatars.githubusercontent.com/u/%d?s=80", commit.Author.ID))
+}
+
+func (c avatarClient) download(ctx context.Context, address string) (gfx.Bitmap, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
 		return gfx.Bitmap{}, err
 	}
@@ -96,9 +131,22 @@ func (c avatarClient) fetch(ctx context.Context, email string) (gfx.Bitmap, erro
 }
 
 // Each visible author shares one effect across graph rows and the detail panel.
-func (a *avatarBook) photo(key, email string) gfx.Bitmap {
-	if local := a.images[key]; local.Width > 0 || !a.online || !strings.Contains(email, "@") {
+func (w *workspace) authorPhoto(key, email string) gfx.Bitmap {
+	a := &w.avatars
+	local := a.images[key]
+	if local.Width > 0 || !a.online || !strings.Contains(email, "@") {
 		return local
+	}
+	email = strings.ToLower(strings.TrimSpace(email))
+	author := avatarRequest{email: email}
+	if !githubEmail.MatchString(email) {
+		if w.current.sequence > 0 && !w.authorsReady {
+			return local
+		}
+		if commit := w.authors.Commits[email]; commit != "" {
+			author.project, author.commit = w.authors.Project, commit
+			key += ":" + author.project
+		}
 	}
 	now := time.Now()
 	entry := a.remote[key]
@@ -122,7 +170,7 @@ func (a *avatarBook) photo(key, email string) gfx.Bitmap {
 	if entry.load == nil {
 		entry.load = ui.NewEffectKeyed(a.client.fetch)
 	}
-	ui.Effect(entry.load, strings.ToLower(strings.TrimSpace(email)))
+	ui.Effect(entry.load, author)
 	if photo, err, done := entry.load.Take(); done {
 		entry.load = nil
 		if err == nil {

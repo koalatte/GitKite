@@ -305,7 +305,7 @@ func (h *historyPage) historyRows(w *workspace, columns columnWidths, width floa
 				}
 				var photo gfx.Bitmap
 				if !row.Merge {
-					photo = w.avatars.photo(h.photoKeys[r.Index], c.Email)
+					photo = w.authorPhoto(h.photoKeys[r.Index], c.Email)
 				}
 				ui.Row().Size(columns.graph, rowHeight).Shrink(0).Draw(func(d *ui.DrawContext) {
 					drawLaneBand(d, accent, row.Lane-h.first, count, columns.refs > 0 && c.Refs != "")
