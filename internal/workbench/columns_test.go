@@ -196,16 +196,17 @@ func TestHistoryDateUsesSearchSpace(t *testing.T) {
 		}
 	}
 	// Reproduce a list of short timestamps with the scrollbar visible.
-	date := time.Now().Format(isoDate) + " 07:49"
+	date := time.Now().Format(isoDate)
 	for i := range rows {
-		rows[i].Date = date
+		rows[i].Date = date + " 07:49"
 	}
+	// Proportional digits give 07:49 and the layout sample 12:58 different widths.
+	rows[1].Date = date + " 12:58"
 	w.history = w.historyView(rows, func(context.Context, string, string) (history.Detail, error) { return history.Detail{}, nil })
 	if err := s.Resize(1120, 740); err != nil {
 		t.Fatal(err)
 	}
-	const today = "Today  07:49"
-	waitLabel(t, s, today)
+	waitLabel(t, s, "Today  07:49")
 	header, err := s.LocateNode("Commit history header")
 	if err != nil {
 		t.Fatal(err)
@@ -217,7 +218,7 @@ func TestHistoryDateUsesSearchSpace(t *testing.T) {
 	// Allow the 68 px column minimum or the measured text plus 4 px of padding.
 	snapshot := s.Snapshot()
 	for i, label := range snapshot.Texts {
-		if label.Value == today && label.Bounds.X < header.Bounds.Right() {
+		if label.Value == "Today  12:58" && label.Bounds.X < header.Bounds.Right() {
 			span := header.Bounds.Right() - divider.Bounds.Right()
 			want := max(68, snapshot.TextWidths[i]+4) + historyRight
 			if span < want-1 || span > want+1 {
