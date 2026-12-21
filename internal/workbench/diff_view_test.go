@@ -9,9 +9,44 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/headless"
 	"github.com/vivaui/viva/ui"
 	"gitkite/internal/history"
 )
+
+func waitBlameLabel(t *testing.T, s *headless.Session, date, author string) {
+	t.Helper()
+	prefix := date + "  "
+	want := prefix + author
+	var gutter app.Label
+	// A tooltip from the previous toggle may still contain the same author.
+	err := s.WaitFor(func(snapshot app.Snapshot) bool {
+		for _, label := range snapshot.Labels {
+			visible, clipped := strings.CutSuffix(label.Value, "…")
+			matchesPrefix := clipped && strings.HasPrefix(visible, prefix) && strings.HasPrefix(want, visible)
+			if label.Value == want || matchesPrefix {
+				gutter = label
+				return true
+			}
+		}
+		return false
+	}, 3*time.Second)
+	if err != nil {
+		t.Fatalf("waiting for blame label %q: %v", want, err)
+	}
+	if gutter.Value == want {
+		return
+	}
+	// Wider fonts truncate the author in the gutter. Hover to check the full name.
+	if err := s.Move(gutter.Bounds.X+2, gutter.Bounds.Y+gutter.Bounds.Height/2); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, want)
+	if err := s.Move(0, 0); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestDiffBlame(t *testing.T) {
 	repo, git := menuRepo(t)
@@ -44,7 +79,7 @@ func TestDiffBlame(t *testing.T) {
 		clickLabel(t, s, "逐行追溯")
 	}
 	toggle("旧行号 2")
-	waitLabel(t, s, "2025/11/10  Root Author")
+	waitBlameLabel(t, s, "2025/11/10", "Root Author")
 	waitLabel(t, s, "2026/02/03  陈星")
 	if w.diff.displayed != splitDiff {
 		t.Fatal("expected both columns in split mode")
@@ -64,7 +99,7 @@ func TestDiffBlame(t *testing.T) {
 		t.Fatal("right gutter should close both columns")
 	}
 	toggle("新行号 1")
-	waitLabel(t, s, "2025/11/10  Root Author")
+	waitBlameLabel(t, s, "2025/11/10", "Root Author")
 	waitLabel(t, s, "2026/02/03  陈星")
 	check(w.diff.blame.result.old, 2, "Root Author")
 	clickLabel(t, s, "单栏对比")
@@ -107,7 +142,11 @@ func TestDiffBlameRejectsStaleResults(t *testing.T) {
 			h.openDiff("id", history.Change{Path: "two"})
 			d.blame.enabled = true
 			d.blame.load = ui.NewEffectKeyed(func(context.Context, diffRequest) (blameResult, error) {
-				return blameResult{new: history.Blame{{LineRange: history.LineRange{First: 1, Last: 1}, Author: "Latest Author"}}}, nil
+				return blameResult{new: history.Blame{{
+					LineRange: history.LineRange{First: 1, Last: 1},
+					Author:    "Latest Author",
+					Date:      time.Date(2026, 2, 3, 12, 0, 0, 0, time.UTC),
+				}}}, nil
 			})
 		}
 		h.diffContent(w, 660)
@@ -120,7 +159,7 @@ func TestDiffBlameRejectsStaleResults(t *testing.T) {
 		t.Fatal("blame did not start")
 	}
 	clickLabel(t, s, "switch")
-	waitLabel(t, s, "Latest Author")
+	waitBlameLabel(t, s, "2026/02/03", "Latest Author")
 	close(release)
 	select {
 	case <-done:
@@ -128,8 +167,11 @@ func TestDiffBlameRejectsStaleResults(t *testing.T) {
 		t.Fatal("blame did not finish")
 	}
 	clickLabel(t, s, "显示空白字符")
-	waitLabel(t, s, "Latest Author")
+	waitBlameLabel(t, s, "2026/02/03", "Latest Author")
 	waitLabel(t, s, "+two")
+	if span, ok := d.blame.result.new.At(1); !ok || span.Author != "Latest Author" {
+		t.Fatalf("unexpected blame after stale result: %+v", span)
+	}
 }
 
 func TestDiffControls(t *testing.T) {

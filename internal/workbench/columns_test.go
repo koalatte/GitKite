@@ -165,11 +165,12 @@ func TestHistoryDateUsesSearchSpace(t *testing.T) {
 	}
 	w.history = w.historyView(rows, func(context.Context, string, string) (history.Detail, error) { return history.Detail{}, nil })
 	s := openSession(t, w)
-	for _, width := range []int{1120, 1440, 540} {
+	// The graph divider can cover the header's center with some system fonts.
+	for _, width := range []int{1120, 1440, 1456, 540} {
 		if err := s.Resize(width, 740); err != nil {
 			t.Fatal(err)
 		}
-		header, err := s.Locate("Commit history header")
+		header, err := s.LocateNode("Commit history header")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -203,8 +204,9 @@ func TestHistoryDateUsesSearchSpace(t *testing.T) {
 	if err := s.Resize(1120, 740); err != nil {
 		t.Fatal(err)
 	}
-	waitLabel(t, s, "Today  07:49")
-	header, err := s.Locate("Commit history header")
+	const today = "Today  07:49"
+	waitLabel(t, s, today)
+	header, err := s.LocateNode("Commit history header")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,9 +214,19 @@ func TestHistoryDateUsesSearchSpace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if span := header.Bounds.Right() - divider.Bounds.Right(); span > 90 {
-		t.Errorf("today-only history reserved %g px for time and scrollbar", span)
+	// Allow the 68 px column minimum or the measured text plus 4 px of padding.
+	snapshot := s.Snapshot()
+	for i, label := range snapshot.Texts {
+		if label.Value == today && label.Bounds.X < header.Bounds.Right() {
+			span := header.Bounds.Right() - divider.Bounds.Right()
+			want := max(68, snapshot.TextWidths[i]+4) + historyRight
+			if span < want-1 || span > want+1 {
+				t.Errorf("today-only history reserved %g px for time and scrollbar, want %g", span, want)
+			}
+			return
+		}
 	}
+	t.Fatal("today's timestamp missing from history")
 }
 
 func TestColumnDrag(t *testing.T) {
@@ -527,7 +539,7 @@ func TestHistoryColumnMenu(t *testing.T) {
 	}
 	menu := func(name string) {
 		t.Helper()
-		header, err := s.Locate("提交历史表头")
+		header, err := s.LocateNode("提交历史表头")
 		if err != nil {
 			t.Fatal(err)
 		}
