@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 
 	"github.com/vivaui/viva/ui"
 )
@@ -92,7 +93,8 @@ func (w *workspace) home() {
 			ui.Column().Width(min(410, ui.PageBounds().Width*0.34)).FillHeight().Background(paintColors().panelBG).Justify(ui.Center).Items(ui.Center).Gap(18).Children(func() {
 				ui.Row().Size(144, 144).Draw(logo)
 				ui.Text("GitKite").FontSize(scaled(30)).Bold()
-				ui.Text(w.version).FontSize(scaled(13)).Muted()
+				version, _, _ := strings.Cut(w.version, "+")
+				ui.Text(version).FontSize(scaled(13)).Muted()
 			})
 		}
 		ui.Column().Width(0).Grow(1).FillHeight().PadX(24).Justify(ui.Center).Items(ui.Center).Children(func() {

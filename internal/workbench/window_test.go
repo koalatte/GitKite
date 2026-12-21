@@ -962,6 +962,28 @@ func TestChooseFolderDuringRepaint(t *testing.T) {
 	}
 }
 
+func TestHomeVersion(t *testing.T) {
+	for _, tc := range []struct{ build, want string }{
+		{"dev", "dev"},
+		{"1.2.3", "1.2.3"},
+		{"0.0.4-beta.1+3.g39805a12f5", "0.0.4-beta.1"},
+	} {
+		s := openSession(t, newWorkspace("", tc.build, ""))
+		found := false
+		for _, label := range s.Snapshot().Labels {
+			if label.Value == tc.want {
+				found = true
+			}
+			if strings.HasPrefix(label.Value, tc.want+"+") {
+				t.Fatalf("home shows build metadata: %s", label.Value)
+			}
+		}
+		if !found {
+			t.Errorf("home version missing: %s", tc.want)
+		}
+	}
+}
+
 func TestHomeAndChooseFolder(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "recent.json")
 	w := newWorkspace("", "test", file)

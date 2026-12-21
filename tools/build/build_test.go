@@ -92,6 +92,49 @@ func TestManifestMinSystem(t *testing.T) {
 	}
 }
 
+func versionRepo(t *testing.T) func(...string) {
+	t.Helper()
+	repo := t.TempDir()
+	t.Chdir(repo)
+	git := func(args ...string) {
+		t.Helper()
+		base := []string{"-C", repo, "-c", "user.name=GitKite", "-c", "user.email=test@example.invalid", "-c", "commit.gpgSign=false", "-c", "tag.gpgSign=false", "-c", "core.hooksPath=" + repo}
+		if out, err := exec.CommandContext(t.Context(), "git", append(base, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	git("init", "-b", "main")
+	git("commit", "--allow-empty", "-m", "base")
+	return git
+}
+
+func TestLocalReleaseVersion(t *testing.T) {
+	git := versionRepo(t)
+	check := func(want string) {
+		t.Helper()
+		if strings.HasSuffix(want, "+g") || strings.HasSuffix(want, ".g") {
+			id, err := output(t.Context(), "git", "-C", ".", "rev-parse", "--short=10", "HEAD")
+			if err != nil {
+				t.Fatal(err)
+			}
+			want += strings.TrimSpace(id)
+		}
+		if got, err := localReleaseVersion(t.Context()); err != nil || got != want {
+			t.Fatalf("local release = %q, %v, want %q", got, err, want)
+		}
+	}
+	check("0.0.0+g")
+	git("tag", "v1.2.3-beta.0")
+	check("0.0.0+g")
+	git("commit", "--allow-empty", "-m", "beta")
+	git("tag", "v1.2.3-beta.1")
+	check("1.2.3-beta.1")
+	git("commit", "--allow-empty", "-m", "after beta")
+	check("1.2.3-beta.1+1.g")
+	git("tag", "-a", "v1.2.3", "-m", "release")
+	check("1.2.3")
+}
+
 func TestCIVersion(t *testing.T) {
 	t.Setenv("GITHUB_REF_TYPE", "branch")
 	t.Setenv("GITHUB_REF_NAME", "v1.2.3")
@@ -104,17 +147,7 @@ func TestCIVersion(t *testing.T) {
 		t.Fatal("accepted a truncated SHA")
 	}
 
-	repo := t.TempDir()
-	t.Chdir(repo)
-	git := func(args ...string) {
-		t.Helper()
-		base := []string{"-C", repo, "-c", "user.name=GitKite", "-c", "user.email=test@example.invalid", "-c", "commit.gpgSign=false", "-c", "core.hooksPath=" + repo}
-		if out, err := exec.CommandContext(t.Context(), "git", append(base, args...)...).CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v: %s", args, err, out)
-		}
-	}
-	git("init", "-b", "main")
-	git("commit", "--allow-empty", "-m", "base")
+	git := versionRepo(t)
 	git("update-ref", "refs/remotes/origin/main", "HEAD")
 	t.Setenv("GITHUB_REF_TYPE", "tag")
 	if version, err := ciVersion(t.Context()); err != nil || version != "1.2.3" {

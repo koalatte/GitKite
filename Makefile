@@ -1,5 +1,5 @@
 # Optional shortcuts for the Go commands used by developers and CI.
-VERSION ?= dev
+VERSION ?=
 REPO ?=
 APP := ./bin/gitkite$(if $(filter Windows_NT,$(OS)),.exe)
 
@@ -20,7 +20,7 @@ check:
 	go run ./tools/build check
 
 build verify release:
-	go run ./tools/build $@ -version "$(VERSION)"
+	go run ./tools/build $@ $(if $(VERSION),-version "$(VERSION)")
 
 run: build
 	$(APP) $(if $(REPO),"$(REPO)")

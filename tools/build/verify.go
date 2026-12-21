@@ -13,9 +13,34 @@ import (
 	"time"
 )
 
+var releaseTag = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[1-9][0-9]*)?$`)
+
+func localReleaseVersion(ctx context.Context) (string, error) {
+	// Long format always ends in -<distance>-g<hash>, including on a tag.
+	out, err := output(ctx, "git", "-C", ".", "describe", "--tags", "--long", "--always", "--abbrev=10", "--match", "v[0-9]*.[0-9]*.[0-9]*")
+	if err != nil {
+		return "", fmt.Errorf("cannot determine release version, specify -version: %w", err)
+	}
+	description := strings.TrimSpace(out)
+	parts := strings.Split(description, "-")
+	if len(parts) < 3 {
+		return "0.0.0+g" + description, nil
+	}
+	n := len(parts)
+	tag, distance, hash := strings.Join(parts[:n-2], "-"), parts[n-2], parts[n-1]
+	if !releaseTag.MatchString(tag) {
+		return "0.0.0+" + hash, nil
+	}
+	version := strings.TrimPrefix(tag, "v")
+	if distance != "0" {
+		version += "+" + distance + "." + hash
+	}
+	return version, nil
+}
+
 func ciVersion(ctx context.Context) (string, error) {
 	ref := os.Getenv("GITHUB_REF_NAME")
-	if os.Getenv("GITHUB_REF_TYPE") == "tag" && regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[1-9][0-9]*)?$`).MatchString(ref) {
+	if os.Getenv("GITHUB_REF_TYPE") == "tag" && releaseTag.MatchString(ref) {
 		if _, err := output(ctx, "git", "-C", ".", "merge-base", "--is-ancestor", "HEAD", "refs/remotes/origin/main"); err != nil {
 			return "", fmt.Errorf("release commit must be on origin/main: %w", err)
 		}

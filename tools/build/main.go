@@ -28,7 +28,7 @@ func dispatch(ctx context.Context, args []string) error {
 	}
 	action := args[0]
 	flags := flag.NewFlagSet(action, flag.ContinueOnError)
-	version := "dev"
+	var version string
 	var release, ci bool
 	switch action {
 	case "check":
@@ -57,12 +57,17 @@ func dispatch(ctx context.Context, args []string) error {
 	if flags.NArg() != 0 || (ci && flags.NFlag() > 1) {
 		return errors.New(usage)
 	}
-	if ci {
-		v, err := ciVersion(ctx)
-		if err != nil {
-			return err
-		}
-		version = v
+	var err error
+	switch {
+	case ci:
+		version, err = ciVersion(ctx)
+	case version == "" && release:
+		version, err = localReleaseVersion(ctx)
+	case version == "":
+		version = "dev"
+	}
+	if err != nil {
+		return err
 	}
 	if !regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9.+_-]*$`).MatchString(version) {
 		return fmt.Errorf("invalid version %q", version)
