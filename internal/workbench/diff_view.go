@@ -9,6 +9,7 @@ import (
 
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/ui/textview"
 	"gitkite/internal/history"
 )
 
@@ -23,31 +24,41 @@ type diffRequest struct {
 }
 
 type diffView struct {
-	reclaim         func()
-	recenter        bool
-	mini            diffMinimap
-	blame           diffBlame
-	hideMap         bool
-	whitespace      bool
-	mode, displayed diffMode
-	changes         []int
-	current         int
-	source          []patchLine
-	scroll          scrollPosition
-	lineWidth       float32
-	measuredScale   int
-	key             diffRequest
-	load            *ui.EffectState[history.Patch, diffRequest]
-	lines           []*patchLine
-	pairs           []patchPair
-	truncated       bool
-	binary          bool
-	err             error
-	list            ui.ListState
+	reclaim            func()
+	recenter           bool
+	recenterWait       bool
+	mini               diffMinimap
+	blame              diffBlame
+	hideMap            bool
+	whitespace         bool
+	mode, displayed    diffMode
+	changes            []int
+	current            int
+	source             []patchLine
+	scroll             scrollPosition
+	lineWidth          float32
+	measuredScale      int
+	measuredWhitespace bool
+	key                diffRequest
+	load               *ui.EffectState[history.Patch, diffRequest]
+	lines              []*patchLine
+	pairs              []patchPair
+	truncated          bool
+	binary             bool
+	err                error
+	leftView           textview.View
+	rightView          textview.View
+	unifiedView        textview.View
+	leftSel, rightSel  textview.Selection
+	scrollOffset       float32
+	viewportHeight     float32
+	scrollTarget       int
+	rowCount           int
+	hBar               diffHScrollbar
 }
 
 func newDiffView() *diffView {
-	return &diffView{}
+	return &diffView{scrollTarget: -1}
 }
 
 func newPatchLoader() *ui.EffectState[history.Patch, diffRequest] {
@@ -80,15 +91,18 @@ func (d *diffView) resetContent() {
 	if d.reclaim != nil && len(d.source) >= 8192 {
 		d.reclaim()
 	}
-	d.recenter = false
+	d.recenter, d.recenterWait = false, false
 	d.lines, d.err, d.truncated, d.binary = nil, nil, false, false
 	d.source, d.changes = nil, nil
 	d.mini = diffMinimap{}
 	d.blame = diffBlame{}
 	d.pairs = nil
-	d.list = ui.ListState{}
+	d.leftView, d.rightView, d.unifiedView = textview.View{}, textview.View{}, textview.View{}
+	d.leftSel, d.rightSel = textview.Selection{}, textview.Selection{}
+	d.scrollOffset, d.viewportHeight, d.scrollTarget, d.rowCount = 0, 0, -1, 0
+	d.hBar = diffHScrollbar{}
 	d.scroll = scrollPosition{}
-	d.lineWidth, d.measuredScale = 0, 0
+	d.lineWidth, d.measuredScale, d.measuredWhitespace = 0, 0, false
 	ui.CurrentFrame().RequestRelayout()
 }
 
@@ -156,22 +170,39 @@ func (d *diffView) display(mode diffMode) {
 			changed = edit
 		}
 	}
+	d.leftView.Selection.Clear()
+	d.rightView.Selection.Clear()
+	d.unifiedView.Selection.Clear()
+	d.leftSel, d.rightSel = textview.Selection{}, textview.Selection{}
 	if d.current >= len(d.changes) {
 		d.current = 0
 	}
 	if len(d.changes) > 0 {
-		d.list.ScrollTo(d.changes[d.current], ui.ListCenter)
+		d.scrollTo(d.changes[d.current])
 	}
+}
+
+func (d *diffView) scrollTo(row int) {
+	d.scrollTarget = row
+}
+
+func (d *diffView) visibleRange() (int, int) {
+	if d.rowCount == 0 || d.viewportHeight <= 0 {
+		return 0, -1
+	}
+	first := max(0, int(d.scrollOffset/diffRowHeight))
+	last := min(d.rowCount-1, int((d.scrollOffset+d.viewportHeight)/diffRowHeight))
+	return first, last
 }
 
 func (d *diffView) keepVisibleChange() {
 	if d.key.id == "" || len(d.changes) == 0 {
 		return
 	}
-	first, last := d.list.Visible()
+	first, last := d.visibleRange()
 	row := d.changes[d.current]
 	if first <= row && row <= last {
-		d.recenter = true
+		d.recenter, d.recenterWait = true, true
 	}
 }
 
@@ -248,7 +279,7 @@ func (d *diffView) controls(w *workspace, width float32, mode diffMode) {
 			step = -1
 		}
 		d.current = (d.current + n + step) % n
-		d.list.ScrollTo(d.changes[d.current], ui.ListCenter)
+		d.scrollTo(d.changes[d.current])
 		ui.CurrentFrame().RequestRelayout()
 	}
 }
@@ -404,8 +435,7 @@ func (h *historyPage) diffContent(w *workspace, width float32) {
 				if snapshot {
 					d.source = make([]patchLine, 0, strings.Count(patch.Text, "\n")+1)
 					for line := range strings.Lines(patch.Text) {
-						text := strings.ReplaceAll(strings.TrimRight(line, "\r\n"), "\t", "    ")
-						d.source = append(d.source, patchLine{text: text, new: len(d.source) + 1})
+						d.source = append(d.source, patchLine{text: strings.TrimRight(line, "\r\n"), new: len(d.source) + 1})
 					}
 				} else {
 					d.source = patchLines(patch.Text)
@@ -443,15 +473,22 @@ func (h *historyPage) diffContent(w *workspace, width float32) {
 		ui.Text(w.tr("正在读取预览…")).Pad(12).Muted()
 		return
 	}
-	if d.measuredScale != w.prefs.Scale {
+	if d.measuredScale != w.prefs.Scale || d.measuredWhitespace != d.whitespace {
 		d.measuredScale = w.prefs.Scale
+		d.measuredWhitespace = d.whitespace
 		d.lineWidth = 0
+		cellW, _ := ui.Canvas().MonoCellSize(scaled(12), 0)
 		for _, line := range d.source {
-			if line.old == 0 && line.new == 0 {
+			if !snapshot && line.old == 0 && line.new == 0 {
 				continue
 			}
-			text := strings.ReplaceAll(line.text, "\t", "    ")
-			d.lineWidth = max(d.lineWidth, ui.CurrentFrame().Surface.TextWidthStyle(text, gfx.TextStyle{Size: scaled(12), Mono: true})+6)
+			text := formatPatchLine(line.text, d.whitespace && !snapshot)
+			if snapshot {
+				text = strings.ReplaceAll(line.text, "\t", "    ")
+			}
+			gridWidth := float32(textColumns(text))*cellW + 16
+			measured := ui.CurrentFrame().Surface.TextWidthStyle(text, gfx.TextStyle{Size: scaled(12), Mono: true}) + 16
+			d.lineWidth = max(d.lineWidth, max(gridWidth, measured))
 		}
 	}
 	split := !snapshot && mode == splitDiff
@@ -486,79 +523,96 @@ func (h *historyPage) diffContent(w *workspace, width float32) {
 
 func (d *diffView) renderRows(w *workspace, n int, width float32, split, snapshot bool) {
 	d.blame.update(w, d, width, split)
-	area := ui.List(&d.list, n, func(row ui.ListRow) {
-		row.Element.Height(24).Width(width).MarginLeft(d.scroll.x).MarginRight(-d.scroll.x).PadRight(11).Items(ui.Center)
-		if len(d.changes) > 0 && row.Index == d.changes[d.current] {
-			row.Element.Draw(func(dc *ui.DrawContext) {
-				bar, _ := dc.Rect.CutLeft(3)
-				dc.Canvas.Fill(bar, paintColors().blue)
-			})
-		}
-		if snapshot {
-			d.gutter(w, 0, row.Index+1, false)
-			ui.Column().Width(10)
-			text := d.source[row.Index].text
-			if d.key.file.Gitlink {
-				text = w.tr("子模块提交 ") + d.key.file.ObjectID
-			}
-			scrollingText(text, d.lineWidth, d.scroll.x, true, paintColors().ink)
-			return
-		}
-		if !split {
-			d.patchCell(w, d.lines[row.Index], false, false)
-			return
-		}
-		pair := d.pairs[row.Index]
-		d.patchCell(w, pair.left, true, true)
-		ui.Column().Size(1, 24).Background(paintColors().rule)
-		d.patchCell(w, pair.right, true, false)
-	}).Label(w.tr("文件差异")).Grow(1)
-	content := d.lineWidth + 110 + d.blame.width
-	if split {
-		content = d.lineWidth + width/2 + 66 + d.blame.width
-	}
-	w.scrollbars(area, w.tr("文件差异")).Sideways().MinContentWidth(content)
-	if content > width {
-		area.PadBottom(10)
-	}
-	d.scroll.track(area, w.activation)
+	d.rowCount = n
 	if d.recenter && len(d.changes) > 0 {
-		d.recenter = false
-		d.list.ScrollTo(d.changes[d.current], ui.ListCenter)
+		if d.recenterWait {
+			d.recenterWait = false
+			ui.CurrentFrame().RequestRelayout()
+		} else {
+			d.recenter = false
+			d.scrollTo(d.changes[d.current])
+		}
+	}
+	area := ui.Scroll().Label(w.tr("文件差异")).Grow(1)
+	w.scrollbars(area, w.tr("文件差异"))
+	state := area.ScrollState()
+	totalHeight := float32(n) * diffRowHeight
+	if d.scroll.activation != w.activation {
+		d.scroll.activation = w.activation
+		state.Content = max(state.Content, totalHeight)
+		state.ScrollTo(d.scroll.y)
 		ui.CurrentFrame().RequestRelayout()
 	}
+	if d.scrollTarget >= 0 {
+		viewport := state.Viewport
+		if viewport <= 0 {
+			viewport = d.viewportHeight
+		}
+		if viewport > 0 {
+			targetRow := max(0, min(n-1, d.scrollTarget))
+			d.scrollTarget = -1
+			state.Content = max(state.Content, totalHeight)
+			target := float32(targetRow)*diffRowHeight - (viewport-diffRowHeight)/2
+			state.ScrollTo(min(max(0, target), max(0, totalHeight-viewport)))
+			area.N().Scroll = state.Offset
+		}
+		ui.CurrentFrame().RequestRelayout()
+	}
+	d.scrollOffset = state.Offset
+	d.scroll.y = state.Offset
+	if state.Viewport > 0 {
+		d.viewportHeight = state.Viewport
+	}
+	viewport := d.viewportHeight
+	if viewport <= 0 {
+		viewport = max(diffRowHeight, ui.PageBounds().Height)
+	}
+	first := max(0, int(d.scrollOffset/diffRowHeight))
+	last := min(n-1, int((d.scrollOffset+viewport)/diffRowHeight))
+	if split {
+		d.syncSplitSelection()
+	}
+	codeWidth := width - d.gutterWidth(snapshot, !split && !snapshot) - 16
+	if split {
+		codeWidth = (width-10)/2 - d.gutterWidth(false, false) - 7
+	}
+	codeWidth = max(40, codeWidth)
+	d.scroll.x = min(d.scroll.x, max(0, d.lineWidth+12-codeWidth))
+	area.Children(func() {
+		ui.Row().FillWidth().Height(totalHeight).PadRight(10).Children(func() {
+			if !split {
+				side := diffUnified
+				if snapshot {
+					side = diffSnapshot
+				}
+				d.gutterColumn(w, first, last, side, !snapshot)
+				d.codePane(w, &d.unifiedView, side, w.tr("文件差异"), codeWidth)
+				return
+			}
+			ui.Row().Width(0).Grow(1).FillHeight().Children(func() {
+				d.gutterColumn(w, first, last, diffLeft, true)
+				d.codePane(w, &d.leftView, diffLeft, w.tr("旧版本"), codeWidth)
+			})
+			ui.Column().Size(1, totalHeight).Shrink(0).Background(paintColors().rule)
+			ui.Row().Width(0).Grow(1).FillHeight().Children(func() {
+				d.gutterColumn(w, first, last, diffRight, false)
+				d.codePane(w, &d.rightView, diffRight, w.tr("新版本"), codeWidth)
+			})
+		})
+	})
+	d.hBar.view(w.tr("文件差异")+w.tr("水平滚动条"), width, d.lineWidth+12, codeWidth, &d.scroll.x)
 }
 
-func (d *diffView) patchCell(w *workspace, line *patchLine, split, left bool) {
-	cell := ui.Row().Width(0).Grow(1).Height(24).PadX(6).Gap(6).Items(ui.Center)
-	if line == nil {
-		return
-	}
-	fg := paintColors().ink
-	switch {
-	case line.old == 0 && line.new > 0:
-		fg = paintColors().mint
-		cell.Background(paintColors().mint.WithAlpha(0.10))
-	case line.new == 0 && line.old > 0:
-		fg = paintColors().red
-		cell.Background(paintColors().red.WithAlpha(0.10))
-	}
-	cell.Children(func() {
-		old, new := line.old, line.new
-		if split && left {
-			new = 0
-		} else if split {
-			old = 0
-		}
-		d.gutter(w, old, new, !split)
-		text := line.text
-		if d.whitespace && len(text) > 0 {
-			text = text[:1] + whitespaceMarks.Replace(text[1:])
+func textColumns(s string) int {
+	cols := 0
+	for _, r := range s {
+		if r >= 0x1100 {
+			cols += 2
 		} else {
-			text = strings.ReplaceAll(text, "\t", "    ")
+			cols++
 		}
-		scrollingText(text, d.lineWidth, d.scroll.x, true, fg)
-	})
+	}
+	return cols
 }
 
 var whitespaceMarks = strings.NewReplacer(" ", "·", "\t", "→   ")

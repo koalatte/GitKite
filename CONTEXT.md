@@ -21,6 +21,8 @@
 
 ## 验证与交接
 
+差异与快照代码选择复制：新增 `diff_text.go`，双栏（左右独立选择互斥）、单栏和文件快照视图接入 Viva `ui/textview`，支持拖选、双击选词、三击选行、`Ctrl+A` 全选、`Ctrl+C` 复制、`Esc` 先清选区及右键菜单（复制、复制当前行、全选、复制全部代码）。复制时按显示字节映射回原始代码，剥离补丁行首 `+`/`-`/` ` 前缀、跳过双栏空占位行并还原空白可视符（`·`/`→`）与快照真实 Tab。垂直滚动改由外层 `ui.Scroll()` 驱动，固定可见范围 `gutter`（保留逐行追溯右键菜单与当前变更高亮竖条），底部新增同步水平滚动条 `diffHScrollbar`。新增 `TestSliceOriginalAndExtractSelection`、`TestDiffSelectionAndCopy`、`TestSnapshotSelectionAndCopy`，修复 `renderRows` 在视口未就绪或缩放帧提前居中滚动的问题。`go fmt ./...` 和 `go run ./tools/build check`（标准 Windows 权限，全部包通过）通过；`go run ./tools/build build` 首次通过，修复缩放居中后因 `bin\gitkite.exe` 正在运行触发文件占用（`Access is denied`），待关闭程序后重新构建并实机核对拖选复制与横滚体验。
+
 浅色模式配色修复：将 `folderFill`、`folderStroke`、`bandShadow`、`windowBorder` 与深浅双套提交图轨道色（`darkPalette`、`lightPalette`）收拢进 `theme.go`。浅色下轨道带右缘渐变改为 `#172236` 6% 透明度，选中节点外环改为轨道色与 `lightColors.ink` 按 42% 压深，文件夹图标改为 `#dcebfb` 填充 / `#2f7bc9` 描边，Tooltip 改为白底深字带 `#ced7e3` 边框，`lightColors.amber` 从 `#935200` 提亮为 `#c96a00`；`workspace.go` 让 `ClearColor` 与动态 `WindowBorderColor` 跟随主题，并将 `PageConfig.Appearance` 同步为当前深浅设置。新增 `TestLightModeColors`，同步将 `window_test.go` 在页面渲染外读取轨道色处改为直接引用 `darkPalette`。主体改动通过 `go fmt ./...`、`go vet ./...`、`go run ./tools/build check`（标准 Windows 权限，全部测试通过）和 `go run ./tools/build build`（`bin\gitkite.exe dev`）；随后提亮 `amber` 后重跑 `go fmt ./...`、`TestLightModeColors`、`TestSettingsPages` 及开发构建通过，未重跑全量 `check`。Windows 浅色实机窗口及 macOS、Linux 原生窗口待完整复测。
 
 GK-057 至 GK-061 通过 `go fmt ./...`、`go run ./tools/build check` 和 `go run ./tools/build build`。珊瑚风筝 PNG 和 SVG 归入 `internal/workbench/icons/`。Windows 106 DPI、1236 × 817 像素核对单框、Amend 回填、拉取与切换进度。临时仓库覆盖贮藏后恢复、外部检出、快进与分叉、拣选中断恢复、空提交与合并提交的 Amend。macOS、Linux 原生窗口待复测。[测试记录](docs/planning/tasks.md#已完成)

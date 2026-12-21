@@ -72,7 +72,7 @@ func (d *diffView) minimap(w *workspace, rows int, width float32) {
 					}
 					d.current = nearest
 				}
-				d.list.ScrollTo(row, ui.ListCenter)
+				d.scrollTo(row)
 				dc.Canvas.Consume()
 				dc.Canvas.RequestFrame()
 			}
@@ -101,7 +101,7 @@ func (d *diffView) minimap(w *workspace, rows int, width float32) {
 				dc.Canvas.Fill(gfx.Rect{X: r.X + 4 + float32(strip.indent)*scale, Y: y + step/2, Width: max(1, float32(strip.extent-strip.indent)*scale), Height: min(2, step)}, paintColors().secondary.WithAlpha(0.55))
 			}
 		}
-		first, last := d.list.Visible()
+		first, last := d.visibleRange()
 		unit := r.Height / float32(rows)
 		if last >= first {
 			height := min(r.Height, max(6, float32(last-first+1)*unit))

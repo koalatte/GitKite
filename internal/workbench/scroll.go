@@ -122,13 +122,3 @@ func (p *scrollPosition) track(area ui.Box, activation int) {
 	}
 	p.x, p.y = state.OffsetX, state.Offset
 }
-
-// A horizontal scroll moves text inside its cell while adjacent columns stay put.
-func scrollingText(text string, width, offset float32, mono bool, fg gfx.Color) {
-	ui.Row().Width(0).Grow(1).Clip().Items(ui.Center).Children(func() {
-		t := ui.Text(text).Width(width).Shrink(0).MarginLeft(-offset).FontSize(scaled(13)).Color(fg)
-		if mono {
-			t.Mono().FontSize(scaled(12))
-		}
-	})
-}
