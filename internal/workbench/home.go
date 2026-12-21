@@ -10,6 +10,7 @@ import (
 )
 
 func (w *workspace) view() {
+	w.wheel.advance(ui.CurrentPage())
 	if !w.writing && w.clone == nil && !w.settingsOpen {
 		switch {
 		case ui.Shortcut(ui.Primary, "t"):

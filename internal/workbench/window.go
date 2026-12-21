@@ -68,18 +68,20 @@ func drawRow(d *ui.DrawContext, row graph.Row, first, count int, author string, 
 		path := gfx.NewPath(d.Rect.Width, h, commands...)
 		d.Canvas.DrawPath(path, d.Rect, gfx.PathStyle{Stroke: color(lane), StrokeWidth: 2})
 	}
+	drawVertical := func(lane int, col, y0, y1 float32) {
+		d.Canvas.Fill(gfx.Rect{X: d.Rect.X + col - 1, Y: d.Rect.Y + y0, Width: 2, Height: y1 - y0}, color(lane))
+	}
 	for _, lane := range row.Through {
 		if lane >= first && lane < first+count {
-			col := x(lane - first)
-			draw(lane, gfx.MoveTo(col, 0), gfx.LineTo(col, h))
+			drawVertical(lane, x(lane-first), 0, h)
 		}
 	}
 	visible := row.Lane >= first && row.Lane < first+count
 	if visible && row.Incoming {
-		draw(row.Lane, gfx.MoveTo(mid, 0), gfx.LineTo(mid, h/2))
+		drawVertical(row.Lane, mid, 0, h/2)
 	}
 	if visible && row.Outgoing {
-		draw(row.Lane, gfx.MoveTo(mid, h/2), gfx.LineTo(mid, h))
+		drawVertical(row.Lane, mid, h/2, h)
 	}
 	for _, link := range row.Links {
 		col := position(link.Lane)
@@ -88,10 +90,10 @@ func drawRow(d *ui.DrawContext, row graph.Row, first, count int, author string, 
 			offset = -offset
 		}
 		path := []gfx.PathCommand{gfx.MoveTo(mid, h/2), gfx.LineTo(col-offset, h/2), gfx.QuadTo(col, h/2, col, h/2+8)}
-		if !link.Shared {
-			path = append(path, gfx.LineTo(col, h))
-		}
 		draw(link.Lane, path...)
+		if !link.Shared {
+			drawVertical(link.Lane, col, h/2+8, h)
+		}
 	}
 	if !visible {
 		// Point to a commit outside the visible lanes without drawing a false node.

@@ -10,8 +10,16 @@ import (
 // layout so a temporary resize or a hidden side pane never loses them.
 type columnWidths struct{ refs, graph, author, date, sha float32 }
 
+type columnHandle struct {
+	preferred                        *float32
+	value, minimum, extra, direction float32
+	handlers                         ui.Handlers
+	prepared                         bool
+}
+
 type columnSettings struct {
 	preferred                        columnWidths
+	handles                          [5]columnHandle
 	active                           string
 	origin, start                    float32
 	hideRefs, hideGraph, hideMessage bool
@@ -97,35 +105,67 @@ func (s *columnSettings) layout(width, dateWidth float32) columnWidths {
 	return c
 }
 
-func (s *columnSettings) divider(label string, preferred *float32, value, minimum, extra, direction float32, menu func(*ui.MenuItems)) {
-	ui.Key(label)
-	id := ui.ID()
-	grip := ui.Row().Size(8, headerHeight).Shrink(0).HitWith(id, label, gfx.HitOptions{Role: gfx.RoleSlider, Cursor: gfx.PointerCursorResizeHorizontal})
-	canvas := ui.CurrentFrame().Surface
-	if event, ok := canvas.PointerOn(id); ok {
-		switch {
-		case event.Kind == gfx.PointerDown && event.Button <= gfx.PointerButtonPrimary && event.ClickCount == 2:
-			*preferred = 0
-			s.active = ""
-			canvas.Consume()
-			ui.CurrentFrame().RequestRelayout()
-		case event.Kind == gfx.PointerDown && event.Button <= gfx.PointerButtonPrimary:
-			s.active, s.origin, s.start = label, event.X, value
-			canvas.Consume()
-		case event.Kind == gfx.PointerMove && s.active == label:
-			*preferred = max(minimum, min(value+extra, s.start+(event.X-s.origin)*direction))
-			canvas.Consume()
-			ui.CurrentFrame().RequestRelayout()
-		case event.Kind == gfx.PointerUp && s.active == label:
-			s.active = ""
-			canvas.Consume()
+func (s *columnSettings) divider(slot int, label string, preferred *float32, value, minimum, extra, direction float32, menu func(*ui.MenuItems)) {
+	h := &s.handles[slot]
+	h.preferred = preferred
+	h.value, h.minimum, h.extra, h.direction = value, minimum, extra, direction
+	if !h.prepared {
+		h.prepared = true
+		h.handlers = ui.Handlers{
+			Role:   gfx.RoleSlider,
+			Cursor: gfx.PointerCursorResizeHorizontal,
+			Pointer: func(e gfx.PointerEvent) gfx.EventResult {
+				switch e.Kind {
+				case gfx.PointerDown:
+					if e.Button > gfx.PointerButtonPrimary {
+						return gfx.EventResult{}
+					}
+					if e.ClickCount == 2 {
+						*h.preferred = 0
+						s.active = ""
+						return gfx.EventResult{Handled: true, Repaint: true}
+					}
+					s.active, s.origin, s.start = label, e.X, h.value
+					return gfx.EventResult{Handled: true, Repaint: true}
+				case gfx.PointerMove:
+					if s.active != label {
+						return gfx.EventResult{}
+					}
+					next := max(h.minimum, min(h.value+h.extra, s.start+(e.X-s.origin)*h.direction))
+					changed := next != *h.preferred
+					if changed {
+						*h.preferred = next
+					}
+					return gfx.EventResult{Handled: true, Repaint: changed}
+				case gfx.PointerUp:
+					if s.active != label {
+						return gfx.EventResult{}
+					}
+					s.active = ""
+					return gfx.EventResult{Handled: true, Repaint: true}
+				}
+				return gfx.EventResult{}
+			},
 		}
 	}
-	line, thickness := paintColors().subtle.WithAlpha(0.48), float32(1)
-	if canvas.Hovered() == id || s.active == label {
-		line, thickness = paintColors().blue, 2
-	}
-	grip.Center().Children(func() { ui.Row().Size(thickness, 20).Background(line) })
+	ui.Key(label)
+	grip := ui.Control(label, &h.handlers).Size(8, headerHeight).Shrink(0)
+	id := grip.N().ID
+	c := paintColors()
+	active := s.active == label
+	grip.Draw(func(dc *ui.DrawContext) {
+		progress := float32(1)
+		if !active {
+			target := float32(0)
+			if dc.Canvas.Hovered() == id {
+				target = 1
+			}
+			progress = dc.Canvas.Animate(id, 0, target, gfx.DefaultMotion())
+		}
+		thickness := 1 + progress
+		line := c.subtle.WithAlpha(0.48).Mix(c.blue, progress)
+		dc.Canvas.Fill(dc.Rect.Centered(thickness, 20), line)
+	})
 	ui.ContextMenu(grip, menu)
 }
 
@@ -165,11 +205,11 @@ func (h *historyPage) header(w *workspace, c columnWidths, width float32) {
 	header.Children(func() {
 		if c.refs > 0 {
 			ui.Text(w.tr("分支 / 标签")).Width(c.refs).Shrink(0).FontSize(scaled(12)).Color(paintColors().secondary).Ellipsis()
-			s.divider(w.tr("调整分支标签列宽"), &s.preferred.refs, c.refs, 60, extra, 1, options)
+			s.divider(0, w.tr("调整分支标签列宽"), &s.preferred.refs, c.refs, 60, extra, 1, options)
 		}
 		if c.graph > 0 {
 			ui.Text(w.tr("提交图")).Width(c.graph).Shrink(0).FontSize(scaled(12)).Color(paintColors().secondary)
-			s.divider(w.tr("调整提交图列宽"), &s.preferred.graph, c.graph, 44, extra, 1, options)
+			s.divider(1, w.tr("调整提交图列宽"), &s.preferred.graph, c.graph, 44, extra, 1, options)
 		}
 		if s.hideMessage {
 			ui.Spacer()
@@ -177,15 +217,15 @@ func (h *historyPage) header(w *workspace, c columnWidths, width float32) {
 			ui.Text(w.tr("提交信息")).Width(0).Grow(1).Ellipsis().FontSize(scaled(12)).Color(paintColors().secondary)
 		}
 		if c.author > 0 {
-			s.divider(w.tr("调整作者列宽"), &s.preferred.author, c.author, 55, extra, -1, options)
+			s.divider(2, w.tr("调整作者列宽"), &s.preferred.author, c.author, 55, extra, -1, options)
 			ui.Text(w.tr("作者")).Width(labels.author).Shrink(0).FontSize(scaled(12)).Color(paintColors().secondary).Ellipsis()
 		}
 		if c.date > 0 {
-			s.divider(w.tr("调整时间列宽"), &s.preferred.date, c.date, 68, extra, -1, options)
+			s.divider(3, w.tr("调整时间列宽"), &s.preferred.date, c.date, 68, extra, -1, options)
 			ui.Text(w.tr("时间")).Width(labels.date).Shrink(0).FontSize(scaled(12)).Color(paintColors().secondary).Ellipsis()
 		}
 		if c.sha > 0 {
-			s.divider(w.tr("调整 SHA 列宽"), &s.preferred.sha, c.sha, 58, extra, -1, options)
+			s.divider(4, w.tr("调整 SHA 列宽"), &s.preferred.sha, c.sha, 58, extra, -1, options)
 			ui.Text("SHA").Width(labels.sha).Shrink(0).FontSize(scaled(12)).Color(paintColors().secondary).Ellipsis()
 		}
 		ui.Row().Width(headerGap).Shrink(0)

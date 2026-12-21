@@ -68,7 +68,7 @@ func TestHistoryWheel(t *testing.T) {
 	if first <= immediate || first >= 48 {
 		t.Fatalf("expected an intermediate wheel position, got %v", first)
 	}
-	advance(150)
+	advance(280)
 	if got := offset(); got != 48 {
 		t.Fatalf("single notch moved %v pixels", got)
 	}
@@ -77,7 +77,7 @@ func TestHistoryWheel(t *testing.T) {
 	if got := offset(); got <= 48 || got >= 96 {
 		t.Fatalf("second slow notch jumped to %v", got)
 	}
-	advance(150)
+	advance(280)
 	if got := offset(); got != 96 {
 		t.Fatalf("two notches moved %v pixels", got)
 	}
@@ -95,7 +95,7 @@ func TestHistoryWheel(t *testing.T) {
 	if got := offset(); got != before+11 {
 		t.Fatalf("precise input moved from %v to %v", before, got)
 	}
-	advance(150)
+	advance(280)
 	if got := offset(); got != before+11 {
 		t.Fatalf("wheel continued after precise input: %v", got)
 	}
@@ -103,21 +103,21 @@ func TestHistoryWheel(t *testing.T) {
 	advance(24)
 	stopped := offset()
 	clickLabel(t, s, "change 009")
-	advance(150)
+	advance(280)
 	waitLabel(t, s, "id-009")
 	if got := offset(); got != stopped {
 		t.Fatalf("selection moved the list from %v to %v", stopped, got)
 	}
 	scroll(48, false)
 	clickLabel(t, s, "回到顶部")
-	advance(150)
+	advance(280)
 	if got := offset(); got != 0 {
 		t.Fatalf("wheel overrode return to top: %v", got)
 	}
 	waitLabel(t, s, "id-009")
 	scroll(48, false)
 	scroll(-48, false)
-	advance(150)
+	advance(280)
 	if got := offset(); got != 0 {
 		t.Fatalf("immediate reversal at the top left %v pixels", got)
 	}
@@ -125,9 +125,9 @@ func TestHistoryWheel(t *testing.T) {
 	advance(24)
 	stopped = offset()
 	clickLabel(t, s, "新建标签页")
-	advance(150)
+	advance(280)
 	clickLabel(t, s, "切换到 sample")
-	advance(150)
+	advance(280)
 	if got := offset(); got != stopped {
 		t.Fatalf("tab switch moved the list from %v to %v", stopped, got)
 	}
@@ -138,7 +138,7 @@ func TestHistoryWheel(t *testing.T) {
 	}
 	waitLabel(t, s, "id-010")
 	stopped = offset()
-	advance(150)
+	advance(280)
 	if got := offset(); got != stopped {
 		t.Fatalf("wheel continued after keyboard selection: %v -> %v", stopped, got)
 	}
@@ -166,7 +166,7 @@ func TestHistoryWheelAcceleration(t *testing.T) {
 		for range 5 {
 			step(48, interval)
 		}
-		for range 24 {
+		for range 32 {
 			before := offset()
 			if err := s.Advance(10 * time.Millisecond); err != nil {
 				t.Fatal(err)
@@ -180,7 +180,7 @@ func TestHistoryWheelAcceleration(t *testing.T) {
 		if interval == 180 && distance != 5*48 {
 			t.Fatalf("slow scrolling moved %v pixels", distance)
 		}
-		if distance <= previous || distance > 5*48*3 {
+		if distance <= previous || distance > 5*48*(1+wheelMaxBoost) {
 			t.Fatalf("expected bounded acceleration, got %.1f after %.1f", distance, previous)
 		}
 		previous = distance
@@ -192,11 +192,11 @@ func TestHistoryWheelAcceleration(t *testing.T) {
 	if offset() != before {
 		t.Fatalf("continued scrolling jumped at the notch: %v -> %v", before, offset())
 	}
-	if err := s.Advance(200 * time.Millisecond); err != nil {
+	if err := s.Advance(320 * time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
 	before = offset()
-	step(48, 200)
+	step(48, 320)
 	if offset()-before != 48 {
 		t.Fatalf("pause retained acceleration: %v", offset()-before)
 	}
@@ -204,7 +204,7 @@ func TestHistoryWheelAcceleration(t *testing.T) {
 		step(48, 20)
 	}
 	turn := offset()
-	step(-48, 200)
+	step(-48, 320)
 	if offset() != turn-48 {
 		t.Fatalf("reverse notch should start fresh: %v -> %v", turn, offset())
 	}
@@ -214,17 +214,66 @@ func TestHistoryWheelAcceleration(t *testing.T) {
 	if err := s.Scroll(gfx.ScrollEvent{X: 410, Y: 220, DeltaY: 12, Precise: true}); err != nil {
 		t.Fatal(err)
 	}
-	step(48, 200)
+	step(48, 320)
 	if offset() != before+12+48 {
 		t.Fatalf("precision input did not clear acceleration: %v -> %v", before, offset())
 	}
 	step(48, 20)
-	step(150*rowHeight, 250)
+	step(150*rowHeight, 360)
 	waitLabel(t, s, "change 149")
 	bottom := offset()
-	step(-48, 200)
+	step(-48, 320)
 	if offset() != bottom-48 {
 		t.Fatalf("wheel carried momentum past the bottom: %v -> %v", bottom, offset())
 	}
 	waitLabel(t, s, "id-000")
+}
+
+func TestSmoothScrollAcrossPanels(t *testing.T) {
+	w := newWorkspace("", "test", "")
+	w.current.path = "sample"
+	var refs []history.Reference
+	for i := range 60 {
+		refs = append(refs, history.Reference{Name: fmt.Sprintf("branch-%02d", i), ID: "id-000"})
+	}
+	w.nav.setData(navigationData{refs: history.References{Local: refs}})
+	w.history = w.historyView([]history.Commit{{ID: "id-000", Subject: "head"}, {ID: "id-001", Subject: "second"}}, func(context.Context, string, string) (history.Detail, error) {
+		return history.Detail{}, nil
+	})
+	s := openSession(t, w)
+	if err := s.Resize(1280, 740); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "branch-05")
+	hit, err := s.Locate("branch-05")
+	if err != nil {
+		t.Fatal(err)
+	}
+	labelY := func() float32 {
+		t.Helper()
+		for _, label := range s.Snapshot().Labels {
+			if label.Value == "branch-05" {
+				return label.Bounds.Y
+			}
+		}
+		t.Fatal("branch-05 label disappeared")
+		return 0
+	}
+	startY := labelY()
+	if err := s.Scroll(gfx.ScrollEvent{X: hit.Bounds.X + 4, Y: hit.Bounds.Y + 4, DeltaY: 48}); err != nil {
+		t.Fatal(err)
+	}
+	after := func() float32 {
+		return startY - labelY()
+	}
+	immediate := after()
+	if immediate <= 0 || immediate >= 48 {
+		t.Fatalf("sidebar first frame moved %v pixels, expected smooth scroll", immediate)
+	}
+	if err := s.Advance(280 * time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	if got := after(); got != 48 {
+		t.Fatalf("sidebar scroll settled at %v, want 48", got)
+	}
 }

@@ -98,6 +98,7 @@ func (w *workspace) closeSettings() {
 		return
 	}
 	w.settingsOpen = false
+	w.wheel = historyWheel{}
 	// The page releases scroll areas while settings are open. Restore the tab's offsets.
 	w.activation++
 	ui.CurrentFrame().RequestRelayout()

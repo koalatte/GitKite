@@ -386,6 +386,63 @@ func (d *diffView) gutterWidth(snapshot, unified bool) float32 {
 type diffHScrollbar struct {
 	dragging bool
 	grab     float32
+	content  float32
+	viewport float32
+	offset   *float32
+	bar      gfx.Rect
+	handlers ui.Handlers
+	prepared bool
+}
+
+func (s *diffHScrollbar) prepare() {
+	if s.prepared {
+		return
+	}
+	s.prepared = true
+	s.handlers = ui.Handlers{
+		Role: gfx.RoleSlider,
+		Pointer: func(e gfx.PointerEvent) gfx.EventResult {
+			bar := s.bar
+			maxOffset := max(0, s.content-s.viewport)
+			if maxOffset <= 0 || s.offset == nil || bar.Width <= 0 {
+				return gfx.EventResult{}
+			}
+			thumb := max(float32(24), bar.Width*s.viewport/s.content)
+			span := max(1, bar.Width-thumb)
+			left := bar.X + span*(*s.offset/maxOffset)
+			switch e.Kind {
+			case gfx.PointerDown:
+				if e.Button > gfx.PointerButtonPrimary {
+					return gfx.EventResult{}
+				}
+				switch {
+				case e.X < left:
+					*s.offset = max(0, *s.offset-bar.Width*0.8)
+				case e.X > left+thumb:
+					*s.offset = min(maxOffset, *s.offset+bar.Width*0.8)
+				default:
+					s.dragging = true
+					s.grab = e.X - left
+				}
+				return gfx.EventResult{Handled: true, Repaint: true}
+			case gfx.PointerMove:
+				if !s.dragging {
+					return gfx.EventResult{}
+				}
+				next := max(0, min(maxOffset, (e.X-bar.X-s.grab)/span*maxOffset))
+				changed := next != *s.offset
+				*s.offset = next
+				return gfx.EventResult{Handled: true, Repaint: changed}
+			case gfx.PointerUp:
+				if !s.dragging {
+					return gfx.EventResult{}
+				}
+				s.dragging = false
+				return gfx.EventResult{Handled: true, Repaint: true}
+			}
+			return gfx.EventResult{}
+		},
+	}
 }
 
 func (s *diffHScrollbar) view(label string, width, content, viewport float32, offset *float32) {
@@ -394,40 +451,29 @@ func (s *diffHScrollbar) view(label string, width, content, viewport float32, of
 	if maxOffset <= 0 {
 		return
 	}
+	s.prepare()
+	s.content, s.viewport, s.offset = content, viewport, offset
 	ui.Key(label)
-	track := ui.Row().Size(width, 12).Shrink(0)
-	id := ui.ID()
-	track.HitWith(id, label, gfx.HitOptions{Role: gfx.RoleSlider}).Draw(func(dc *ui.DrawContext) {
+	c := paintColors()
+	dragging := s.dragging
+	ctrl := ui.Control(label, &s.handlers).Size(width, 12).Shrink(0)
+	id := ctrl.N().ID
+	ctrl.Draw(func(dc *ui.DrawContext) {
+		s.bar = dc.Rect
 		bar := dc.Rect
 		thumb := max(float32(24), bar.Width*viewport/content)
 		span := max(1, bar.Width-thumb)
 		left := bar.X + span*(*offset/maxOffset)
-		if e, ok := dc.Canvas.PointerOn(id); ok {
-			switch {
-			case e.Kind == gfx.PointerDown && e.Button <= gfx.PointerButtonPrimary:
-				switch {
-				case e.X < left:
-					*offset = max(0, *offset-bar.Width*0.8)
-				case e.X > left+thumb:
-					*offset = min(maxOffset, *offset+bar.Width*0.8)
-				default:
-					s.dragging = true
-					s.grab = e.X - left
-				}
-				dc.Canvas.Consume()
-			case e.Kind == gfx.PointerMove && s.dragging:
-				*offset = max(0, min(maxOffset, (e.X-bar.X-s.grab)/span*maxOffset))
-				dc.Canvas.Consume()
-			case e.Kind == gfx.PointerUp:
-				s.dragging = false
-				dc.Canvas.Consume()
+		progress := float32(1)
+		if !dragging {
+			target := float32(0)
+			if dc.Canvas.Hovered() == id {
+				target = 1
 			}
+			progress = dc.Canvas.Animate(id, 0, target, gfx.DefaultMotion())
 		}
-		shade := paintColors().subtle
-		if s.dragging || dc.Canvas.Hovered() == id {
-			shade = paintColors().blue
-		}
-		dc.Canvas.Rounded(gfx.Rect{X: bar.X, Y: bar.Y + 4, Width: bar.Width, Height: 4}, 2, paintColors().rule)
+		shade := c.subtle.Mix(c.blue, progress)
+		dc.Canvas.Rounded(gfx.Rect{X: bar.X, Y: bar.Y + 4, Width: bar.Width, Height: 4}, 2, c.rule)
 		dc.Canvas.Rounded(gfx.Rect{X: left, Y: bar.Y + 2, Width: thumb, Height: 8}, 4, shade)
 	})
 }

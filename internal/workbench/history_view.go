@@ -33,6 +33,36 @@ type historyPage struct {
 	trail                         []string
 	cursor                        int
 	action                        actionDialog
+	todayCache                    string
+	todayChecked                  time.Time
+	dateWidthKey                  dateFormatKey
+	dateWidthCache                float32
+	formattedDates                []cachedDates
+	dateCacheKey                  dateFormatKey
+	badges                        []referenceBadge
+	badgeValid                    []bool
+	badgeGroupKey                 badgeCacheKey
+}
+
+type dateFormatKey struct {
+	scale        int
+	english      bool
+	format       string
+	twelveHour   bool
+	fullDate     bool
+	multipleDays bool
+	today        string
+}
+
+type cachedDates struct {
+	short, full string
+	valid       bool
+}
+
+type badgeCacheKey struct {
+	groupBranches bool
+	navReady      bool
+	upstreams     int
 }
 
 func (w *workspace) historyView(commits []history.Commit, read detailReader) func() {
@@ -181,8 +211,54 @@ func (h *historyPage) view(w *workspace) {
 				remaining += handleWidth + minDetailWidth
 			}
 			side := min(w.leftSplit.Pos, width-handleWidth-remaining)
-			ui.Column().Width(side).FillHeight().Shrink(0).Background(paintColors().panelBG).Children(func() { w.sidebar(h, side) })
-			w.leftSplit.divider(w.tr("调整左栏宽度"), minSidebarWidth, remaining,
+			sideKey := struct {
+				tabID, act          int
+				seq                 uint64
+				side                float32
+				ready               bool
+				query, msg, browse  string
+				selected, branch    string
+				detached, pick      string
+				flat, writing, en   bool
+				light               bool
+				scale, spacing      int
+				stashErr, refsErr   bool
+				switching, hasStash bool
+				cmpTarget, cmpName  string
+				local, remote, tags int
+				stashes             int
+				localOpen           bool
+				remoteOpen          bool
+				tagsOpen            bool
+				stashOpen           bool
+				draftName, draftUp  string
+			}{
+				tabID: w.id, act: w.activation, seq: w.current.sequence,
+				side: side, ready: w.nav.ready,
+				query: w.nav.query, msg: w.nav.message, browse: w.nav.browsing,
+				selected: w.navSelectedKey(h), branch: w.nav.data.checkout.Branch,
+				detached: w.nav.data.checkout.DetachedID, pick: w.nav.data.pick,
+				flat: w.nav.flatRemotes, writing: w.writing, en: w.english,
+				light: w.prefs.Light, scale: w.prefs.Scale, spacing: w.prefs.Spacing,
+				stashErr: w.nav.data.stashErr != nil, refsErr: w.nav.data.refsErr != nil,
+				switching: h.action.background && h.action.draft.Kind == "Switch",
+				hasStash:  h.comparison != nil && h.comparison.stash,
+				local:     len(w.nav.data.refs.Local), remote: len(w.nav.data.refs.Remote),
+				tags: len(w.nav.data.refs.Tags), stashes: len(w.nav.data.stashes),
+				localOpen:  !w.nav.groups[localGroup].collapsed,
+				remoteOpen: !w.nav.groups[remoteGroup].collapsed,
+				tagsOpen:   !w.nav.groups[tagGroup].collapsed,
+				stashOpen:  !w.nav.groups[stashGroup].collapsed,
+				draftName:  h.action.draft.Name,
+				draftUp:    h.action.draft.Upstream,
+			}
+			if h.comparison != nil && h.comparison.stash {
+				sideKey.cmpTarget, sideKey.cmpName = h.comparison.target, h.comparison.name
+			}
+			ui.MemoOn(sideKey, func() {
+				ui.Column().Width(side).FillHeight().Shrink(0).Background(paintColors().panelBG).Children(func() { w.sidebar(h, side) })
+			})
+			w.leftSplit.divider(w.tr("调整左栏宽度"), side, width-handleWidth, minSidebarWidth, remaining,
 				func(x float32) bool { return x <= minSidebarWidth },
 				func() { w.nav.setVisible(bounds.Width, false) })
 			width -= side + handleWidth
@@ -253,7 +329,7 @@ func (h *historyPage) content(w *workspace, width float32, stacked bool) {
 			}
 			ui.Splitter(&w.stackSplit).Label(w.tr("调整历史与详情高度")).SplitterThickness(handleWidth).Mins(minList, minPanel)
 		} else {
-			w.rightSplit.divider(w.tr("调整详情宽度"), minHistoryWidth, minDetailWidth,
+			w.rightSplit.divider(w.tr("调整详情宽度"), listWidth, width-handleWidth, minHistoryWidth, minDetailWidth,
 				func(x float32) bool { return x >= h.bounds.Width-minDetailWidth },
 				func() {
 					if len(h.commits) > 0 {
@@ -273,18 +349,73 @@ func (h *historyPage) content(w *workspace, width float32, stacked bool) {
 	})
 }
 
+func (h *historyPage) todayString() string {
+	now := time.Now()
+	if h.todayCache == "" || now.Sub(h.todayChecked) >= 10*time.Second {
+		h.todayCache = now.Format(isoDate)
+		h.todayChecked = now
+	}
+	return h.todayCache
+}
+
+func (h *historyPage) cachedDate(w *workspace, index int, key dateFormatKey) (string, string) {
+	if h.dateCacheKey != key || len(h.formattedDates) != len(h.commits) {
+		h.dateCacheKey = key
+		h.formattedDates = make([]cachedDates, len(h.commits))
+	}
+	entry := &h.formattedDates[index]
+	if !entry.valid {
+		raw := h.commits[index].Date
+		entry.short = w.formatDate(raw, key.today)
+		entry.full = w.formatDate(raw, "")
+		entry.valid = true
+	}
+	return entry.short, entry.full
+}
+
+func (h *historyPage) cachedBadge(w *workspace, index int, refs string) referenceBadge {
+	key := badgeCacheKey{
+		groupBranches: w.prefs.GroupBranches,
+		navReady:      w.nav.ready,
+		upstreams:     len(w.nav.data.refs.Upstreams),
+	}
+	if h.badgeGroupKey != key || len(h.badges) != len(h.commits) {
+		h.badgeGroupKey = key
+		h.badges = make([]referenceBadge, len(h.commits))
+		h.badgeValid = make([]bool, len(h.commits))
+	}
+	if !h.badgeValid[index] {
+		h.badges[index] = w.badge(refs)
+		h.badgeValid[index] = true
+	}
+	return h.badges[index]
+}
+
 func (h *historyPage) historyList(w *workspace, width float32) {
 	selected := max(0, h.list.Selected())
-	today := time.Now().Format(isoDate)
+	today := h.todayString()
+	key := dateFormatKey{
+		scale:        w.prefs.Scale,
+		english:      w.english,
+		format:       w.prefs.DateFormat,
+		twelveHour:   w.prefs.TwelveHour,
+		fullDate:     w.prefs.FullDate,
+		multipleDays: h.multipleDays,
+		today:        today,
+	}
 	var dateWidth float32
 	if w.columns.showDate && w.columns.preferred.date == 0 {
-		// Use all loaded dates so scrolling never shifts the columns.
-		shortDay := ""
-		if !h.multipleDays && len(h.commits) > 0 && strings.HasPrefix(h.commits[0].Date, today) {
-			shortDay = today
+		if h.dateWidthKey != key {
+			// Use all loaded dates so scrolling never shifts the columns.
+			shortDay := ""
+			if !h.multipleDays && len(h.commits) > 0 && strings.HasPrefix(h.commits[0].Date, today) {
+				shortDay = today
+			}
+			sample := w.formatDate(today+" 12:58", shortDay)
+			h.dateWidthCache = ui.CurrentFrame().Surface.TextWidth(sample, scaled(12)) + 4
+			h.dateWidthKey = key
 		}
-		sample := w.formatDate(today+" 12:58", shortDay)
-		dateWidth = ui.CurrentFrame().Surface.TextWidth(sample, scaled(12)) + 4
+		dateWidth = h.dateWidthCache
 	}
 	columns := w.columns.layout(width, dateWidth)
 	count := min(h.lanes, 1+max(0, int(columns.graph-minGraphWidth)/lanePitch))
@@ -301,7 +432,7 @@ func (h *historyPage) historyList(w *workspace, width float32) {
 	h.header(w, columns, width)
 	w.commit.pendingRow(w, h, columns)
 	ui.Column().Height(0).Grow(1).Children(func() {
-		h.historyRows(w, columns, width, selected, count, today)
+		h.historyRows(w, columns, width, selected, count, key)
 	})
 	if columns.graph > 0 && count < h.lanes {
 		left := float32(historyLeft)
@@ -314,13 +445,12 @@ func (h *historyPage) historyList(w *workspace, width float32) {
 	}
 }
 
-func (h *historyPage) historyRows(w *workspace, columns columnWidths, width float32, selected, count int, today string) {
+func (h *historyPage) historyRows(w *workspace, columns columnWidths, width float32, selected, count int, dateKey dateFormatKey) {
 	rowHeight := w.prefs.rowHeight()
 	if h.lastRowHeight > 0 && h.lastRowHeight != rowHeight {
 		h.scroll.y *= rowHeight / h.lastRowHeight
 	}
 	h.lastRowHeight = rowHeight
-	w.wheel.advance(ui.CurrentPage())
 	area := ui.List(&h.list, len(h.commits), func(r ui.ListRow) {
 		active := !w.commit.active && (r.Selected() || h.list.Selection.Len() == 0 && r.Index == selected)
 		if w.commit.active && r.Element.Clicked() {
@@ -335,14 +465,11 @@ func (h *historyPage) historyRows(w *workspace, columns columnWidths, width floa
 			}
 		}
 		row, c := h.rows[r.Index], h.commits[r.Index]
-		if active {
-			ui.Row().Absolute().Left(0).Top(0).Size(3, rowHeight).Background(paintColors().blue)
-		}
 		if columns.refs+columns.graph > 0 {
 			accent := color(row.Lane)
 			ui.Row().Height(rowHeight).Shrink(0).Gap(8).Items(ui.Center).Children(func() {
 				if columns.refs > 0 && c.Refs != "" {
-					w.badge(c.Refs).view(c.Refs, accent, columns.refs)
+					h.cachedBadge(w, r.Index, c.Refs).view(c.Refs, accent, columns.refs)
 				} else if columns.refs > 0 {
 					ui.Row().Width(columns.refs).Shrink(0)
 				}
@@ -368,7 +495,8 @@ func (h *historyPage) historyRows(w *workspace, columns columnWidths, width floa
 			ui.Text(c.Author).Width(columns.author).Shrink(0).Ellipsis().FontSize(scaled(12)).Muted()
 		}
 		if columns.date > 0 {
-			ui.Text(w.formatDate(c.Date, today)).Width(columns.date).Shrink(0).FontSize(scaled(12)).Muted().Ellipsis().OverflowTooltip(w.formatDate(c.Date, ""))
+			shortDate, fullDate := h.cachedDate(w, r.Index, dateKey)
+			ui.Text(shortDate).Width(columns.date).Shrink(0).FontSize(scaled(12)).Muted().Ellipsis().OverflowTooltip(fullDate)
 		}
 		if columns.sha > 0 {
 			ui.Text(shortID(c.ID)).Width(columns.sha).Shrink(0).Mono().FontSize(scaled(12)).Color(paintColors().blue).OverflowTooltip(c.ID)
@@ -378,7 +506,20 @@ func (h *historyPage) historyRows(w *workspace, columns columnWidths, width floa
 	w.scrollbars(area, w.tr("提交历史"))
 	h.scroll.track(area, w.activation)
 	state := area.ScrollState()
-	w.wheel.area = state.ID
+	barColor := paintColors().blue
+	if !w.commit.active && len(h.commits) > 0 {
+		selectedRow := selected
+		barID := state.ID
+		const slotSelectedBar uint8 = 42
+		area.Draw(func(dc *ui.DrawContext) {
+			animated := dc.Canvas.Animate(barID, slotSelectedBar, float32(selectedRow), gfx.DefaultMotion())
+			y := dc.Rect.Y + animated*rowHeight - state.Offset
+			top, bottom := max(dc.Rect.Y, y), min(dc.Rect.Bottom(), y+rowHeight)
+			if bottom > top {
+				dc.Canvas.Fill(gfx.Rect{X: dc.Rect.X, Y: top, Width: 3, Height: bottom - top}, barColor)
+			}
+		})
+	}
 	if state.Offset >= rowHeight {
 		button := ui.Button(w.tr("回到顶部")).Absolute().Self(ui.Center).Top(8).
 			Icon(backToTopIcon).Height(28).PadX(12).Gap(5).FontSize(scaled(13)).Radius(14).
@@ -496,69 +637,148 @@ func (b referenceBadge) view(refs string, accent gfx.Color, width float32) {
 	})
 }
 
+func (w *workspace) navSelectedKey(h *historyPage) string {
+	if h == nil || len(h.commits) == 0 {
+		return ""
+	}
+	return h.selected().ID
+}
+
 func (h *historyPage) statusbar(w *workspace) {
 	ui.Divider()
-	ui.Row().Height(28).Shrink(0).PadX(12).Items(ui.Center).Gap(7).Background(paintColors().headerBG).Children(func() {
-		if w.nav.data.pick != "" {
-			h.pickControls(w)
-			return
-		}
-		ui.Text(h.paging.progress(w, len(h.commits))).FontSize(scaled(12)).Color(paintColors().secondary).Shrink(0)
-		h.pageControls(w)
-		if h.bounds.Width >= 780 {
-			separator()
-			ui.Text(w.current.path).FontSize(scaled(12)).Muted().Ellipsis().Width(0).Grow(1)
-		} else {
-			ui.Spacer()
-		}
-		if h.diff.key.id != "" {
-			ui.Text(w.tr("Esc  返回历史")).Muted().FontSize(scaled(12))
-		}
+	statusKey := struct {
+		progress, path, pick string
+		wide, inDiff         bool
+		english, light       bool
+		scale                int
+		more, paused, hasErr bool
+		loading, nearEnd     bool
+		scanning, searchOpen bool
+		writing              bool
+		target               string
+		count, total         int
+		first, visibleLanes  int
+		lanes                int
+	}{
+		progress: h.paging.progress(w, len(h.commits)),
+		path:     w.current.path, pick: w.nav.data.pick,
+		wide: h.bounds.Width >= 780, inDiff: h.diff.key.id != "",
+		english: w.english, light: w.prefs.Light, scale: w.prefs.Scale,
+		more: h.paging.more, paused: h.paging.paused, hasErr: h.paging.err != nil,
+		loading: h.paging.job != nil, nearEnd: h.paging.nearEnd,
+		scanning: h.search.scanning, searchOpen: h.search.open,
+		writing: w.writing,
+		target:  h.paging.target, count: len(h.commits), total: h.paging.total,
+		first: h.first, visibleLanes: h.count, lanes: h.lanes,
+	}
+	ui.MemoOn(statusKey, func() {
+		ui.Row().Height(28).Shrink(0).PadX(12).Items(ui.Center).Gap(7).Background(paintColors().headerBG).Children(func() {
+			if w.nav.data.pick != "" {
+				h.pickControls(w)
+				return
+			}
+			ui.Text(statusKey.progress).FontSize(scaled(12)).Color(paintColors().secondary).Shrink(0)
+			h.pageControls(w)
+			if statusKey.wide {
+				separator()
+				ui.Text(w.current.path).FontSize(scaled(12)).Muted().Ellipsis().Width(0).Grow(1)
+			} else {
+				ui.Spacer()
+			}
+			if statusKey.inDiff {
+				ui.Text(w.tr("Esc  返回历史")).Muted().FontSize(scaled(12))
+			}
+		})
 	})
 }
 
 // The graph scrolls in whole lanes.
 type columnScrollbar struct {
-	dragging bool
-	grab     float32
+	dragging       bool
+	grab           float32
+	offset         *int
+	visible, total int
+	bar            gfx.Rect
+	handlers       ui.Handlers
+	prepared       bool
+}
+
+func (s *columnScrollbar) prepare() {
+	if s.prepared {
+		return
+	}
+	s.prepared = true
+	s.handlers = ui.Handlers{
+		Role: gfx.RoleSlider,
+		Pointer: func(e gfx.PointerEvent) gfx.EventResult {
+			bar := s.bar
+			limit := s.total - s.visible
+			if limit <= 0 || s.offset == nil || bar.Width <= 0 {
+				return gfx.EventResult{}
+			}
+			thumb := max(float32(18), bar.Width*float32(s.visible)/float32(s.total))
+			step := (bar.Width - thumb) / float32(limit)
+			left := bar.X + step*float32(*s.offset)
+			switch e.Kind {
+			case gfx.PointerDown:
+				if e.Button > gfx.PointerButtonPrimary {
+					return gfx.EventResult{}
+				}
+				switch {
+				case e.X < left:
+					*s.offset = max(0, *s.offset-s.visible)
+				case e.X > left+thumb:
+					*s.offset = min(limit, *s.offset+s.visible)
+				default:
+					s.dragging = true
+					s.grab = e.X - left
+				}
+				return gfx.EventResult{Handled: true, Repaint: true}
+			case gfx.PointerMove:
+				if !s.dragging {
+					return gfx.EventResult{}
+				}
+				next := max(0, min(limit, int((e.X-bar.X-s.grab)/step+0.5)))
+				changed := next != *s.offset
+				*s.offset = next
+				return gfx.EventResult{Handled: true, Repaint: changed}
+			case gfx.PointerUp:
+				if !s.dragging {
+					return gfx.EventResult{}
+				}
+				s.dragging = false
+				return gfx.EventResult{Handled: true, Repaint: true}
+			}
+			return gfx.EventResult{}
+		},
+	}
 }
 
 func (s *columnScrollbar) view(label string, width float32, offset *int, visible, total int) {
+	s.prepare()
+	s.offset, s.visible, s.total = offset, visible, total
 	ui.Key(label)
-	track := ui.Row().Size(width, 12).Shrink(0)
-	id := ui.ID()
-	track.HitWith(id, label, gfx.HitOptions{Role: gfx.RoleSlider}).Draw(func(d *ui.DrawContext) {
+	c := paintColors()
+	dragging := s.dragging
+	ctrl := ui.Control(label, &s.handlers).Size(width, 12).Shrink(0)
+	id := ctrl.N().ID
+	ctrl.Draw(func(d *ui.DrawContext) {
+		s.bar = d.Rect
 		bar := d.Rect
 		limit := total - visible
 		thumb := max(float32(18), bar.Width*float32(visible)/float32(total))
 		step := (bar.Width - thumb) / float32(limit)
 		left := bar.X + step*float32(*offset)
-		if e, ok := d.Canvas.PointerOn(id); ok {
-			switch {
-			case e.Kind == gfx.PointerDown && e.Button <= gfx.PointerButtonPrimary:
-				switch {
-				case e.X < left:
-					*offset = max(0, *offset-visible)
-				case e.X > left+thumb:
-					*offset = min(limit, *offset+visible)
-				default:
-					s.dragging = true
-					s.grab = e.X - left
-				}
-				d.Canvas.Consume()
-			case e.Kind == gfx.PointerMove && s.dragging:
-				*offset = max(0, min(limit, int((e.X-bar.X-s.grab)/step+0.5)))
-				d.Canvas.Consume()
-			case e.Kind == gfx.PointerUp:
-				s.dragging = false
-				d.Canvas.Consume()
+		progress := float32(1)
+		if !dragging {
+			target := float32(0)
+			if d.Canvas.Hovered() == id {
+				target = 1
 			}
+			progress = d.Canvas.Animate(id, 0, target, gfx.DefaultMotion())
 		}
-		shade := paintColors().subtle
-		if s.dragging || d.Canvas.Hovered() == id {
-			shade = paintColors().blue
-		}
-		d.Canvas.Rounded(gfx.Rect{X: bar.X, Y: bar.Y + 4, Width: bar.Width, Height: 4}, 2, paintColors().rule)
+		shade := c.subtle.Mix(c.blue, progress)
+		d.Canvas.Rounded(gfx.Rect{X: bar.X, Y: bar.Y + 4, Width: bar.Width, Height: 4}, 2, c.rule)
 		d.Canvas.Rounded(gfx.Rect{X: left, Y: bar.Y + 2, Width: thumb, Height: 8}, 4, shade)
 	})
 }

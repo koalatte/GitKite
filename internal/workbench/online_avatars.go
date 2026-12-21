@@ -192,10 +192,12 @@ func (w *workspace) authorPhoto(email string) gfx.Bitmap {
 		if err == nil {
 			entry.photo = photo
 			entry.expires = now.Add(time.Hour)
+			if photo.Width > 0 {
+				ui.CurrentFrame().RequestRelayout()
+			}
 		} else {
 			entry.expires = now.Add(time.Minute)
 		}
-		ui.CurrentFrame().RequestRelayout()
 	}
 	return entry.photo
 }

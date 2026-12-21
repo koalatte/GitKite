@@ -18,6 +18,60 @@ type miniStrip struct {
 type diffMinimap struct {
 	strips   []miniStrip
 	dragging bool
+	handlers ui.Handlers
+	prepared bool
+	rect     gfx.Rect
+	rows     int
+	d        *diffView
+}
+
+func (m *diffMinimap) prepare() {
+	if m.prepared {
+		return
+	}
+	m.prepared = true
+	m.handlers = ui.Handlers{
+		Role: gfx.RoleSlider,
+		Pointer: func(e gfx.PointerEvent) gfx.EventResult {
+			r, d, rows := m.rect, m.d, m.rows
+			if d == nil || rows <= 0 || r.Height < 1 {
+				return gfx.EventResult{}
+			}
+			jump := func(y float32) {
+				row := max(0, min(rows-1, int((y-r.Y)/r.Height*float32(rows))))
+				if len(d.changes) > 0 {
+					nearest, _ := slices.BinarySearch(d.changes, row)
+					if nearest == len(d.changes) || nearest > 0 && row-d.changes[nearest-1] < d.changes[nearest]-row {
+						nearest--
+					}
+					d.current = nearest
+				}
+				d.scrollTo(row)
+			}
+			switch e.Kind {
+			case gfx.PointerDown:
+				if e.Button > gfx.PointerButtonPrimary {
+					return gfx.EventResult{}
+				}
+				m.dragging = true
+				jump(e.Y)
+				return gfx.EventResult{Handled: true, Repaint: true}
+			case gfx.PointerMove:
+				if !m.dragging {
+					return gfx.EventResult{}
+				}
+				jump(e.Y)
+				return gfx.EventResult{Handled: true, Repaint: true}
+			case gfx.PointerUp:
+				if !m.dragging {
+					return gfx.EventResult{}
+				}
+				m.dragging = false
+				return gfx.EventResult{Handled: true, Repaint: true}
+			}
+			return gfx.EventResult{}
+		},
+	}
 }
 
 func (m *miniStrip) include(line *patchLine) {
@@ -38,14 +92,16 @@ func (m *miniStrip) include(line *patchLine) {
 
 func (d *diffView) minimap(w *workspace, rows int, width float32) {
 	key := d.key
+	m := &d.mini
+	m.prepare()
+	m.d, m.rows = d, rows
 	ui.Key("差异缩略图")
-	id := ui.ID()
-	ui.Column().Width(width).Shrink(0).FillHeight().MaxHeight(float32(rows)*5).Background(paintColors().panelBG).HitWith(id, w.tr("差异缩略图"), gfx.HitOptions{Role: gfx.RoleSlider}).Draw(func(dc *ui.DrawContext) {
+	ui.Control(w.tr("差异缩略图"), &m.handlers).Width(width).Shrink(0).FillHeight().MaxHeight(float32(rows) * 5).Background(paintColors().panelBG).Draw(func(dc *ui.DrawContext) {
 		r := dc.Rect
+		m.rect = r
 		if r.Height < 1 || key != d.key {
 			return
 		}
-		m := &d.mini
 		size := min(rows, int(r.Height))
 		if len(m.strips) != size {
 			m.strips = make([]miniStrip, size)
@@ -57,27 +113,6 @@ func (d *diffView) minimap(w *workspace, rows int, width float32) {
 				} else {
 					strip.include(d.lines[i])
 				}
-			}
-		}
-		if e, ok := dc.Canvas.PointerOn(id); ok {
-			if e.Kind == gfx.PointerDown && e.Button <= gfx.PointerButtonPrimary {
-				m.dragging = true
-			}
-			if m.dragging && (e.Kind == gfx.PointerDown || e.Kind == gfx.PointerMove) {
-				row := max(0, min(rows-1, int((e.Y-r.Y)/r.Height*float32(rows))))
-				if len(d.changes) > 0 {
-					nearest, _ := slices.BinarySearch(d.changes, row)
-					if nearest == len(d.changes) || nearest > 0 && row-d.changes[nearest-1] < d.changes[nearest]-row {
-						nearest--
-					}
-					d.current = nearest
-				}
-				d.scrollTo(row)
-				dc.Canvas.Consume()
-				dc.Canvas.RequestFrame()
-			}
-			if e.Kind == gfx.PointerUp {
-				m.dragging = false
 			}
 		}
 		step := r.Height / float32(size)
