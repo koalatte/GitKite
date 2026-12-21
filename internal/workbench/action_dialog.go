@@ -51,7 +51,7 @@ func executeAction(ctx context.Context, key actionRequest) (actionResult, error)
 		// Retain the current frame until the new graph and refs can be shown together.
 		read, stop := context.WithTimeout(ctx, 15*time.Second)
 		defer stop()
-		if commits, readErr := key.current.order.Read(read, p.Repo); readErr == nil {
+		if commits, readErr := key.current.order.ReadSummaries(read, p.Repo); readErr == nil {
 			nav, navErr := readNavigation(read, key.current)
 			if navErr == nil && nav.headErr == nil && nav.refsErr == nil && read.Err() == nil {
 				result.nav, result.commits = nav, commits

@@ -20,8 +20,11 @@ type Commit struct {
 	Body                               string
 }
 
-const PageSize = 500
-const commitFields = 8
+const (
+	PageSize      = 500
+	commitFields  = 8
+	summaryFields = 7
+)
 
 // Order is shared by the first page and its continuations. Both traversals
 // visit children before their parents, even when the clocks disagree.
@@ -32,12 +35,16 @@ const (
 	TopoOrder
 )
 
-func (order Order) logArgs() []string {
+func (order Order) logArgs(withBody bool) []string {
 	flag := "--date-order"
 	if order == TopoOrder {
 		flag = "--topo-order"
 	}
-	return []string{"log", "--all", flag, "--no-show-signature", "--no-color", "-z", "--date=format-local:%Y-%m-%d %H:%M", "--format=%H%x00%P%x00%an%x00%ae%x00%cd%x00%D%x00%s%x00%b"}
+	format := "--format=%H%x00%P%x00%an%x00%ae%x00%cd%x00%D%x00%s"
+	if withBody {
+		format += "%x00%b"
+	}
+	return []string{"log", "--all", flag, "--no-show-signature", "--no-color", "-z", "--date=format-local:%Y-%m-%d %H:%M", format}
 }
 
 func Read(ctx context.Context, repo string) ([]Commit, error) {
@@ -45,14 +52,23 @@ func Read(ctx context.Context, repo string) ([]Commit, error) {
 }
 
 func (order Order) Read(ctx context.Context, repo string) ([]Commit, error) {
-	data, err := readGit(ctx, repo, append(order.logArgs(), fmt.Sprintf("--max-count=%d", PageSize))...)
+	return order.readPage(ctx, repo, true)
+}
+
+// ReadSummaries loads commits for the history list without full message bodies.
+func (order Order) ReadSummaries(ctx context.Context, repo string) ([]Commit, error) {
+	return order.readPage(ctx, repo, false)
+}
+
+func (order Order) readPage(ctx context.Context, repo string, withBody bool) ([]Commit, error) {
+	data, err := readGit(ctx, repo, append(order.logArgs(withBody), fmt.Sprintf("--max-count=%d", PageSize))...)
 	if err != nil {
 		if canInitialize(ctx, repo) {
 			return nil, ErrNotRepository
 		}
 		return nil, err
 	}
-	return parse(string(data))
+	return parse(string(data), withBody)
 }
 
 // Count uses the same set of reachable commits as logArgs, across all refs.
@@ -74,12 +90,21 @@ func Continue(ctx context.Context, repo string, offset int, lastID string, emit 
 // page boundary before any new rows are published. A jump or search uses the
 // same Git traversal for all of its batches.
 func (order Order) Continue(ctx context.Context, repo string, offset int, lastID string, emit func([]Commit) error) error {
+	return order.continuePages(ctx, repo, offset, lastID, true, emit)
+}
+
+// ContinueSummaries resumes the history list without reading full message bodies.
+func (order Order) ContinueSummaries(ctx context.Context, repo string, offset int, lastID string, emit func([]Commit) error) error {
+	return order.continuePages(ctx, repo, offset, lastID, false, emit)
+}
+
+func (order Order) continuePages(ctx context.Context, repo string, offset int, lastID string, withBody bool, emit func([]Commit) error) error {
 	if offset < 1 || lastID == "" {
 		return ErrHistoryChanged
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	args := append(order.logArgs(), fmt.Sprintf("--skip=%d", offset-1))
+	args := append(order.logArgs(withBody), fmt.Sprintf("--skip=%d", offset-1))
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", repo, "--no-pager"}, args...)...)
 	hideConsole(cmd)
 	pipe, err := cmd.StdoutPipe()
@@ -89,7 +114,7 @@ func (order Order) Continue(ctx context.Context, repo string, offset int, lastID
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	err = readBatches(pipe, lastID, emit)
+	err = readBatches(pipe, lastID, withBody, emit)
 	if err != nil {
 		cause := ctx.Err()
 		cancel()
@@ -106,18 +131,22 @@ func (order Order) Continue(ctx context.Context, repo string, offset int, lastID
 	return err
 }
 
-func readBatches(src io.Reader, lastID string, emit func([]Commit) error) error {
+func readBatches(src io.Reader, lastID string, withBody bool, emit func([]Commit) error) error {
 	r := bufio.NewReader(src)
 	var data strings.Builder
+	perCommit := summaryFields
+	if withBody {
+		perCommit = commitFields
+	}
 	for {
 		data.Reset()
 		count := PageSize
 		if lastID != "" {
 			count++
 		}
-		for i := 0; i < count*commitFields; i++ {
+		for i := 0; i < count*perCommit; i++ {
 			field, err := r.ReadString(0)
-			if err == io.EOF && len(field) == 0 && i%commitFields == 0 {
+			if err == io.EOF && len(field) == 0 && i%perCommit == 0 {
 				break
 			}
 			if err == io.EOF {
@@ -128,7 +157,7 @@ func readBatches(src io.Reader, lastID string, emit func([]Commit) error) error 
 			}
 			data.WriteString(field)
 		}
-		rows, err := parse(data.String())
+		rows, err := parse(data.String(), withBody)
 		if err != nil {
 			return err
 		}
@@ -167,20 +196,44 @@ func readGit(ctx context.Context, repo string, args ...string) ([]byte, error) {
 	return data, nil
 }
 
-func parse(data string) ([]Commit, error) {
+func parse(data string, withBody bool) ([]Commit, error) {
 	if data == "" {
 		return nil, nil
 	}
+	perCommit := summaryFields
+	if withBody {
+		perCommit = commitFields
+	}
 	fields := strings.Split(strings.TrimSuffix(data, "\x00"), "\x00")
-	if len(fields)%commitFields != 0 {
+	if len(fields)%perCommit != 0 {
 		return nil, messageError("提交记录字段不完整，收到 %d 个字段", len(fields))
 	}
-	commits := make([]Commit, 0, len(fields)/commitFields)
+	commits := make([]Commit, 0, len(fields)/perCommit)
 	for len(fields) > 0 {
-		commits = append(commits, Commit{ID: fields[0], Parents: strings.Fields(fields[1]), Author: fields[2], Email: fields[3], Date: fields[4], Refs: fields[5], Subject: fields[6], Body: fields[7]})
-		fields = fields[commitFields:]
+		c := Commit{ID: fields[0], Parents: strings.Fields(fields[1]), Author: fields[2], Email: fields[3], Date: fields[4], Refs: fields[5], Subject: fields[6]}
+		if withBody {
+			c.Body = fields[7]
+		}
+		commits = append(commits, c)
+		fields = fields[perCommit:]
 	}
 	return commits, nil
+}
+
+// MatchCommitMessages returns commit IDs whose full message matches query
+// (case-insensitive literal substring). Used when commit bodies are not kept in RAM.
+func MatchCommitMessages(ctx context.Context, repo, query string) (map[string]bool, error) {
+	data, err := readGit(ctx, repo, "log", "--all", "--no-show-signature", "--no-color", "-z", "-i", "-F", "--grep="+query, "--format=%H")
+	if err != nil {
+		return nil, err
+	}
+	ids := make(map[string]bool)
+	for id := range strings.SplitSeq(string(data), "\x00") {
+		if id != "" {
+			ids[id] = true
+		}
+	}
+	return ids, nil
 }
 
 // MatchChanges searches added and removed lines, including changes beyond the

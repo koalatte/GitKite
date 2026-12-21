@@ -237,3 +237,18 @@ func TestScrollBeyondFirstPage(t *testing.T) {
 	}
 	waitLabel(t, s, "共 1,010 条提交 · 已展示 1,010 条")
 }
+
+func TestSearchMatchesCommitBodyWithoutCachingBody(t *testing.T) {
+	repo, git := menuRepo(t)
+	git("commit", "--allow-empty", "-m", "older subject", "-m", "hidden-body-token")
+	git("commit", "--allow-empty", "-m", "latest subject")
+	w := newWorkspace(repo, "dev", "")
+	s := openSession(t, w)
+	waitLabel(t, s, "latest subject")
+	clickLabel(t, s, "搜索提交信息")
+	if err := s.Type("HIDDEN-BODY-TOKEN"); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "1 / 1")
+	waitLabel(t, s, "hidden-body-token")
+}

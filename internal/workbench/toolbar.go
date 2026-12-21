@@ -1,12 +1,15 @@
 package workbench
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
+	"gitkite/internal/history"
 )
 
 const (
@@ -28,6 +31,11 @@ func (s *searchBox) toggle() {
 	ui.CurrentFrame().RequestRelayout()
 }
 
+type commitBodyRequest struct {
+	repo, query string
+	sequence    uint64
+}
+
 type commitSearch struct {
 	searchBox
 	jump                 string
@@ -35,7 +43,40 @@ type commitSearch struct {
 	scanning, awaitFirst bool
 	last                 string
 	matches              []int
+	matchedSet           map[int]bool
 	index                int
+	bodyKey              commitBodyRequest
+	bodyLoad             *ui.EffectState[map[string]bool, commitBodyRequest]
+	bodyIDs              map[string]bool
+	bodyReady            bool
+}
+
+func matchesCommit(c history.Commit, query string) bool {
+	return strings.Contains(strings.ToLower(c.Subject), query) ||
+		strings.Contains(strings.ToLower(c.Author), query) ||
+		strings.Contains(strings.ToLower(c.Email), query) ||
+		strings.Contains(strings.ToLower(c.ID), query) ||
+		strings.Contains(strings.ToLower(c.Refs), query) ||
+		c.Body != "" && strings.Contains(strings.ToLower(c.Body), query)
+}
+
+func (s *commitSearch) clearBody() {
+	s.bodyLoad = nil
+	s.bodyIDs = nil
+	s.bodyReady = false
+	s.bodyKey.query = ""
+	clear(s.matchedSet)
+}
+
+func (s *commitSearch) addMatch(index int) {
+	if s.matchedSet == nil {
+		s.matchedSet = make(map[int]bool)
+	}
+	if s.matchedSet[index] {
+		return
+	}
+	s.matchedSet[index] = true
+	s.matches = append(s.matches, index)
 }
 
 func (h *historyPage) toolbar(w *workspace, width float32) {
@@ -214,6 +255,10 @@ func (h *historyPage) searchField(w *workspace) {
 			s.awaitFirst = s.scanning
 			s.index = 0
 			s.matches = s.matches[:0]
+			clear(s.matchedSet)
+			s.bodyIDs = nil
+			s.bodyReady = false
+			s.bodyKey = commitBodyRequest{repo: h.repo, query: strings.TrimSpace(s.query), sequence: s.bodyKey.sequence + 1}
 			ui.CurrentFrame().RequestRelayout()
 		}
 		query := strings.ToLower(strings.TrimSpace(s.query))
@@ -222,8 +267,40 @@ func (h *historyPage) searchField(w *workspace) {
 		}
 		for ; s.scanned < len(h.commits); s.scanned++ {
 			c := h.commits[s.scanned]
-			if strings.Contains(strings.ToLower(c.Subject+" "+c.Body+" "+c.Author+" "+c.Email+" "+c.ID+" "+c.Refs), query) {
-				s.matches = append(s.matches, s.scanned)
+			if matchesCommit(c, query) || s.bodyIDs[c.ID] {
+				s.addMatch(s.scanned)
+			}
+		}
+		if s.bodyKey.query != "" && !s.bodyReady && h.repo != "" {
+			if s.bodyLoad == nil {
+				s.bodyLoad = ui.NewEffectKeyed(func(ctx context.Context, key commitBodyRequest) (map[string]bool, error) {
+					select {
+					case <-ctx.Done():
+						return nil, ctx.Err()
+					case <-time.After(220 * time.Millisecond):
+					}
+					ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+					defer cancel()
+					return history.MatchCommitMessages(ctx, key.repo, key.query)
+				})
+			}
+			ui.Effect(s.bodyLoad, s.bodyKey)
+			if ids, err, ok := s.bodyLoad.Take(); ok {
+				s.bodyReady = true
+				if err == nil && len(ids) > 0 {
+					s.bodyIDs = ids
+					added := false
+					for id := range ids {
+						if pos, exists := h.positions[id]; exists && !s.matchedSet[pos] {
+							s.addMatch(pos)
+							added = true
+						}
+					}
+					if added {
+						slices.Sort(s.matches)
+						ui.CurrentFrame().RequestRelayout()
+					}
+				}
 			}
 		}
 		if h.paging.more {

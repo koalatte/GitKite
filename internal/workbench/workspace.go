@@ -157,7 +157,7 @@ func newWorkspace(path, version, file string) *workspace {
 	w.load = ui.NewEffectKeyed(func(ctx context.Context, key request) ([]history.Commit, error) {
 		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
-		return key.order.Read(ctx, key.path)
+		return key.order.ReadSummaries(ctx, key.path)
 	})
 	w.loadNav = ui.NewEffectKeyed(readNavigation)
 	w.watch = ui.NewEffectKeyed(func(ctx context.Context, watch history.CheckoutWatch) (string, error) { return watch.Wait(ctx) })

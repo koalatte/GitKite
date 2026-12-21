@@ -1,6 +1,10 @@
 package graph
 
-import "testing"
+import (
+	"fmt"
+	"slices"
+	"testing"
+)
 
 func TestMergeReusesPendingParent(t *testing.T) {
 	var layout Layout
@@ -53,5 +57,31 @@ func TestBranchJoinsAfterUnrelatedRows(t *testing.T) {
 	}
 	if next := layout.Next("unrelated", nil); next.Lane != 0 || next.Incoming {
 		t.Fatal(next)
+	}
+}
+
+func TestSlabIsolationAcrossManyRows(t *testing.T) {
+	var layout Layout
+	var rows []Row
+	var expectedThrough [][]int
+	var expectedLinks [][]Link
+	for i := range 200 {
+		id := fmt.Sprintf("c%d", i)
+		parents := []string{fmt.Sprintf("p%d", i)}
+		if i%3 == 0 {
+			parents = append(parents, fmt.Sprintf("s%d", i), fmt.Sprintf("t%d", i))
+		}
+		r := layout.Next(id, parents)
+		rows = append(rows, r)
+		expectedThrough = append(expectedThrough, slices.Clone(r.Through))
+		expectedLinks = append(expectedLinks, slices.Clone(r.Links))
+	}
+	for i, r := range rows {
+		if !slices.Equal(r.Through, expectedThrough[i]) {
+			t.Fatalf("row %d Through mutated: got %v want %v", i, r.Through, expectedThrough[i])
+		}
+		if !slices.Equal(r.Links, expectedLinks[i]) {
+			t.Fatalf("row %d Links mutated: got %v want %v", i, r.Links, expectedLinks[i])
+		}
 	}
 }

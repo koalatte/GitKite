@@ -176,3 +176,34 @@ func TestDetailRecordBoundaries(t *testing.T) {
 		t.Fatal("accepted incomplete rename")
 	}
 }
+
+func TestReadSummariesAndMatchCommitMessages(t *testing.T) {
+	repo, git := testRepo(t)
+	git("commit", "--allow-empty", "-m", "first", "-m", "alpha [needle].*")
+	git("commit", "--allow-empty", "-m", "second", "-m", "plain text")
+
+	full, err := DateOrder.Read(t.Context(), repo)
+	if err != nil || len(full) != 2 || full[1].Body == "" {
+		t.Fatalf("full read: %+v %v", full, err)
+	}
+	summaries, err := DateOrder.ReadSummaries(t.Context(), repo)
+	if err != nil || len(summaries) != 2 {
+		t.Fatalf("summaries: %+v %v", summaries, err)
+	}
+	for i := range summaries {
+		if summaries[i].Body != "" || summaries[i].ID != full[i].ID || summaries[i].Subject != full[i].Subject {
+			t.Fatalf("summary[%d] mismatch: got %+v, full %+v", i, summaries[i], full[i])
+		}
+	}
+	var continued []Commit
+	if err := DateOrder.ContinueSummaries(t.Context(), repo, 1, summaries[0].ID, func(batch []Commit) error {
+		continued = append(continued, batch...)
+		return nil
+	}); err != nil || len(continued) != 1 || continued[0].ID != summaries[1].ID || continued[0].Body != "" {
+		t.Fatalf("continue summaries: %+v %v", continued, err)
+	}
+	matches, err := MatchCommitMessages(t.Context(), repo, "[NEEDLE].*")
+	if err != nil || !matches[summaries[1].ID] || matches[summaries[0].ID] {
+		t.Fatalf("match commit messages: %+v %v", matches, err)
+	}
+}

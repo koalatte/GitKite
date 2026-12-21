@@ -65,7 +65,7 @@ func (h *historyPage) startPages(w *workspace) {
 	job.load = ui.NewEffect[struct{}, int](func(ctx context.Context) (struct{}, error) {
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
-		err := key.order.Continue(ctx, key.path, offset, last, func(batch []history.Commit) error {
+		err := key.order.ContinueSummaries(ctx, key.path, offset, last, func(batch []history.Commit) error {
 			select {
 			case <-ctx.Done():
 				return ctx.Err()

@@ -37,11 +37,12 @@ type historyPage struct {
 	todayChecked                  time.Time
 	dateWidthKey                  dateFormatKey
 	dateWidthCache                float32
-	formattedDates                []cachedDates
+	formattedDates                map[int]cachedDates
 	dateCacheKey                  dateFormatKey
-	badges                        []referenceBadge
-	badgeValid                    []bool
+	badges                        map[int]referenceBadge
 	badgeGroupKey                 badgeCacheKey
+	authorPool                    map[string]string
+	emailPool                     map[string]string
 }
 
 type dateFormatKey struct {
@@ -89,9 +90,27 @@ func (w *workspace) newHistoryPage(commits []history.Commit, read detailReader) 
 	return h
 }
 
+func (h *historyPage) intern(pool *map[string]string, value string) string {
+	if value == "" {
+		return ""
+	}
+	if *pool == nil {
+		*pool = make(map[string]string, 64)
+	}
+	if cached, ok := (*pool)[value]; ok {
+		return cached
+	}
+	(*pool)[value] = value
+	return value
+}
+
 func (h *historyPage) appendCommits(commits []history.Commit) {
 	h.commits = append(h.commits, commits...)
-	for _, c := range commits {
+	base := len(h.commits) - len(commits)
+	for i, c := range commits {
+		c.Author = h.intern(&h.authorPool, c.Author)
+		c.Email = h.intern(&h.emailPool, c.Email)
+		h.commits[base+i] = c
 		if !h.multipleDays && len(c.Date) >= len(isoDate) {
 			h.multipleDays = !strings.HasPrefix(h.commits[0].Date, c.Date[:len(isoDate)])
 		}
@@ -358,17 +377,24 @@ func (h *historyPage) todayString() string {
 	return h.todayCache
 }
 
+const dateCacheLimit = 2048
+
 func (h *historyPage) cachedDate(w *workspace, index int, key dateFormatKey) (string, string) {
-	if h.dateCacheKey != key || len(h.formattedDates) != len(h.commits) {
+	if h.dateCacheKey != key || h.formattedDates == nil {
 		h.dateCacheKey = key
-		h.formattedDates = make([]cachedDates, len(h.commits))
+		h.formattedDates = make(map[int]cachedDates, 128)
+	} else if len(h.formattedDates) >= dateCacheLimit {
+		clear(h.formattedDates)
 	}
-	entry := &h.formattedDates[index]
-	if !entry.valid {
+	entry, ok := h.formattedDates[index]
+	if !ok || !entry.valid {
 		raw := h.commits[index].Date
-		entry.short = w.formatDate(raw, key.today)
-		entry.full = w.formatDate(raw, "")
-		entry.valid = true
+		entry = cachedDates{
+			short: w.formatDate(raw, key.today),
+			full:  w.formatDate(raw, ""),
+			valid: true,
+		}
+		h.formattedDates[index] = entry
 	}
 	return entry.short, entry.full
 }
@@ -379,16 +405,16 @@ func (h *historyPage) cachedBadge(w *workspace, index int, refs string) referenc
 		navReady:      w.nav.ready,
 		upstreams:     len(w.nav.data.refs.Upstreams),
 	}
-	if h.badgeGroupKey != key || len(h.badges) != len(h.commits) {
+	if h.badgeGroupKey != key || h.badges == nil {
 		h.badgeGroupKey = key
-		h.badges = make([]referenceBadge, len(h.commits))
-		h.badgeValid = make([]bool, len(h.commits))
+		h.badges = make(map[int]referenceBadge, 64)
 	}
-	if !h.badgeValid[index] {
-		h.badges[index] = w.badge(refs)
-		h.badgeValid[index] = true
+	if b, ok := h.badges[index]; ok {
+		return b
 	}
-	return h.badges[index]
+	b := w.badge(refs)
+	h.badges[index] = b
+	return b
 }
 
 func (h *historyPage) historyList(w *workspace, width float32) {
@@ -428,6 +454,8 @@ func (h *historyPage) historyList(w *workspace, width float32) {
 	h.first = min(h.first, h.lanes-count)
 	if h.search.open {
 		h.searchField(w)
+	} else if h.search.bodyLoad != nil || len(h.search.bodyIDs) > 0 || len(h.search.matchedSet) > 0 {
+		h.search.clearBody()
 	}
 	h.header(w, columns, width)
 	w.commit.pendingRow(w, h, columns)
