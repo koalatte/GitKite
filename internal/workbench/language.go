@@ -187,7 +187,6 @@ var englishText = map[string]string{
 	"提交历史":                    "Commit history",
 	"回到顶部":                    "Back to top",
 	"Esc  返回历史":               "Esc  Back to history",
-	"轨道 %d–%d / %d":           "Lanes %d–%d / %d",
 	"仓库":                      "Repositories",
 	"打开本地仓库":                  "Open local repository",
 	"克隆仓库":                    "Clone repository",

@@ -725,6 +725,13 @@ func TestHistoryBackToTop(t *testing.T) {
 	}
 }
 
+func checkLanes(t *testing.T, h *historyPage, first, last, total int) {
+	t.Helper()
+	if h.first+1 != first || h.first+h.count != last || h.lanes != total {
+		t.Fatalf("visible lanes %d–%d / %d, want %d–%d / %d", h.first+1, h.first+h.count, h.lanes, first, last, total)
+	}
+}
+
 func TestWideGraphKeepsCommitColumnsVisible(t *testing.T) {
 	// Each branch tip reserves a lane until its parent is loaded.
 	commits := make([]history.Commit, 90)
@@ -737,7 +744,8 @@ func TestWideGraphKeepsCommitColumnsVisible(t *testing.T) {
 	w := newWorkspace("", "test", "")
 	w.current.path = "wide"
 	w.columns.showAuthor, w.columns.showDate = true, true
-	w.history = w.historyView(commits, func(context.Context, string, string) (history.Detail, error) { return history.Detail{}, nil })
+	h := w.newHistoryPage(commits, func(context.Context, string, string) (history.Detail, error) { return history.Detail{}, nil })
+	w.history = func() { h.view(w) }
 	s := openSession(t, w)
 	height := 660
 	checkWidth := func(width int, want ...string) {
@@ -773,7 +781,13 @@ func TestWideGraphKeepsCommitColumnsVisible(t *testing.T) {
 	checkWidth(1440, "summary 1", "summary 21", "A. Developer", "2026-01-10")
 	height = 660
 	w.columns.showAuthor, w.columns.showDate = false, false
-	checkWidth(1440, "summary 1", "summary 14", "轨道 1–13 / 90")
+	checkWidth(1440, "summary 1", "summary 14")
+	checkLanes(t, h, 1, 13, 90)
+	for _, label := range s.Snapshot().Labels {
+		if strings.HasPrefix(label.Value, "轨道 ") {
+			t.Fatalf("status bar still shows %q", label.Value)
+		}
+	}
 	for _, name := range []string{"左移", "右移"} {
 		if _, err := s.Locate(name); err == nil {
 			t.Fatalf("obsolete button %s", name)
@@ -790,12 +804,12 @@ func TestWideGraphKeepsCommitColumnsVisible(t *testing.T) {
 	if err := s.Click(bar.Bounds.X+bar.Bounds.Width-2, bar.Bounds.Y+4); err != nil {
 		t.Fatal(err)
 	}
-	waitLabel(t, s, "轨道 14–26 / 90")
+	checkLanes(t, h, 14, 26, 90)
 	if err := s.ClickLabel("summary 1"); err != nil {
 		t.Fatal(err)
 	}
 	waitLabel(t, s, "tip-1")
-	waitLabel(t, s, "轨道 2–14 / 90")
+	checkLanes(t, h, 2, 14, 90)
 	if err := s.Scroll(gfx.ScrollEvent{X: 410, Y: 220, DeltaY: 38 * rowHeight, Precise: true}); err != nil {
 		t.Fatal(err)
 	}
@@ -804,8 +818,9 @@ func TestWideGraphKeepsCommitColumnsVisible(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitLabel(t, s, "tip-40")
-	waitLabel(t, s, "轨道 29–41 / 90")
-	checkWidth(540, "summary 40", "tip-40", "轨道 33–41 / 90")
+	checkLanes(t, h, 29, 41, 90)
+	checkWidth(540, "summary 40", "tip-40")
+	checkLanes(t, h, 33, 41, 90)
 	bar, err = s.Locate("提交图水平滚动条")
 	if err != nil {
 		t.Fatal(err)
@@ -815,11 +830,11 @@ func TestWideGraphKeepsCommitColumnsVisible(t *testing.T) {
 	if err := s.Click(b.X+2, b.Y+4); err != nil {
 		t.Fatal(err)
 	}
-	waitLabel(t, s, "轨道 24–32 / 90")
+	checkLanes(t, h, 24, 32, 90)
 	if err := s.Click(b.X+2, b.Y+4); err != nil {
 		t.Fatal(err)
 	}
-	waitLabel(t, s, "轨道 15–23 / 90")
+	checkLanes(t, h, 15, 23, 90)
 	if err := s.Press(b.X+40, b.Y+4); err != nil {
 		t.Fatal(err)
 	}
@@ -829,7 +844,7 @@ func TestWideGraphKeepsCommitColumnsVisible(t *testing.T) {
 	if err := s.Release(b.X, b.Y+4); err != nil {
 		t.Fatal(err)
 	}
-	waitLabel(t, s, "轨道 1–9 / 90")
+	checkLanes(t, h, 1, 9, 90)
 }
 
 func waitBranch(t *testing.T, s *headless.Session, want string) {

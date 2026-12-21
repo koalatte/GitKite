@@ -225,7 +225,8 @@ func TestColumnDrag(t *testing.T) {
 	for i := range rows {
 		rows[i] = history.Commit{ID: fmt.Sprint(i), Parents: []string{fmt.Sprint(i + 100)}, Subject: fmt.Sprintf("row %03d", i), Author: "Ada", Date: "2025-01-02 03:04", Refs: "origin/test"}
 	}
-	w.history = w.historyView(rows, func(context.Context, string, string) (history.Detail, error) { return history.Detail{}, nil })
+	h := w.newHistoryPage(rows, func(context.Context, string, string) (history.Detail, error) { return history.Detail{}, nil })
+	w.history = func() { h.view(w) }
 	s := openSession(t, w)
 	if err := s.Resize(1900, 900); err != nil {
 		t.Fatal(err)
@@ -250,7 +251,7 @@ func TestColumnDrag(t *testing.T) {
 			t.Fatalf("%s %v -> %v (%v)", label, grip.Bounds, next.Bounds, err)
 		}
 	}
-	waitLabel(t, s, "轨道 1–15 / 100")
+	checkLanes(t, h, 1, 15, 100)
 	divider, err := s.Locate("调整时间列宽")
 	if err != nil {
 		t.Fatal(err)
@@ -278,7 +279,7 @@ func TestColumnDrag(t *testing.T) {
 	if err := s.DoubleClickLabel("调整提交图列宽"); err != nil {
 		t.Fatal(err)
 	}
-	waitLabel(t, s, "轨道 1–13 / 100")
+	checkLanes(t, h, 1, 13, 100)
 	if w.columns.preferred.graph != 0 || w.columns.preferred.refs != widths.refs {
 		t.Fatal("unexpected reset")
 	}

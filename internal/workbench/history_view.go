@@ -37,6 +37,11 @@ type historyPage struct {
 }
 
 func (w *workspace) historyView(commits []history.Commit, read detailReader) func() {
+	h := w.newHistoryPage(commits, read)
+	return func() { h.view(w) }
+}
+
+func (w *workspace) newHistoryPage(commits []history.Commit, read detailReader) *historyPage {
 	h := &historyPage{
 		trail:    []string{commits[0].ID},
 		action:   newActionDialog(),
@@ -51,7 +56,7 @@ func (w *workspace) historyView(commits []history.Commit, read detailReader) fun
 		h.paging.count = ui.NewEffectKeyed(countHistory)
 	}
 	h.list.Label = func(i int) string { return h.commits[i].Subject }
-	return func() { h.view(w) }
+	return h
 }
 
 func (h *historyPage) appendCommits(commits []history.Commit, avatars *avatarBook) {
@@ -500,8 +505,6 @@ func (h *historyPage) statusbar(w *workspace) {
 		}
 		if h.diff.key.id != "" {
 			ui.Text(w.tr("Esc  返回历史")).Muted().FontSize(scaled(12))
-		} else if !w.columns.hideGraph && h.count < h.lanes {
-			ui.Text(fmt.Sprintf(w.tr("轨道 %d–%d / %d"), h.first+1, h.first+h.count, h.lanes)).FontSize(scaled(12)).Muted()
 		}
 	})
 }
