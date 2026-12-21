@@ -46,6 +46,9 @@ func TestDiffControls(t *testing.T) {
 		t.Fatal("expected aligned replacement")
 	}
 	clickLabel(t, s, "单栏对比")
+	if len(h.diff.lines) == 0 || len(h.diff.source) <= 5 || h.diff.lines[0] != &h.diff.source[5] {
+		t.Fatal("unified view should share the parsed context line")
+	}
 	if y("-old") >= y("+new") {
 		t.Fatal("expected unified order")
 	}
@@ -168,5 +171,13 @@ func TestFullDiffNavigation(t *testing.T) {
 	}
 	waitLabel(t, s, "line 151")
 	clickLabel(t, s, "上一处变更")
+	waitLabel(t, s, "+first edit")
+	if err := s.Keys("escape"); err != nil {
+		t.Fatal(err)
+	}
+	if d := w.diff; d.source != nil || d.load != nil || d.lines != nil || d.pairs != nil || !d.key.options.Full || d.mode != unifiedDiff {
+		t.Fatal("closing should release the patch and keep preview options")
+	}
+	clickLabel(t, s, "long.txt")
 	waitLabel(t, s, "+first edit")
 }

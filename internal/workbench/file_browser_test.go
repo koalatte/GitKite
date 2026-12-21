@@ -123,6 +123,9 @@ func TestFileBrowser(t *testing.T) {
 	waitLabel(t, s, "historical text")
 	waitLabel(t, s, "+plain")
 	clickLabel(t, s, "返回历史")
+	if w.diff.source != nil || w.diff.key.file.ObjectID != "" {
+		t.Fatal("closed snapshot retained file content")
+	}
 	clickLabel(t, s, "搜索变更文件")
 	if err := s.Type("historical"); err != nil {
 		t.Fatal(err)

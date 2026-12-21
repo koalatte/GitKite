@@ -159,6 +159,12 @@ func TestToolbarSelectors(t *testing.T) {
 	if w.current.path != repo || len(w.tabs) != 2 || len(w.recent) != 0 || w.nav.browsing != "远端分支origin/topic" {
 		t.Fatalf("return to %q: %d tabs, browsing %q", w.current.path, len(w.tabs), w.nav.browsing)
 	}
+	closed := w.projectTab
+	clickLabel(t, s, "关闭 "+filepath.Base(repo))
+	waitBranch(t, s, "trunk")
+	if closed.history != nil || closed.diff != nil || closed.nav.ready || closed.commit.state != nil {
+		t.Fatal("closed tab retained repository data")
+	}
 }
 
 func TestSwitchBranchMenu(t *testing.T) {

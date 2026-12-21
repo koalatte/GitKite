@@ -71,6 +71,8 @@ func (p *detailPanel) searchedFiles(w *workspace, source *changeTree, all bool) 
 	}
 	query := strings.TrimSpace(s.query)
 	if query == "" {
+		s.results, s.err, s.ready = nil, nil, false
+		s.key = contentRequest{sequence: s.key.sequence}
 		return source
 	}
 	if s.key.query != query || s.key.id != p.key.id || s.key.base != p.key.base || s.key.all != all {

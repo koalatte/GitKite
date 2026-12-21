@@ -23,6 +23,7 @@ type diffRequest struct {
 }
 
 type diffView struct {
+	reclaim         func()
 	recenter        bool
 	mini            diffMinimap
 	hideMap         bool
@@ -36,7 +37,7 @@ type diffView struct {
 	measuredScale   int
 	key             diffRequest
 	load            *ui.EffectState[history.Patch, diffRequest]
-	lines           []patchLine
+	lines           []*patchLine
 	pairs           []patchPair
 	truncated       bool
 	binary          bool
@@ -45,7 +46,11 @@ type diffView struct {
 }
 
 func newDiffView() *diffView {
-	return &diffView{load: ui.NewEffectKeyed(func(ctx context.Context, key diffRequest) (history.Patch, error) {
+	return &diffView{}
+}
+
+func newPatchLoader() *ui.EffectState[history.Patch, diffRequest] {
+	return ui.NewEffectKeyed(func(ctx context.Context, key diffRequest) (history.Patch, error) {
 		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
 		if key.work != nil {
@@ -55,7 +60,7 @@ func newDiffView() *diffView {
 			return history.ReadSnapshotFile(ctx, key.repo, key.file)
 		}
 		return key.options.Read(ctx, key.repo, key.base, key.id, key.file)
-	})}
+	})
 }
 
 func (h *historyPage) openDiff(id string, file history.Change) {
@@ -65,10 +70,15 @@ func (h *historyPage) openDiff(id string, file history.Change) {
 		d.key.base = h.comparison.base
 	}
 	d.current = 0
-	d.request()
+	d.resetContent()
 }
 
-func (d *diffView) request() {
+func (d *diffView) resetContent() {
+	// Small previews can wait for normal GC. Large layouts also warrant
+	// returning idle heap pages after a file switch or close.
+	if d.reclaim != nil && len(d.source) >= 8192 {
+		d.reclaim()
+	}
 	d.recenter = false
 	d.lines, d.err, d.truncated, d.binary = nil, nil, false, false
 	d.source, d.changes = nil, nil
@@ -81,12 +91,16 @@ func (d *diffView) request() {
 }
 
 func (h *historyPage) closeDiff() {
-	if h.diff.key.id == "" {
+	d := h.diff
+	if d.key.id == "" {
 		return
 	}
-	h.diff.key.id = ""
+	// The effect also holds its last request, including the worktree snapshot.
+	d.load = nil
+	d.key = diffRequest{seq: d.key.seq, options: d.key.options}
+	d.current = 0
+	d.resetContent()
 	h.scroll.activation = 0
-	ui.CurrentFrame().RequestRelayout()
 }
 
 type patchLine struct {
@@ -107,7 +121,7 @@ const (
 func (d *diffView) display(mode diffMode) {
 	d.mini = diffMinimap{}
 	d.displayed = mode
-	d.lines = []patchLine{}
+	d.lines = nil
 	d.pairs = nil
 	d.changes = nil
 	changed := false
@@ -127,8 +141,9 @@ func (d *diffView) display(mode diffMode) {
 			changed = edit
 		}
 	} else {
-		d.lines = make([]patchLine, 0, len(d.source))
-		for _, line := range d.source {
+		d.lines = make([]*patchLine, 0, len(d.source))
+		for i := range d.source {
+			line := &d.source[i]
 			edit := (line.old == 0) != (line.new == 0)
 			if edit && !changed {
 				d.changes = append(d.changes, len(d.lines))
@@ -189,7 +204,7 @@ func (d *diffView) controls(w *workspace, width float32, mode diffMode) {
 		if button.Clicked() && full != d.key.options.Full {
 			d.key.options.Full = full
 			d.key.seq++
-			d.request()
+			d.resetContent()
 		}
 	}
 	spaceLabel := w.tr("显示空白字符")
@@ -235,7 +250,7 @@ func (d *diffView) controls(w *workspace, width float32, mode diffMode) {
 }
 
 func patchLines(text string) []patchLine {
-	var lines []patchLine
+	lines := make([]patchLine, 0, strings.Count(text, "\n")+1)
 	var oldLine, newLine int
 	inHunk := false
 	for raw := range strings.Lines(text) {
@@ -276,7 +291,7 @@ func patchLines(text string) []patchLine {
 type patchPair struct{ left, right *patchLine }
 
 func alignPatch(lines []patchLine) []patchPair {
-	var pairs []patchPair
+	pairs := make([]patchPair, 0, len(lines))
 	for i := 0; i < len(lines); {
 		line := &lines[i]
 		if (line.old == 0) == (line.new == 0) {
@@ -325,6 +340,9 @@ func (h *historyPage) diffContent(w *workspace, width float32) {
 			h.closeDiff()
 		}
 	})
+	if d.key.id == "" {
+		return
+	}
 	from := w.tr("空树")
 	if len(c.Parents) > 0 {
 		from = c.Parents[0][:min(8, len(c.Parents[0]))]
@@ -342,7 +360,7 @@ func (h *historyPage) diffContent(w *workspace, width float32) {
 			mode = splitDiff
 		}
 	}
-	if d.source != nil && mode != d.displayed {
+	if !snapshot && d.source != nil && mode != d.displayed {
 		d.display(mode)
 	}
 	ui.Row().PadX(8).Height(34).Shrink(0).Gap(4).Background(paintColors().panelBG).Items(ui.Center).Children(func() {
@@ -370,17 +388,20 @@ func (h *historyPage) diffContent(w *workspace, width float32) {
 		ui.Text(w.tr("二进制文件，无法显示文本差异")).Pad(16).Muted()
 		return
 	}
-	if d.lines == nil && d.err == nil && !d.binary {
+	if d.source == nil && d.err == nil && !d.binary {
+		if d.load == nil {
+			d.load = newPatchLoader()
+		}
 		ui.Effect(d.load, d.key)
 		if patch, err, ok := d.load.Take(); ok {
 			d.err = err
 			d.binary = patch.Binary
 			if err == nil && !d.binary {
 				if snapshot {
-					d.lines = []patchLine{}
+					d.source = make([]patchLine, 0, strings.Count(patch.Text, "\n")+1)
 					for line := range strings.Lines(patch.Text) {
 						text := strings.ReplaceAll(strings.TrimRight(line, "\r\n"), "\t", "    ")
-						d.lines = append(d.lines, patchLine{text: text, new: len(d.lines) + 1})
+						d.source = append(d.source, patchLine{text: text, new: len(d.source) + 1})
 					}
 				} else {
 					d.source = patchLines(patch.Text)
@@ -409,23 +430,19 @@ func (h *historyPage) diffContent(w *workspace, width float32) {
 			ui.Text(label).Muted().OverflowTooltip(w.errorText(d.err))
 			if ui.Button(w.tr("重试")).Outline().Clicked() {
 				d.key.seq++
-				d.request()
+				d.resetContent()
 			}
 		})
 		return
 	}
-	if d.lines == nil {
+	if d.source == nil {
 		ui.Text(w.tr("正在读取预览…")).Pad(12).Muted()
 		return
 	}
 	if d.measuredScale != w.prefs.Scale {
 		d.measuredScale = w.prefs.Scale
 		d.lineWidth = 0
-		measure := d.lines
-		if !snapshot {
-			measure = d.source
-		}
-		for _, line := range measure {
+		for _, line := range d.source {
 			if line.old == 0 && line.new == 0 {
 				continue
 			}
@@ -433,7 +450,14 @@ func (h *historyPage) diffContent(w *workspace, width float32) {
 			d.lineWidth = max(d.lineWidth, ui.CurrentFrame().Surface.TextWidthStyle(text, gfx.TextStyle{Size: scaled(12), Mono: true})+6)
 		}
 	}
-	if len(d.lines) == 0 && len(d.pairs) == 0 {
+	split := !snapshot && mode == splitDiff
+	n := len(d.lines)
+	if snapshot {
+		n = len(d.source)
+	} else if split {
+		n = len(d.pairs)
+	}
+	if n == 0 {
 		text := w.tr("空文件")
 		if !snapshot {
 			text = w.tr("没有文本行变更")
@@ -443,11 +467,6 @@ func (h *historyPage) diffContent(w *workspace, width float32) {
 		}
 		ui.Text(text).Pad(16).Muted()
 		return
-	}
-	split := !snapshot && mode == splitDiff
-	n := len(d.lines)
-	if split {
-		n = len(d.pairs)
 	}
 	mapWidth := float32(0)
 	if !d.hideMap && !snapshot {
@@ -473,7 +492,7 @@ func (d *diffView) renderRows(w *workspace, n int, width float32, split, snapsho
 		if snapshot {
 			ui.Text(lineNumber(row.Index + 1)).Mono().Width(48).FontSize(scaled(11)).TextEnd().Muted()
 			ui.Column().Width(10)
-			text := d.lines[row.Index].text
+			text := d.source[row.Index].text
 			if d.key.file.Gitlink {
 				text = w.tr("子模块提交 ") + d.key.file.ObjectID
 			}
@@ -481,7 +500,7 @@ func (d *diffView) renderRows(w *workspace, n int, width float32, split, snapsho
 			return
 		}
 		if !split {
-			d.patchCell(&d.lines[row.Index], false, false)
+			d.patchCell(d.lines[row.Index], false, false)
 			return
 		}
 		pair := d.pairs[row.Index]

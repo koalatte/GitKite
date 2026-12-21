@@ -43,6 +43,9 @@ func TestCommitPanel(t *testing.T) {
 	clickLabel(t, s, "已暂存 note.txt")
 	waitLabel(t, s, "+stage me")
 	clickLabel(t, s, "返回历史")
+	if w.diff.key.work != nil || w.diff.source != nil {
+		t.Fatal("closed diff retained the worktree or patch")
+	}
 	clickLabel(t, s, "提交摘要")
 	if err := s.Type("change notes"); err != nil {
 		t.Fatal(err)

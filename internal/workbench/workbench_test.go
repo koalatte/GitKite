@@ -160,6 +160,9 @@ func TestFileDiffReturnsToHistory(t *testing.T) {
 	waitLabel(t, s, "+real change")
 	clickLabel(t, s, "返回历史")
 	waitLabel(t, s, "row 41")
+	if d := w.diff; d.source != nil || d.lines != nil || d.pairs != nil || d.changes != nil || d.mini.strips != nil || d.key.file.Path != "" {
+		t.Fatal("closed diff still retains file content or layout")
+	}
 	restored, err := s.Locate("row 41")
 	if err != nil || restored.Bounds.Y != before.Bounds.Y {
 		t.Fatalf("tab lost scroll: %v %v", restored, err)

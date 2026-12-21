@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"time"
@@ -32,6 +33,7 @@ type folderRequest struct {
 }
 
 type workspace struct {
+	reclaim      *time.Timer
 	settingsOpen bool
 	section      string
 	prefs        preferences
@@ -274,6 +276,23 @@ func (w *workspace) newTab() {
 	w.activate(tab)
 }
 
+// Coalesce bursts of closes and let the next frame replace the old draw callbacks.
+func (w *workspace) reclaimMemory() {
+	if w.reclaim == nil {
+		w.reclaim = time.AfterFunc(time.Second, debug.FreeOSMemory)
+	} else {
+		w.reclaim.Reset(time.Second)
+	}
+}
+
+func (w *workspace) releaseTab(tab *projectTab) {
+	// The last frame's menu and list callbacks can outlive the tab.
+	if tab.history != nil || tab.diff != nil {
+		w.reclaimMemory()
+	}
+	*tab = projectTab{}
+}
+
 func (w *workspace) closeTab(tab *projectTab) {
 	i := slices.Index(w.tabs, tab)
 	if i < 0 {
@@ -291,6 +310,7 @@ func (w *workspace) closeTab(tab *projectTab) {
 	if tab.inSession() && !saved {
 		w.saveSession()
 	}
+	w.releaseTab(tab)
 }
 
 func (w *workspace) closeOtherTabs(tab *projectTab) {
@@ -299,8 +319,9 @@ func (w *workspace) closeOtherTabs(tab *projectTab) {
 	}
 	hadPersisted := false
 	for _, other := range w.tabs {
-		if other != tab && other.inSession() {
-			hadPersisted = true
+		if other != tab {
+			hadPersisted = hadPersisted || other.inSession()
+			w.releaseTab(other)
 		}
 	}
 	saved := w.projectTab != tab && tab.inSession()

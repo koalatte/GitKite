@@ -36,6 +36,7 @@
 
 | 编号 | 交付范围 | 验证结果与证据 |
 | --- | --- | --- |
+| GK-052 | [NFR-001](../quality/performance.md#gk-052-关闭预览与仓库标签) 关闭差异和项目标签释放大对象，复用解析行，合并后台回收。依赖 GK-008、GK-018 | TestFileDiffReturnsToHistory、TestFullDiffNavigation、TestDiffRejectsStaleResults、TestFileBrowser、TestRestoreSessionTabsAndLazyLoad 及相关竞态检测通过。Windows 直接关闭带 12 万行预览的标签，私有工作集从 81.53 降至 62.08 MiB。 |
 | GK-051 | [FR-001–003](../product/workbench.md) 仓库选择器切换打开的标签，合并引用展开与折叠，默认显示作者、时间，收紧时间列右侧空白。依赖 GK-035、GK-049 | TestToolbarSelectors、TestSidebarGroupActions、TestHistoryColumnDefaults、TestHistoryColumnMenu、TestHistoryDateUsesSearchSpace、TestColumnDrag、完整检查和 Windows 开发构建通过。106 DPI、1236 × 817 像素核对标签切换、按钮状态及英文日期。 |
 | GK-050 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) 鼠标侧键与[快捷栏](../product/workbench.md#原生仓库页--历史与快捷操作)共用当前标签的提交访问记录，隐藏按钮后仍可前进后退，到达首尾时保留选择。依赖 GK-021 | TestMouseHistoryNavigation、TestQuickBarSettings 连续三轮通过，覆盖隐藏按钮、弹窗、写入、切换标签和后退后另选提交。完整检查及 Windows 开发构建通过。1236 × 817 像素、106 DPI，向窗口发送 XBUTTON1、XBUTTON2 消息，选中行和详情依次显示 cc56adab、87ea945c、cc56adab。 |
 | GK-049 | [FR-001、002](../product/workbench.md#原生设置) 齿轮入口和分类设置，覆盖外观、布局、日期、环境、分支、头像、差异与快捷栏。依赖 GK-048 | TestSettingsPages、TestPreferenceSaveFailure、TestGroupedBranchBadge、TestAvatarProviderIsolation 通过。Windows 106 DPI 实测 1236 × 817、597 × 564，核对深浅主题、120% 文字缩放、窄窗滚动和重启恢复。 |

@@ -100,6 +100,7 @@ func (p preferences) applyDefaults(tab *projectTab) {
 
 func (w *workspace) newDiff() *diffView {
 	d := newDiffView()
+	d.reclaim = w.reclaimMemory
 	w.projectTab.diff = d
 	d.mode, d.whitespace, d.hideMap = w.prefs.DiffMode, w.prefs.Whitespace, w.prefs.HideMap
 	return d

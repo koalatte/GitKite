@@ -100,7 +100,11 @@ func TestRestoreSessionTabsAndLazyLoad(t *testing.T) {
 	}
 
 	// 关闭最后一个仓库标签后应保存空会话，重启停留在主页而不是回退 recent.json。
+	other := restored.tabs[1]
 	restored.closeOtherTabs(restored.tabs[0])
+	if other.history != nil || other.diff != nil || restored.history == nil {
+		t.Fatal("close others should only release inactive repositories")
+	}
 	raw, err = os.ReadFile(sessionPath)
 	if err != nil {
 		t.Fatal(err)

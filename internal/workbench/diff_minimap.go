@@ -55,7 +55,7 @@ func (d *diffView) minimap(w *workspace, rows int, width float32) {
 					strip.include(d.pairs[i].left)
 					strip.include(d.pairs[i].right)
 				} else {
-					strip.include(&d.lines[i])
+					strip.include(d.lines[i])
 				}
 			}
 		}

@@ -76,7 +76,8 @@ func (p *detailPanel) view(w *workspace, h *historyPage, stacked bool) {
 		p.previewWidth, p.previewClipped = 0, false
 		p.showMetadata = false
 		p.data, p.err = history.Detail{}, nil
-		p.files, p.allTree, p.snapshotErr = nil, nil, nil
+		p.files, p.allTree, p.snapshot, p.snapshotErr = nil, nil, nil, nil
+		p.search.results = nil
 		p.search.key.id = ""
 	}
 	if !p.ready {
