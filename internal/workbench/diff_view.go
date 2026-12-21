@@ -49,16 +49,28 @@ type diffView struct {
 	leftView           textview.View
 	rightView          textview.View
 	unifiedView        textview.View
+	leftGutter         diffGutter
+	rightGutter        diffGutter
+	unifiedGutter      diffGutter
 	leftSel, rightSel  textview.Selection
+	unifiedSel         textview.Selection
+	activeLine         int
+	splitRatio         float32
+	splitDrag          diffSplitHandle
+	syncScroll         bool
+	leftScrollX        float32
+	rightScrollX       float32
 	scrollOffset       float32
 	viewportHeight     float32
 	scrollTarget       int
 	rowCount           int
 	hBar               diffHScrollbar
+	leftHBar           diffHScrollbar
+	rightHBar          diffHScrollbar
 }
 
 func newDiffView() *diffView {
-	return &diffView{scrollTarget: -1}
+	return &diffView{scrollTarget: -1, activeLine: -1, splitRatio: 0.5, syncScroll: true}
 }
 
 func newPatchLoader() *ui.EffectState[history.Patch, diffRequest] {
@@ -98,9 +110,12 @@ func (d *diffView) resetContent() {
 	d.blame = diffBlame{}
 	d.pairs = nil
 	d.leftView, d.rightView, d.unifiedView = textview.View{}, textview.View{}, textview.View{}
-	d.leftSel, d.rightSel = textview.Selection{}, textview.Selection{}
+	d.leftGutter, d.rightGutter, d.unifiedGutter = diffGutter{}, diffGutter{}, diffGutter{}
+	d.leftSel, d.rightSel, d.unifiedSel = textview.Selection{}, textview.Selection{}, textview.Selection{}
+	d.activeLine = -1
+	d.leftScrollX, d.rightScrollX = 0, 0
 	d.scrollOffset, d.viewportHeight, d.scrollTarget, d.rowCount = 0, 0, -1, 0
-	d.hBar = diffHScrollbar{}
+	d.hBar, d.leftHBar, d.rightHBar = diffHScrollbar{}, diffHScrollbar{}, diffHScrollbar{}
 	d.scroll = scrollPosition{}
 	d.lineWidth, d.measuredScale, d.measuredWhitespace = 0, 0, false
 	ui.CurrentFrame().RequestRelayout()
@@ -173,12 +188,15 @@ func (d *diffView) display(mode diffMode) {
 	d.leftView.Selection.Clear()
 	d.rightView.Selection.Clear()
 	d.unifiedView.Selection.Clear()
-	d.leftSel, d.rightSel = textview.Selection{}, textview.Selection{}
+	d.leftSel, d.rightSel, d.unifiedSel = textview.Selection{}, textview.Selection{}, textview.Selection{}
 	if d.current >= len(d.changes) {
 		d.current = 0
 	}
 	if len(d.changes) > 0 {
+		d.activeLine = d.changes[d.current]
 		d.scrollTo(d.changes[d.current])
+	} else {
+		d.activeLine = -1
 	}
 }
 
@@ -279,6 +297,7 @@ func (d *diffView) controls(w *workspace, width float32, mode diffMode) {
 			step = -1
 		}
 		d.current = (d.current + n + step) % n
+		d.activeLine = d.changes[d.current]
 		d.scrollTo(d.changes[d.current])
 		ui.CurrentFrame().RequestRelayout()
 	}
@@ -569,38 +588,86 @@ func (d *diffView) renderRows(w *workspace, n int, width float32, split, snapsho
 	}
 	first := max(0, int(d.scrollOffset/diffRowHeight))
 	last := min(n-1, int((d.scrollOffset+viewport)/diffRowHeight))
-	if split {
-		d.syncSplitSelection()
-	}
-	codeWidth := width - d.gutterWidth(snapshot, !split && !snapshot) - 16
-	if split {
-		codeWidth = (width-10)/2 - d.gutterWidth(false, false) - 7
-	}
-	codeWidth = max(40, codeWidth)
-	d.scroll.x = min(d.scroll.x, max(0, d.lineWidth+12-codeWidth))
-	area.Children(func() {
-		ui.Row().FillWidth().Height(totalHeight).PadRight(10).Children(func() {
-			if !split {
+	d.syncSplitSelection(split)
+	gutterExtra := diffGutterPadL + diffGutterPadR + 1
+	contentWidth := d.lineWidth + 2*diffCodePadX
+	if !split {
+		codeWidth := max(40, width-d.gutterWidth(snapshot, !snapshot)-gutterExtra-10)
+		d.scroll.x = min(d.scroll.x, max(0, contentWidth-codeWidth))
+		area.Children(func() {
+			ui.Row().FillWidth().Height(totalHeight).PadRight(10).Children(func() {
 				side := diffUnified
 				if snapshot {
 					side = diffSnapshot
 				}
-				d.gutterColumn(w, first, last, side, !snapshot)
-				d.codePane(w, &d.unifiedView, side, w.tr("文件差异"), codeWidth)
-				return
-			}
-			ui.Row().Width(0).Grow(1).FillHeight().Children(func() {
-				d.gutterColumn(w, first, last, diffLeft, true)
-				d.codePane(w, &d.leftView, diffLeft, w.tr("旧版本"), codeWidth)
+				d.gutterColumn(w, &d.unifiedGutter, first, last, side)
+				d.codePane(w, &d.unifiedView, side, w.tr("文件差异"), codeWidth, d.scroll.x, first, last)
 			})
-			ui.Column().Size(1, totalHeight).Shrink(0).Background(paintColors().rule)
-			ui.Row().Width(0).Grow(1).FillHeight().Children(func() {
-				d.gutterColumn(w, first, last, diffRight, false)
-				d.codePane(w, &d.rightView, diffRight, w.tr("新版本"), codeWidth)
+		})
+		d.hBar.view(w.tr("文件差异")+w.tr("水平滚动条"), width, contentWidth, codeWidth, &d.scroll.x)
+		return
+	}
+	if d.splitRatio <= 0 {
+		d.splitRatio = 0.5
+	}
+	splitSpan := max(2*minDiffPaneWidth, width-10-diffSplitWidth)
+	minRatio := float32(0.2)
+	if splitSpan > 2*minDiffPaneWidth {
+		minRatio = max(minRatio, minDiffPaneWidth/splitSpan)
+	}
+	ratio := max(minRatio, min(1-minRatio, d.splitRatio))
+	leftTotal := splitSpan * ratio
+	rightTotal := splitSpan - leftTotal
+	leftGutterW := d.gutterWidth(false, false) + gutterExtra
+	rightGutterW := leftGutterW
+	leftCodeWidth := max(40, leftTotal-leftGutterW)
+	rightCodeWidth := max(40, rightTotal-rightGutterW)
+	leftScrollX, rightScrollX := d.scroll.x, d.scroll.x
+	if d.syncScroll {
+		maxSync := max(0, contentWidth-min(leftCodeWidth, rightCodeWidth))
+		d.scroll.x = min(d.scroll.x, maxSync)
+		leftScrollX, rightScrollX = d.scroll.x, d.scroll.x
+	} else {
+		d.leftScrollX = min(d.leftScrollX, max(0, contentWidth-leftCodeWidth))
+		d.rightScrollX = min(d.rightScrollX, max(0, contentWidth-rightCodeWidth))
+		leftScrollX, rightScrollX = d.leftScrollX, d.rightScrollX
+	}
+	area.Children(func() {
+		ui.Row().FillWidth().Height(totalHeight).PadRight(10).Children(func() {
+			ui.Row().Width(leftTotal).Shrink(0).FillHeight().Children(func() {
+				d.gutterColumn(w, &d.leftGutter, first, last, diffLeft)
+				d.codePane(w, &d.leftView, diffLeft, w.tr("旧版本"), leftCodeWidth, leftScrollX, first, last)
+			})
+			d.splitDrag.view(w.tr("调整对比分隔宽度"), splitSpan, totalHeight, &d.splitRatio)
+			ui.Row().Width(rightTotal).Shrink(0).FillHeight().Children(func() {
+				d.gutterColumn(w, &d.rightGutter, first, last, diffRight)
+				d.codePane(w, &d.rightView, diffRight, w.tr("新版本"), rightCodeWidth, rightScrollX, first, last)
 			})
 		})
 	})
-	d.hBar.view(w.tr("文件差异")+w.tr("水平滚动条"), width, d.lineWidth+12, codeWidth, &d.scroll.x)
+	wasSync := d.syncScroll
+	ui.Row().Width(width).Height(24).Shrink(0).PadX(6).Gap(8).Items(ui.Center).Background(paintColors().panelBG).Children(func() {
+		ui.Row().Width(0).Grow(1).FillHeight().Items(ui.Center).Gap(6).Children(func() {
+			if d.syncScroll {
+				d.hBar.view(w.tr("文件差异")+w.tr("水平滚动条"), max(40, width-112), contentWidth, min(leftCodeWidth, rightCodeWidth), &d.scroll.x)
+			} else {
+				ui.Row().Width(max(40, leftTotal-6)).Shrink(0).FillHeight().Items(ui.Center).Children(func() {
+					d.leftHBar.view(w.tr("旧版本")+w.tr("水平滚动条"), max(40, leftTotal-6), contentWidth, leftCodeWidth, &d.leftScrollX)
+				})
+				ui.Row().Width(0).Grow(1).FillHeight().Items(ui.Center).Children(func() {
+					d.rightHBar.view(w.tr("新版本")+w.tr("水平滚动条"), max(40, rightTotal-104), contentWidth, rightCodeWidth, &d.rightScrollX)
+				})
+			}
+		})
+		if ui.Checkbox(&d.syncScroll, w.tr("同步横滚")).FontSize(scaled(11)).Shrink(0).Changed() && wasSync != d.syncScroll {
+			if d.syncScroll {
+				d.scroll.x = d.leftScrollX
+			} else {
+				d.leftScrollX, d.rightScrollX = d.scroll.x, d.scroll.x
+			}
+			ui.CurrentFrame().RequestRelayout()
+		}
+	})
 }
 
 func textColumns(s string) int {

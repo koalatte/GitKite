@@ -96,12 +96,14 @@ func (d *diffView) minimap(w *workspace, rows int, width float32) {
 	m.prepare()
 	m.d, m.rows = d, rows
 	ui.Key("差异缩略图")
-	ui.Control(w.tr("差异缩略图"), &m.handlers).Width(width).Shrink(0).FillHeight().MaxHeight(float32(rows) * 5).Background(paintColors().panelBG).Draw(func(dc *ui.DrawContext) {
+	ui.Control(w.tr("差异缩略图"), &m.handlers).Width(width).Shrink(0).FillHeight().MaxHeight(float32(rows) * 10).Background(paintColors().panelBG).Draw(func(dc *ui.DrawContext) {
 		r := dc.Rect
 		m.rect = r
 		if r.Height < 1 || key != d.key {
 			return
 		}
+		border, r := r.CutLeft(1)
+		dc.Canvas.Fill(border, paintColors().rule)
 		size := min(rows, int(r.Height))
 		if len(m.strips) != size {
 			m.strips = make([]miniStrip, size)
@@ -148,8 +150,8 @@ func (d *diffView) minimap(w *workspace, rows int, width float32) {
 			dc.Canvas.Fill(upper, paintColors().blue.WithAlpha(0.65))
 			dc.Canvas.Fill(lower, paintColors().blue.WithAlpha(0.65))
 		}
-		if len(d.changes) > 0 {
-			y := r.Y + float32(d.changes[d.current])*unit
+		if d.activeLine >= 0 && d.activeLine < rows {
+			y := r.Y + float32(d.activeLine)*unit
 			dc.Canvas.Fill(gfx.Rect{X: r.X, Y: min(y, r.Bottom()-2), Width: r.Width, Height: 2}, paintColors().blue)
 		}
 	})

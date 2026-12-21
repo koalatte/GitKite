@@ -187,3 +187,131 @@ func TestSnapshotSelectionAndCopy(t *testing.T) {
 		t.Fatalf("snapshot clipboard got %q", got)
 	}
 }
+
+func TestDiffSplitDragActiveLineAndSyncScroll(t *testing.T) {
+	longLine := strings.Repeat("x", 120)
+	patch := "diff --git a/a.go b/a.go\n@@ -1,3 +1,4 @@\n same\n-old " + longLine + "\n+new " + longLine + "\n+tail\n last\n"
+	w := newWorkspace("", "test", "")
+	w.current.path = "sample"
+	h := &historyPage{repo: "sample", diff: newDiffView(), commits: []history.Commit{{ID: "id"}}}
+	h.diff.load = ui.NewEffectKeyed(func(context.Context, diffRequest) (history.Patch, error) {
+		return history.Patch{Text: patch}, nil
+	})
+	h.diff.key = diffRequest{repo: h.repo, id: "id", file: history.Change{Path: "a.go"}}
+	w.history = func() { h.diffContent(w, 960) }
+	s := openSession(t, w)
+	waitLabel(t, s, "+tail")
+	// Drag center splitter right and double-click to reset.
+	divider, err := s.Locate("调整对比分隔宽度")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cx, cy := divider.Bounds.X+divider.Bounds.Width/2, divider.Bounds.Y+40
+	if err := s.Press(cx, cy); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Move(cx+120, cy); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Release(cx+120, cy); err != nil {
+		t.Fatal(err)
+	}
+	if h.diff.splitRatio <= 0.55 {
+		t.Fatalf("split ratio did not move: %v", h.diff.splitRatio)
+	}
+	divider, err = s.Locate("调整对比分隔宽度")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DoubleClick(divider.Bounds.X+divider.Bounds.Width/2, cy); err != nil {
+		t.Fatal(err)
+	}
+	if h.diff.splitRatio != 0.5 {
+		t.Fatalf("double-click did not reset split ratio: %v", h.diff.splitRatio)
+	}
+	// Clicking another line moves activeLine and the minimap blue indicator.
+	if h.diff.activeLine != 1 {
+		t.Fatalf("initial activeLine got %d, want 1", h.diff.activeLine)
+	}
+	blueBarY := func() float32 {
+		t.Helper()
+		m, err := s.Locate("差异缩略图")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range s.Snapshot().Primitives {
+			if p.Bounds.X == m.Bounds.X+1 && p.Bounds.Width == m.Bounds.Width-1 && p.Bounds.Height == 2 && p.Color == darkColors.blue {
+				return p.Bounds.Y
+			}
+		}
+		t.Fatal("missing minimap blue indicator")
+		return 0
+	}
+	yBefore := blueBarY()
+	p, ok := h.diff.rightView.PointOf(textview.Point{Line: 3, Byte: 2})
+	if !ok {
+		t.Fatal("right line 3 not visible")
+	}
+	if err := s.Click(p.X, p.Y); err != nil {
+		t.Fatal(err)
+	}
+	if h.diff.activeLine != 3 {
+		t.Fatalf("clicking line 3 left activeLine at %d", h.diff.activeLine)
+	}
+	if yAfter := blueBarY(); yAfter <= yBefore {
+		t.Fatalf("minimap indicator did not move down: %v -> %v", yBefore, yAfter)
+	}
+	// Clicking the minimap moves the viewport without dragging activeLine along.
+	m, err := s.Locate("差异缩略图")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Click(m.Bounds.X+m.Bounds.Width/2, m.Bounds.Y+4); err != nil {
+		t.Fatal(err)
+	}
+	if h.diff.activeLine != 3 {
+		t.Fatalf("clicking minimap changed activeLine to %d, want 3", h.diff.activeLine)
+	}
+	// Uncheck sync scroll and verify independent horizontal scrollbars.
+	clickLabel(t, s, "同步横滚")
+	if h.diff.syncScroll {
+		t.Fatal("syncScroll should be unchecked")
+	}
+	leftBar, err := s.Locate("旧版本水平滚动条")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Locate("新版本水平滚动条"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Click(leftBar.Bounds.Right()-10, leftBar.Bounds.Y+leftBar.Bounds.Height/2); err != nil {
+		t.Fatal(err)
+	}
+	if h.diff.leftScrollX <= 0 || h.diff.rightScrollX != 0 {
+		t.Fatalf("expected independent scroll: left=%v right=%v", h.diff.leftScrollX, h.diff.rightScrollX)
+	}
+	clickLabel(t, s, "同步横滚")
+	if !h.diff.syncScroll || h.diff.scroll.x != h.diff.leftScrollX {
+		t.Fatalf("re-enabling sync scroll failed: sync=%t x=%v left=%v", h.diff.syncScroll, h.diff.scroll.x, h.diff.leftScrollX)
+	}
+}
+
+func TestDiffSyntaxHighlight(t *testing.T) {
+	if detectSyntax("web/app/search.tsx") != syntaxSlashComment || detectSyntax("scripts/run.py") != syntaxHashComment {
+		t.Fatal("unexpected syntax detection")
+	}
+	line := `+export const name = "中文"; // note 42`
+	spans := appendSyntaxSpans(nil, line, 1, syntaxSlashComment, syntaxColors(&darkColors))
+	if len(spans) < 4 {
+		t.Fatalf("expected keyword, string, comment spans, got %+v", spans)
+	}
+	for _, sp := range spans {
+		if sp.From < 1 || sp.To > len(line) || sp.From >= sp.To {
+			t.Fatalf("invalid span %+v for %q", sp, line)
+		}
+	}
+	py := appendSyntaxSpans(nil, " # comment", 1, syntaxHashComment, syntaxColors(&lightColors))
+	if len(py) != 1 || py[0].Color != syntaxColors(&lightColors).comment {
+		t.Fatalf("python comment span got %+v", py)
+	}
+}

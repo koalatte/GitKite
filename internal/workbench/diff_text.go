@@ -9,7 +9,98 @@ import (
 	"github.com/vivaui/viva/ui/textview"
 )
 
-const diffRowHeight = float32(24)
+const (
+	diffRowHeight    = float32(24)
+	diffCodePadX     = float32(10)
+	diffGutterPadL   = float32(6)
+	diffGutterPadR   = float32(8)
+	diffSplitWidth   = float32(6)
+	minDiffPaneWidth = float32(140)
+)
+
+type diffSplitHandle struct {
+	dragging     bool
+	startPointer float32
+	startRatio   float32
+	span         float32
+	ratio        *float32
+	handlers     ui.Handlers
+	prepared     bool
+}
+
+func (s *diffSplitHandle) prepare() {
+	if s.prepared {
+		return
+	}
+	s.prepared = true
+	s.handlers = ui.Handlers{
+		Role:   gfx.RoleSlider,
+		Cursor: gfx.PointerCursorResizeHorizontal,
+		Pointer: func(e gfx.PointerEvent) gfx.EventResult {
+			if s.ratio == nil || s.span <= 0 {
+				return gfx.EventResult{}
+			}
+			switch e.Kind {
+			case gfx.PointerDown:
+				if e.Button > gfx.PointerButtonPrimary {
+					return gfx.EventResult{}
+				}
+				if e.ClickCount == 2 {
+					*s.ratio = 0.5
+					s.dragging = false
+					return gfx.EventResult{Handled: true, Repaint: true}
+				}
+				s.dragging = true
+				s.startPointer = e.X
+				s.startRatio = *s.ratio
+				return gfx.EventResult{Handled: true, Repaint: true}
+			case gfx.PointerMove:
+				if !s.dragging {
+					return gfx.EventResult{}
+				}
+				minRatio := float32(0.2)
+				if s.span > 2*minDiffPaneWidth {
+					minRatio = max(minRatio, minDiffPaneWidth/s.span)
+				}
+				maxRatio := 1 - minRatio
+				next := max(minRatio, min(maxRatio, s.startRatio+(e.X-s.startPointer)/s.span))
+				changed := next != *s.ratio
+				*s.ratio = next
+				return gfx.EventResult{Handled: true, Repaint: changed}
+			case gfx.PointerUp:
+				if !s.dragging {
+					return gfx.EventResult{}
+				}
+				s.dragging = false
+				return gfx.EventResult{Handled: true, Repaint: true}
+			}
+			return gfx.EventResult{}
+		},
+	}
+}
+
+func (s *diffSplitHandle) view(label string, span, height float32, ratio *float32) {
+	s.prepare()
+	s.span, s.ratio = span, ratio
+	ui.Key(label)
+	c := paintColors()
+	dragging := s.dragging
+	ctrl := ui.Control(label, &s.handlers).Size(diffSplitWidth, height).Shrink(0)
+	id := ctrl.N().ID
+	ctrl.Draw(func(dc *ui.DrawContext) {
+		progress := float32(1)
+		if !dragging {
+			target := float32(0)
+			if dc.Canvas.Hovered() == id {
+				target = 1
+			}
+			progress = dc.Canvas.Animate(id, 0, target, gfx.DefaultMotion())
+		}
+		thickness := 1 + 2*progress
+		line := c.rule.Mix(c.blue, progress)
+		dc.Canvas.Fill(dc.Rect.Centered(thickness, dc.Rect.Height), line)
+	})
+}
 
 type diffSide uint8
 
@@ -205,15 +296,44 @@ func sliceOriginal(raw string, hasPrefix, whitespace bool, dispFrom, dispTo int,
 	return raw[start:end]
 }
 
-func (d *diffView) syncSplitSelection() {
+func (d *diffView) syncActiveLine(view *textview.View, prev *textview.Selection) {
+	if view.Selection == *prev {
+		return
+	}
+	oldFirst, oldLast, oldOK := prev.Lines()
+	*prev = view.Selection
+	if first, last, ok := view.Selection.Lines(); ok {
+		next := first
+		if oldOK && first == oldFirst && last != oldLast {
+			next = last
+		}
+		d.activeLine = next
+		d.syncChangeIndex(next)
+	}
+}
+
+func (d *diffView) syncChangeIndex(line int) {
+	for i, ch := range d.changes {
+		if ch == line {
+			d.current = i
+			return
+		}
+	}
+}
+
+func (d *diffView) syncSplitSelection(split bool) {
+	if !split {
+		d.syncActiveLine(&d.unifiedView, &d.unifiedSel)
+		return
+	}
 	if d.leftView.Selection != d.leftSel {
-		d.leftSel = d.leftView.Selection
+		d.syncActiveLine(&d.leftView, &d.leftSel)
 		if d.leftView.Selection != (textview.Selection{}) {
 			d.rightView.Selection.Clear()
 			d.rightSel = textview.Selection{}
 		}
 	} else if d.rightView.Selection != d.rightSel {
-		d.rightSel = d.rightView.Selection
+		d.syncActiveLine(&d.rightView, &d.rightSel)
 		if d.rightView.Selection != (textview.Selection{}) {
 			d.leftView.Selection.Clear()
 			d.leftSel = textview.Selection{}
@@ -221,14 +341,20 @@ func (d *diffView) syncSplitSelection() {
 	}
 }
 
-func (d *diffView) codePane(w *workspace, view *textview.View, side diffSide, label string, codeWidth float32) {
+func (d *diffView) codePane(w *workspace, view *textview.View, side diffSide, label string, codeWidth, scrollX float32, first, last int) {
 	gitlink := ""
 	if side == diffSnapshot && d.key.file.Gitlink {
 		gitlink = w.tr("子模块提交 ") + d.key.file.ObjectID
 	}
 	src := diffCodeSource{d: d, side: side, whitespace: d.whitespace, gitlink: gitlink}
-	contentWidth := max(codeWidth, d.lineWidth+12)
+	contentWidth := max(codeWidth, d.lineWidth+2*diffCodePadX)
 	c := paintColors()
+	activeLine := d.activeLine
+	syntax := detectSyntax(d.key.file.Path)
+	if side == diffSnapshot && d.key.file.Gitlink {
+		syntax = syntaxNone
+	}
+	palette := syntaxColors(c)
 	font := gfx.TextStyle{Size: scaled(12), Mono: true, Color: c.ink}
 	clipboard := ui.CurrentPage().Clipboard()
 	copiedMsg := w.tr("已复制到剪贴板")
@@ -249,24 +375,51 @@ func (d *diffView) codePane(w *workspace, view *textview.View, side diffSide, la
 			writeClipboard(text)
 		}
 	}
-	ui.Row().Width(0).Grow(1).FillHeight().Clip().Children(func() {
-		ui.Column().Width(contentWidth).MarginLeft(-d.scroll.x).FillHeight().Children(func() {
+	hatchColor := c.rule.WithAlpha(0.50)
+	if c == &lightColors {
+		hatchColor = c.rule.WithAlpha(0.75)
+	}
+	pane := ui.Row().Width(0).Grow(1).FillHeight().Clip()
+	if side == diffLeft || side == diffRight {
+		pane.Draw(func(dc *ui.DrawContext) {
+			drawPlaceholderHatches(dc.Canvas, dc.Rect, src, first, last, hatchColor, c.panelBG.Mix(c.canvasBG, 0.25))
+		})
+	}
+	pane.Children(func() {
+		ui.Column().Width(contentWidth).MarginLeft(-scrollX).FillHeight().Children(func() {
 			view.Declare(textview.Spec{
 				Label:      label,
 				Source:     src,
 				Font:       font,
 				LineHeight: diffRowHeight,
-				PadX:       6,
+				PadX:       diffCodePadX,
 				Selection:  c.selectedBG,
 				LineBackground: func(n int) gfx.Color {
-					return lineTint(src.patchLine(n), side == diffSnapshot, c)
+					line := src.patchLine(n)
+					if line == nil && side != diffSnapshot {
+						// Hatched placeholder is painted on the clipped pane underneath.
+						return gfx.Color{}
+					}
+					return diffRowBackground(line, side == diffSnapshot, n == activeLine, c)
 				},
 				Spans: func(n int, text string, dst []textview.Span) []textview.Span {
 					if side == diffSnapshot {
+						return appendSyntaxSpans(dst, text, 0, syntax, palette)
+					}
+					line := src.patchLine(n)
+					if syntax == syntaxNone {
+						if fg, ok := lineForeground(line, c); ok {
+							return append(dst, textview.Span{From: 0, To: len(text), Color: fg})
+						}
 						return dst
 					}
-					if fg, ok := lineForeground(src.patchLine(n), c); ok {
-						return append(dst, textview.Span{From: 0, To: len(text), Color: fg})
+					if len(text) > 0 {
+						prefixColor := palette.prefix
+						if fg, ok := lineForeground(line, c); ok {
+							prefixColor = fg.WithAlpha(0.85)
+						}
+						dst = append(dst, textview.Span{From: 0, To: 1, Color: prefixColor})
+						dst = appendSyntaxSpans(dst, text, 1, syntax, palette)
 					}
 					return dst
 				},
@@ -299,15 +452,61 @@ func (d *diffView) codePane(w *workspace, view *textview.View, side diffSide, la
 	})
 }
 
+// drawPlaceholderHatches paints VS Code-style 45-degree diagonal hatching over
+// contiguous nil placeholder runs in the visible range with one path per run.
+func drawPlaceholderHatches(canvas *gfx.Canvas, rect gfx.Rect, src diffCodeSource, first, last int, stripe, base gfx.Color) {
+	if first > last || rect.Width <= 0 {
+		return
+	}
+	const pitch = float32(10)
+	for i := first; i <= last; {
+		if src.patchLine(i) != nil {
+			i++
+			continue
+		}
+		start := i
+		for i <= last && src.patchLine(i) == nil {
+			i++
+		}
+		y0 := rect.Y + float32(start)*diffRowHeight
+		h := float32(i-start) * diffRowHeight
+		band := gfx.Rect{X: rect.X, Y: y0, Width: rect.Width, Height: h}
+		canvas.Fill(band, base)
+		canvas.Clip(band)
+		cmds := make([]gfx.PathCommand, 0, int((band.Width+band.Height)/pitch+2)*2)
+		for x := -band.Height; x < band.Width+band.Height; x += pitch {
+			cmds = append(cmds, gfx.MoveTo(x, band.Height), gfx.LineTo(x+band.Height, 0))
+		}
+		canvas.DrawPath(gfx.NewPath(band.Width, band.Height, cmds...), band, gfx.PathStyle{Stroke: stripe, StrokeWidth: 1})
+		canvas.Unclip()
+	}
+}
+
+func diffRowBackground(line *patchLine, snapshot, active bool, c *colors) gfx.Color {
+	if line == nil && !snapshot {
+		return c.panelBG.Mix(c.canvasBG, 0.25)
+	}
+	if bg := lineTint(line, snapshot, c); bg.Alpha > 0 {
+		if active {
+			return bg.Mix(c.blue.WithAlpha(0.18), 0.35)
+		}
+		return bg
+	}
+	if active {
+		return c.blue.WithAlpha(0.08)
+	}
+	return gfx.Color{}
+}
+
 func lineTint(line *patchLine, snapshot bool, c *colors) gfx.Color {
 	if line == nil || snapshot {
 		return gfx.Color{}
 	}
 	switch {
 	case line.old == 0 && line.new > 0:
-		return c.mint.WithAlpha(0.10)
+		return c.mint.WithAlpha(0.12)
 	case line.new == 0 && line.old > 0:
-		return c.red.WithAlpha(0.10)
+		return c.red.WithAlpha(0.12)
 	}
 	return gfx.Color{}
 }
@@ -325,50 +524,172 @@ func lineForeground(line *patchLine, c *colors) (gfx.Color, bool) {
 	return gfx.Color{}, false
 }
 
-func (d *diffView) gutterColumn(w *workspace, first, last int, side diffSide, showChangeBar bool) {
+// diffGutter renders all visible line numbers, blame annotations, and semantic
+// edge bars inside a single ui.Control so scrolling rebuilds zero row nodes.
+type diffGutter struct {
+	d        *diffView
+	side     diffSide
+	rect     gfx.Rect
+	first    int
+	last     int
+	menuOpen bool
+	menuAt   gfx.Point
+	handlers ui.Handlers
+	prepared bool
+}
+
+func (g *diffGutter) prepare() {
+	if g.prepared {
+		return
+	}
+	g.prepared = true
+	g.handlers = ui.Handlers{
+		Role: gfx.RoleGroup,
+		Pointer: func(e gfx.PointerEvent) gfx.EventResult {
+			d := g.d
+			if d == nil || g.rect.Height <= 0 {
+				return gfx.EventResult{}
+			}
+			row := int((e.Y - g.rect.Y) / diffRowHeight)
+			if e.Kind != gfx.PointerDown {
+				return gfx.EventResult{}
+			}
+			if e.Button == gfx.PointerButtonSecondary {
+				g.menuAt = gfx.Point{X: e.X, Y: e.Y}
+				g.menuOpen = true
+				return gfx.EventResult{Handled: true, Repaint: true}
+			}
+			if e.Button <= gfx.PointerButtonPrimary && row >= 0 && row < d.rowCount {
+				d.activeLine = row
+				d.syncChangeIndex(row)
+				return gfx.EventResult{Handled: true, Repaint: true}
+			}
+			return gfx.EventResult{}
+		},
+	}
+}
+
+func (d *diffView) gutterColumn(w *workspace, g *diffGutter, first, last int, side diffSide) {
+	g.prepare()
+	g.d, g.side, g.first, g.last = d, side, first, last
 	snapshot := side == diffSnapshot
 	unified := side == diffUnified
 	left := side == diffLeft
 	split := side == diffLeft || side == diffRight
-	width := d.gutterWidth(snapshot, unified) + 6
+	width := d.gutterWidth(snapshot, unified) + diffGutterPadL + diffGutterPadR + 1
 	src := diffCodeSource{d: d, side: side}
 	c := paintColors()
-	ui.Column().Width(width).Shrink(0).FillHeight().Children(func() {
-		if first > last {
-			return
+	numberWidth := float32(37)
+	if snapshot {
+		numberWidth = 48
+	}
+	blameW := d.blame.width
+	oldLabelPrefix, newLabelPrefix := w.tr("旧行号 "), w.tr("新行号 ")
+	blameLabel := w.tr("逐行追溯")
+	blameLoading := d.blame.load != nil
+	activeLine := d.activeLine
+	b := &d.blame
+	hasBlameWork := d.key.work != nil
+	isGitlink := d.key.file.Gitlink
+	allowBlame := !isGitlink && (d.key.work == nil || d.key.staged && d.key.work.Head != "")
+	ctrlLabel := w.tr("文件差异") + " gutter"
+	if left {
+		ctrlLabel = w.tr("旧版本") + " gutter"
+	} else if side == diffRight {
+		ctrlLabel = w.tr("新版本") + " gutter"
+	}
+	ctrl := ui.Control(ctrlLabel, &g.handlers).Width(width).Shrink(0).FillHeight().Background(c.panelBG)
+	ctrl.Draw(func(dc *ui.DrawContext) {
+		g.rect = dc.Rect
+		parts := g.handlers.Parts()
+		partIdx := 0
+		numStyle := gfx.TextStyle{Size: scaled(11), Mono: true, Color: c.subtle}
+		blameStyle := gfx.TextStyle{Size: scaled(12), Color: c.secondary}
+		for i := first; i <= last; i++ {
+			y := dc.Rect.Y + float32(i)*diffRowHeight
+			rowRect := gfx.Rect{X: dc.Rect.X, Y: y, Width: dc.Rect.Width - 1, Height: diffRowHeight}
+			line := src.patchLine(i)
+			active := i == activeLine
+			if bg := diffRowBackground(line, snapshot, active, c); bg.Alpha > 0 {
+				dc.Canvas.Fill(rowRect, bg)
+			}
+			isAdded := !snapshot && line != nil && line.old == 0 && line.new > 0
+			isRemoved := !snapshot && line != nil && line.new == 0 && line.old > 0
+			if active || isAdded || isRemoved {
+				barColor, barWidth := c.blue, float32(3)
+				if !active {
+					barWidth = 2
+					if isAdded {
+						barColor = c.mint
+					} else {
+						barColor = c.red
+					}
+				}
+				dc.Canvas.Fill(gfx.Rect{X: rowRect.X, Y: rowRect.Y, Width: barWidth, Height: diffRowHeight}, barColor)
+			}
+			if !snapshot && line == nil {
+				continue
+			}
+			oldNum, newNum := 0, i+1
+			if !snapshot {
+				oldNum, newNum = line.old, line.new
+				if split && left {
+					newNum = 0
+				} else if split {
+					oldNum = 0
+				}
+			}
+			spans, n, labelPrefix := b.result.new, newNum, newLabelPrefix
+			if newNum == 0 || hasBlameWork {
+				spans, n, labelPrefix = b.result.old, oldNum, oldLabelPrefix
+			}
+			if allowBlame && n > 0 {
+				dc.Canvas.HitWithOptions(parts.At(partIdx), rowRect, labelPrefix+lineNumber(n), gfx.HitOptions{Role: gfx.RoleButton, SkipTab: true})
+				partIdx++
+			}
+			x := rowRect.X + diffGutterPadL
+			if blameW > 0 {
+				blameRect := gfx.Rect{X: x, Y: y, Width: blameW, Height: diffRowHeight}
+				dc.Canvas.Fill(blameRect, c.secondary.WithAlpha(0.09))
+				text := ""
+				if span, ok := spans.At(n); ok {
+					text = span.Date.Format("2006/01/02") + "  " + span.Author
+				} else if allowBlame && n > 0 && blameLoading {
+					text = "…"
+				}
+				if text != "" {
+					dc.Canvas.Clip(blameRect)
+					dc.Canvas.Label(text, gfx.Rect{X: x + 6, Y: y + (diffRowHeight-(scaled(12)+6))/2, Width: blameW - 10, Height: scaled(12) + 6}, blameStyle)
+					dc.Canvas.Unclip()
+				}
+				x += blameW
+			}
+			textY := y + (diffRowHeight-(scaled(11)+5))/2
+			if unified || oldNum > 0 {
+				if oldNum > 0 {
+					dc.Canvas.LabelAligned(lineNumber(oldNum), gfx.Rect{X: x, Y: textY, Width: numberWidth, Height: scaled(11) + 5}, numStyle, gfx.AlignEnd)
+				}
+				x += numberWidth
+			}
+			if unified {
+				x += 6
+			}
+			if unified || newNum > 0 {
+				if newNum > 0 {
+					dc.Canvas.LabelAligned(lineNumber(newNum), gfx.Rect{X: x, Y: textY, Width: numberWidth, Height: scaled(11) + 5}, numStyle, gfx.AlignEnd)
+				}
+			}
 		}
-		ui.Column().FillWidth().MarginTop(float32(first) * diffRowHeight).Children(func() {
-			for i := first; i <= last; i++ {
-				line := src.patchLine(i)
-				row := ui.Row().FillWidth().Height(diffRowHeight).Shrink(0).PadLeft(6).Items(ui.Center)
-				if bg := lineTint(line, snapshot, c); bg.Alpha > 0 {
-					row.Background(bg)
-				}
-				if showChangeBar && len(d.changes) > 0 && i == d.changes[d.current] {
-					row.Draw(func(dc *ui.DrawContext) {
-						bar, _ := dc.Rect.CutLeft(3)
-						dc.Canvas.Fill(bar, paintColors().blue)
-					})
-				}
-				row.Children(func() {
-					if snapshot {
-						d.gutter(w, 0, i+1, false)
-						return
-					}
-					if line == nil {
-						return
-					}
-					oldNum, newNum := line.old, line.new
-					if split && left {
-						newNum = 0
-					} else if split {
-						oldNum = 0
-					}
-					d.gutter(w, oldNum, newNum, !split)
-				})
+		dc.Canvas.Fill(gfx.Rect{X: dc.Rect.Right() - 1, Y: dc.Rect.Y, Width: 1, Height: dc.Rect.Height}, c.rule)
+	})
+	if allowBlame {
+		ui.ContextMenuAt(ctrl, &g.menuOpen, g.menuAt, func(menu *ui.MenuItems) {
+			if menu.Item(blameLabel).Checked(b.enabled).Clicked() {
+				*b = diffBlame{enabled: !b.enabled}
+				ui.CurrentFrame().RequestRelayout()
 			}
 		})
-	})
+	}
 }
 
 func (d *diffView) gutterWidth(snapshot, unified bool) float32 {

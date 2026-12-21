@@ -201,6 +201,8 @@ var englishText = map[string]string{
 	"复制当前行":                   "Copy line",
 	"全选":                      "Select all",
 	"复制全部代码":                  "Copy all code",
+	"同步横滚":                    "Sync scroll",
+	"调整对比分隔宽度":                "Resize diff panes",
 	"更改了 %d 个文件":              "Files changed: %d",
 	"没有文件变更":                  "No files changed",
 	"搜索变更文件":                  "Search changed files",
