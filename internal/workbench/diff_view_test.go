@@ -7,10 +7,130 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/vivaui/viva/ui"
 	"gitkite/internal/history"
 )
+
+func TestDiffBlame(t *testing.T) {
+	repo, git := menuRepo(t)
+	write := func(name, text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(repo, name), []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+		git("add", "--", name)
+	}
+	contextLines := strings.Repeat("unchanged line\n", 12)
+	write("old.txt", "before\nremoved\n"+contextLines+"end\n")
+	git("commit", "-m", "base", "--author=Root Author <a@example.invalid>", "--date=2025-11-10T12:00:00")
+	git("mv", "old.txt", "new.txt")
+	write("new.txt", "after\n"+contextLines+"finish\n")
+	git("commit", "-m", "rename", "--author=陈星 <b@example.invalid>", "--date=2026-02-03T12:00:00")
+	w := newWorkspace(repo, "test", "")
+	s := openSession(t, w)
+	if err := s.Resize(1640, 820); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "new.txt")
+	clickLabel(t, s, "文件 new.txt")
+	waitLabel(t, s, "+finish")
+	toggle := func(label string) {
+		t.Helper()
+		if err := s.RightClickLabel(label); err != nil {
+			t.Fatal(err)
+		}
+		clickLabel(t, s, "逐行追溯")
+	}
+	toggle("旧行号 2")
+	waitLabel(t, s, "2025/11/10  Root Author")
+	waitLabel(t, s, "2026/02/03  陈星")
+	if w.diff.displayed != splitDiff {
+		t.Fatal("expected both columns in split mode")
+	}
+	check := func(column history.Blame, line int, want string) {
+		t.Helper()
+		span, _ := column.At(line)
+		if span.Author != want {
+			t.Fatalf("line %d: got %q, want %q", line, span.Author, want)
+		}
+	}
+	check(w.diff.blame.result.old, 15, "Root Author")
+	check(w.diff.blame.result.new, 14, "陈星")
+	check(w.diff.blame.result.new, 8, "")
+	toggle("新行号 1")
+	if w.diff.blame.enabled || w.diff.blame.result.old != nil || w.diff.blame.result.new != nil {
+		t.Fatal("right gutter should close both columns")
+	}
+	toggle("新行号 1")
+	waitLabel(t, s, "2025/11/10  Root Author")
+	waitLabel(t, s, "2026/02/03  陈星")
+	check(w.diff.blame.result.old, 2, "Root Author")
+	clickLabel(t, s, "单栏对比")
+	clickLabel(t, s, "显示全文")
+	waitLabel(t, s, "2026/02/03  陈星")
+	check(w.diff.blame.result.new, 8, "Root Author")
+	if err := s.Keys("escape"); err != nil {
+		t.Fatal(err)
+	}
+	if w.diff.blame.result.new != nil || w.diff.blame.load != nil || w.diff.blame.enabled {
+		t.Fatal("closed diff retained blame")
+	}
+}
+
+func TestDiffBlameRejectsStaleResults(t *testing.T) {
+	w := newWorkspace("", "test", "")
+	w.current.path = "sample"
+	h := &historyPage{repo: "sample", diff: newDiffView(), commits: []history.Commit{{ID: "id"}}}
+	d := h.diff
+	d.key = diffRequest{repo: h.repo, id: "id", file: history.Change{Path: "one"}}
+	d.load = ui.NewEffectKeyed(func(ctx context.Context, key diffRequest) (history.Patch, error) {
+		return history.Patch{Text: "@@ -0,0 +1 @@\n+" + key.file.Path}, nil
+	})
+	started, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	d.blame.enabled = true
+	d.blame.load = ui.NewEffectKeyed(func(ctx context.Context, key diffRequest) (blameResult, error) {
+		close(started)
+		defer close(done)
+		select {
+		case <-release:
+		case <-t.Context().Done():
+		}
+		if ctx.Err() == nil {
+			t.Error("stale blame still running")
+		}
+		return blameResult{}, context.DeadlineExceeded
+	})
+	w.history = func() {
+		if ui.Button("switch").Clicked() {
+			h.openDiff("id", history.Change{Path: "two"})
+			d.blame.enabled = true
+			d.blame.load = ui.NewEffectKeyed(func(context.Context, diffRequest) (blameResult, error) {
+				return blameResult{new: history.Blame{{LineRange: history.LineRange{First: 1, Last: 1}, Author: "Latest Author"}}}, nil
+			})
+		}
+		h.diffContent(w, 660)
+	}
+	s := openSession(t, w)
+	waitLabel(t, s, "+one")
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("blame did not start")
+	}
+	clickLabel(t, s, "switch")
+	waitLabel(t, s, "Latest Author")
+	close(release)
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("blame did not finish")
+	}
+	clickLabel(t, s, "显示空白字符")
+	waitLabel(t, s, "Latest Author")
+	waitLabel(t, s, "+two")
+}
 
 func TestDiffControls(t *testing.T) {
 	w := newWorkspace("", "test", "")

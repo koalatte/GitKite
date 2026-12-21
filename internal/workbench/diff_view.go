@@ -26,6 +26,7 @@ type diffView struct {
 	reclaim         func()
 	recenter        bool
 	mini            diffMinimap
+	blame           diffBlame
 	hideMap         bool
 	whitespace      bool
 	mode, displayed diffMode
@@ -83,6 +84,7 @@ func (d *diffView) resetContent() {
 	d.lines, d.err, d.truncated, d.binary = nil, nil, false, false
 	d.source, d.changes = nil, nil
 	d.mini = diffMinimap{}
+	d.blame = diffBlame{}
 	d.pairs = nil
 	d.list = ui.ListState{}
 	d.scroll = scrollPosition{}
@@ -204,7 +206,9 @@ func (d *diffView) controls(w *workspace, width float32, mode diffMode) {
 		if button.Clicked() && full != d.key.options.Full {
 			d.key.options.Full = full
 			d.key.seq++
+			blame := d.blame.enabled
 			d.resetContent()
+			d.blame.enabled = blame
 		}
 	}
 	spaceLabel := w.tr("显示空白字符")
@@ -481,6 +485,7 @@ func (h *historyPage) diffContent(w *workspace, width float32) {
 }
 
 func (d *diffView) renderRows(w *workspace, n int, width float32, split, snapshot bool) {
+	d.blame.update(w, d, width, split)
 	area := ui.List(&d.list, n, func(row ui.ListRow) {
 		row.Element.Height(24).Width(width).MarginLeft(d.scroll.x).MarginRight(-d.scroll.x).PadRight(11).Items(ui.Center)
 		if len(d.changes) > 0 && row.Index == d.changes[d.current] {
@@ -490,7 +495,7 @@ func (d *diffView) renderRows(w *workspace, n int, width float32, split, snapsho
 			})
 		}
 		if snapshot {
-			ui.Text(lineNumber(row.Index + 1)).Mono().Width(48).FontSize(scaled(11)).TextEnd().Muted()
+			d.gutter(w, 0, row.Index+1, false)
 			ui.Column().Width(10)
 			text := d.source[row.Index].text
 			if d.key.file.Gitlink {
@@ -500,17 +505,17 @@ func (d *diffView) renderRows(w *workspace, n int, width float32, split, snapsho
 			return
 		}
 		if !split {
-			d.patchCell(d.lines[row.Index], false, false)
+			d.patchCell(w, d.lines[row.Index], false, false)
 			return
 		}
 		pair := d.pairs[row.Index]
-		d.patchCell(pair.left, true, true)
+		d.patchCell(w, pair.left, true, true)
 		ui.Column().Size(1, 24).Background(paintColors().rule)
-		d.patchCell(pair.right, true, false)
+		d.patchCell(w, pair.right, true, false)
 	}).Label(w.tr("文件差异")).Grow(1)
-	content := d.lineWidth + 110
+	content := d.lineWidth + 110 + d.blame.width
 	if split {
-		content = d.lineWidth + width/2 + 66
+		content = d.lineWidth + width/2 + 66 + d.blame.width
 	}
 	w.scrollbars(area, w.tr("文件差异")).Sideways().MinContentWidth(content)
 	if content > width {
@@ -524,7 +529,7 @@ func (d *diffView) renderRows(w *workspace, n int, width float32, split, snapsho
 	}
 }
 
-func (d *diffView) patchCell(line *patchLine, split, left bool) {
+func (d *diffView) patchCell(w *workspace, line *patchLine, split, left bool) {
 	cell := ui.Row().Width(0).Grow(1).Height(24).PadX(6).Gap(6).Items(ui.Center)
 	if line == nil {
 		return
@@ -539,12 +544,13 @@ func (d *diffView) patchCell(line *patchLine, split, left bool) {
 		cell.Background(paintColors().red.WithAlpha(0.10))
 	}
 	cell.Children(func() {
-		if !split || left {
-			ui.Text(lineNumber(line.old)).Mono().Width(37).FontSize(scaled(11)).TextEnd().Muted()
+		old, new := line.old, line.new
+		if split && left {
+			new = 0
+		} else if split {
+			old = 0
 		}
-		if !split || !left {
-			ui.Text(lineNumber(line.new)).Mono().Width(37).FontSize(scaled(11)).TextEnd().Muted()
-		}
+		d.gutter(w, old, new, !split)
 		text := line.text
 		if d.whitespace && len(text) > 0 {
 			text = text[:1] + whitespaceMarks.Replace(text[1:])

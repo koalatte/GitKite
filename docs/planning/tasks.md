@@ -36,6 +36,7 @@
 
 | 编号 | 交付范围 | 验证结果与证据 |
 | --- | --- | --- |
+| GK-055 | [FR-004](../product/PRD.md#fr-004-提交详情与文件差异) 右键差异行号同时开关两侧逐行追溯，按各自版本显示日期和作者，切换文件清除旧结果。依赖 GK-033 | TestReadBlame、TestDiffBlame、TestDiffBlameRejectsStaleResults 和完整检查通过。Windows 106 DPI、1860 × 910 像素核对 d928000 的 home.go，两侧同步显示，右侧第 97–99 行只在新增侧标注。 |
 | GK-054 | [FR-001](../product/workbench.md) 本地发布自动识别版本标签，主页隐藏构建信息。依赖 GK-039 | TestLocalReleaseVersion、TestCIVersion、TestHomeVersion 和完整检查通过。Windows 106 DPI、1236 × 817 像素核对主页显示 `v0.0.4-beta.1`，与 Git 标签一致。 |
 | GK-053 | [FR-002](../product/workbench.md) 移除状态栏的可见轨道范围，保留图列水平滚动和选中定位。依赖 GK-031 | TestWideGraphKeepsCommitColumnsVisible、TestColumnDrag 直接核对可见轨道和总数。Windows 106 DPI、1236 × 817 像素核对 13 个分支的图列和状态栏。 |
 | GK-052 | [NFR-001](../quality/performance.md#gk-052-关闭预览与仓库标签) 关闭差异和项目标签释放大对象，复用解析行，合并后台回收。依赖 GK-008、GK-018 | TestFileDiffReturnsToHistory、TestFullDiffNavigation、TestDiffRejectsStaleResults、TestFileBrowser、TestRestoreSessionTabsAndLazyLoad 及相关竞态检测通过。Windows 直接关闭带 12 万行预览的标签，私有工作集从 81.53 降至 62.08 MiB。 |
