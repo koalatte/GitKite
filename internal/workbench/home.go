@@ -94,6 +94,9 @@ func (w *workspace) home() {
 				ui.Row().Size(144, 144).Draw(logo)
 				ui.Text("GitKite").FontSize(scaled(30)).Bold()
 				version, _, _ := strings.Cut(w.version, "+")
+				if version != "" && version[0] >= '0' && version[0] <= '9' {
+					version = "v" + version
+				}
 				ui.Text(version).FontSize(scaled(13)).Muted()
 			})
 		}

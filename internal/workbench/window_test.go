@@ -965,8 +965,10 @@ func TestChooseFolderDuringRepaint(t *testing.T) {
 func TestHomeVersion(t *testing.T) {
 	for _, tc := range []struct{ build, want string }{
 		{"dev", "dev"},
-		{"1.2.3", "1.2.3"},
-		{"0.0.4-beta.1+3.g39805a12f5", "0.0.4-beta.1"},
+		{"git-39805a12f5", "git-39805a12f5"},
+		{"1.2.3", "v1.2.3"},
+		{"v1.2.3", "v1.2.3"},
+		{"0.0.4-beta.1+3.g39805a12f5", "v0.0.4-beta.1"},
 	} {
 		s := openSession(t, newWorkspace("", tc.build, ""))
 		found := false
