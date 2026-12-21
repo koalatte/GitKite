@@ -132,7 +132,7 @@ func TestGraphKeepsAuthorAvatars(t *testing.T) {
 			if avatar.Width <= 0 || avatar.X+avatar.Width > message.X || avatar.Y > message.Y+message.Height || avatar.Y+avatar.Height < message.Y {
 				t.Errorf("width %d: graph avatar %q at %v missing or misaligned with %q at %v", width, initial, avatar, subject, message)
 			}
-			accent := color(item.lane)
+			accent := gfx.RGB24(darkPalette[item.lane])
 			filled, edge := false, false
 			var ring, connector gfx.Rect
 			for _, p := range snapshot.Primitives {
@@ -146,7 +146,7 @@ func TestGraphKeepsAuthorAvatars(t *testing.T) {
 					connector = p.Bounds
 				}
 				if p.Bounds.Y == avatar.Y && p.Bounds.Width == 2 && p.Bounds.Height == 22 &&
-					p.Bounds.Right() <= message.X && p.Bounds.X > avatar.X && p.Color == color(item.lane) {
+					p.Bounds.Right() <= message.X && p.Bounds.X > avatar.X && p.Color == accent {
 					edge = true
 				}
 			}
@@ -160,7 +160,7 @@ func TestGraphKeepsAuthorAvatars(t *testing.T) {
 	}
 	clickLabel(t, s, "second")
 	for _, p := range s.Snapshot().Primitives {
-		if p.Radius == 15 && p.Bounds.Width == 30 && p.Color == color(1).Mix(gfx.RGB24(0xffffff), 0.35) {
+		if p.Radius == 15 && p.Bounds.Width == 30 && p.Color == gfx.RGB24(darkPalette[1]).Mix(gfx.RGB24(0xffffff), 0.35) {
 			return
 		}
 	}
@@ -184,7 +184,7 @@ func TestConsecutiveMergeNodes(t *testing.T) {
 		}
 		var dots, outlines int
 		for _, p := range s.Snapshot().Primitives {
-			if p.Color == color(0) && p.Bounds.Width == 12 && p.Radius == 6 {
+			if p.Color == gfx.RGB24(darkPalette[0]) && p.Bounds.Width == 12 && p.Radius == 6 {
 				dots++
 			}
 			if p.Color == darkColors.ink && p.Radius == 8 && p.Bounds.Y+8 == selected.Bounds.Y+rowHeight/2 {

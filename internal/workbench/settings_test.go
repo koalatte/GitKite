@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/gfx"
 	"gitkite/internal/history"
 )
 
@@ -179,5 +181,57 @@ func TestAvatarProviderIsolation(t *testing.T) {
 		if !slices.Equal(hosts, []string{tc.host}) {
 			t.Fatalf("%+v got %v", tc, hosts)
 		}
+	}
+}
+
+func TestLightModeColors(t *testing.T) {
+	w := newWorkspace("", "test", "")
+	w.current.path = "sample"
+	w.prefs.Light = true
+	w.history = w.historyView([]history.Commit{
+		{ID: "head", Subject: "light head", Author: "Wu", Parents: []string{"base"}},
+		{ID: "merge", Subject: "light merge", Author: "Wu", Parents: []string{"base", "topic"}},
+		{ID: "base", Subject: "light base", Author: "Wu"},
+	}, func(context.Context, string, string) (history.Detail, error) {
+		return history.Detail{Files: []history.Change{{Path: "dir/file.go", Status: "M"}}}, nil
+	})
+	s := openSession(t, w)
+	waitLabel(t, s, "dir")
+	cfg := w.config()
+	if w.appearance() != app.AppearanceLight {
+		t.Fatalf("light appearance: %v", w.appearance())
+	}
+	if cfg.ClearColor != appColor(lightColors.caption) {
+		t.Fatalf("light clear color: %+v", cfg.ClearColor)
+	}
+	if got := cfg.WindowBorderColor(); got != appColor(lightColors.windowBorder) {
+		t.Fatalf("light border color: %+v", got)
+	}
+	if tip := w.theme.Tooltip; tip.Background != lightColors.canvasBG || tip.Text != lightColors.ink || tip.Border != lightColors.rule || tip.BorderSize != 1 {
+		t.Fatalf("light tooltip: %+v", tip)
+	}
+	accent := gfx.RGB24(lightPalette[0])
+	wantRing := accent.Mix(lightColors.ink, 0.42)
+	var foundRing, foundDot, foundShadow bool
+	for _, p := range s.Snapshot().Primitives {
+		if p.Color == wantRing && p.Radius == 13 {
+			foundRing = true
+		}
+		if p.Color == accent && p.Radius == 11 {
+			foundDot = true
+		}
+		if p.Color == darkColors.bandShadow {
+			foundShadow = true
+		}
+	}
+	if !foundDot || !foundRing || foundShadow {
+		t.Fatalf("light graph: dot=%t ring=%t darkShadow=%t", foundDot, foundRing, foundShadow)
+	}
+	if lightColors.bandShadow.Alpha >= 0.1 || lightColors.folderFill == darkColors.folderFill || lightColors.folderStroke == darkColors.folderStroke {
+		t.Fatal("light palette tokens still match dark colors")
+	}
+	w.prefs.Light = false
+	if w.appearance() != app.AppearanceDark || cfg.WindowBorderColor() != appColor(darkColors.windowBorder) {
+		t.Fatal("dark appearance or border did not follow preference")
 	}
 }

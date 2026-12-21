@@ -21,6 +21,8 @@
 
 ## 验证与交接
 
+浅色模式配色修复：将 `folderFill`、`folderStroke`、`bandShadow`、`windowBorder` 与深浅双套提交图轨道色（`darkPalette`、`lightPalette`）收拢进 `theme.go`。浅色下轨道带右缘渐变改为 `#172236` 6% 透明度，选中节点外环改为轨道色与 `lightColors.ink` 按 42% 压深，文件夹图标改为 `#dcebfb` 填充 / `#2f7bc9` 描边，Tooltip 改为白底深字带 `#ced7e3` 边框，`lightColors.amber` 从 `#935200` 提亮为 `#c96a00`；`workspace.go` 让 `ClearColor` 与动态 `WindowBorderColor` 跟随主题，并将 `PageConfig.Appearance` 同步为当前深浅设置。新增 `TestLightModeColors`，同步将 `window_test.go` 在页面渲染外读取轨道色处改为直接引用 `darkPalette`。主体改动通过 `go fmt ./...`、`go vet ./...`、`go run ./tools/build check`（标准 Windows 权限，全部测试通过）和 `go run ./tools/build build`（`bin\gitkite.exe dev`）；随后提亮 `amber` 后重跑 `go fmt ./...`、`TestLightModeColors`、`TestSettingsPages` 及开发构建通过，未重跑全量 `check`。Windows 浅色实机窗口及 macOS、Linux 原生窗口待完整复测。
+
 GK-057 至 GK-061 通过 `go fmt ./...`、`go run ./tools/build check` 和 `go run ./tools/build build`。珊瑚风筝 PNG 和 SVG 归入 `internal/workbench/icons/`。Windows 106 DPI、1236 × 817 像素核对单框、Amend 回填、拉取与切换进度。临时仓库覆盖贮藏后恢复、外部检出、快进与分叉、拣选中断恢复、空提交与合并提交的 Amend。macOS、Linux 原生窗口待复测。[测试记录](docs/planning/tasks.md#已完成)
 
 GK-056 暂时移除手动设置和移除作者头像，旧图片保留在磁盘上，头像由在线服务或首字圆标提供。Windows 106 DPI、1860 × 910 像素复现取消头像选择后 Viva 报页面布局结束后声明元素。更新后按 Esc 关闭提交菜单并切换下一条提交通过。TestCommitMenuWithoutAvatarPicker、TestLocalAvatar、TestOnlineAvatars、go fmt ./...、go run ./tools/build check 和 go run ./tools/build build 通过。

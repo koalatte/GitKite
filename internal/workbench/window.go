@@ -16,8 +16,20 @@ const (
 	minGraphWidth = firstLaneX + 14
 )
 
-func color(lane int) gfx.Color { return gfx.RGB24(palette[lane%len(palette)]) }
-func x(lane int) float32       { return float32(firstLaneX + lane*lanePitch) }
+func color(lane int) gfx.Color {
+	p := paintColors().palette
+	return gfx.RGB24(p[lane%len(p)])
+}
+
+func selectedRingColor(accent gfx.Color) gfx.Color {
+	c := paintColors()
+	if c == &lightColors {
+		return accent.Mix(c.ink, 0.42)
+	}
+	return c.ink
+}
+
+func x(lane int) float32 { return float32(firstLaneX + lane*lanePitch) }
 
 func drawLaneBand(d *ui.DrawContext, accent gfx.Color, lane, count int, hasRef bool) {
 	band := d.Rect.Centered(d.Rect.Width, 22)
@@ -31,7 +43,7 @@ func drawLaneBand(d *ui.DrawContext, accent gfx.Color, lane, count int, hasRef b
 	shadow, _ := rest.CutRight(12)
 	d.Canvas.Fill(body, accent.WithAlpha(0.085))
 	d.Canvas.FillGradient(shadow, 0, 90, []gfx.GradientStop{
-		gfx.Stop(0, gfx.Color{}), gfx.Stop(1, gfx.RGB24(0x000000).WithAlpha(0.36)),
+		gfx.Stop(0, gfx.Color{}), gfx.Stop(1, paintColors().bandShadow),
 	})
 	d.Canvas.Fill(end, accent.WithAlpha(0.045))
 	d.Canvas.Fill(edge, accent)
@@ -97,7 +109,7 @@ func drawRow(d *ui.DrawContext, row graph.Row, first, count int, author string, 
 	}
 	dot := gfx.Rect{X: d.Rect.X + mid - radius, Y: d.Rect.Y + h/2 - radius, Width: 2 * radius, Height: 2 * radius}
 	if selected {
-		d.Canvas.Rounded(dot.Inset(gfx.All(-2)), radius+2, paintColors().ink)
+		d.Canvas.Rounded(dot.Inset(gfx.All(-2)), radius+2, selectedRingColor(accent))
 	}
 	d.Canvas.Rounded(dot, radius, accent)
 	if row.Merge {

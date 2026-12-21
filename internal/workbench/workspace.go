@@ -433,6 +433,17 @@ func (w *workspace) updateChoice() {
 	}
 }
 
+func appColor(c gfx.Color) app.Color {
+	return app.Color{Red: float64(c.Red), Green: float64(c.Green), Blue: float64(c.Blue), Alpha: float64(c.Alpha)}
+}
+
+func (w *workspace) appearance() app.Appearance {
+	if w.prefs.Light {
+		return app.AppearanceLight
+	}
+	return app.AppearanceDark
+}
+
 func (w *workspace) config() app.Config {
 	icon, _ := kiteIcons()
 	return app.Config{Title: "GitKite", Width: 1120, Height: 740, MinWidth: 540, MinHeight: 510,
@@ -440,12 +451,15 @@ func (w *workspace) config() app.Config {
 			ink := w.theme.Foreground
 			return app.WindowControlsStyle{Foreground: ink, Hover: ink.WithAlpha(0.10), Pressed: ink.WithAlpha(0.18)}
 		},
+		WindowBorderColor: func() app.Color {
+			return appColor(w.prefs.colors().windowBorder)
+		},
 		OnCloseRequest: func(allow func()) {
 			if !w.writing {
 				allow()
 			}
 		},
-		WindowMode: app.WindowCustomTitlebar, TitlebarHeight: titleHeight, ClearColor: app.Color{Red: 16.0 / 255, Green: 20.0 / 255, Blue: 28.0 / 255, Alpha: 1}, Icon: icon,
+		WindowMode: app.WindowCustomTitlebar, TitlebarHeight: titleHeight, ClearColor: appColor(w.prefs.colors().caption), Icon: icon,
 		OnFileDrop: func(e gfx.FileDropEvent) gfx.EventResult {
 			if w.writing || w.clone != nil || w.settingsOpen {
 				return gfx.EventResult{Handled: true}
@@ -464,7 +478,7 @@ func (w *workspace) config() app.Config {
 
 func (w *workspace) page() ui.PageConfig {
 	w.theme = w.prefs.theme()
-	return ui.PageConfig{View: w.view, Theme: &w.theme, EllipsisTooltips: true, Appearance: app.SystemAppearance}
+	return ui.PageConfig{View: w.view, Theme: &w.theme, EllipsisTooltips: true, Appearance: w.appearance}
 }
 
 func (w *workspace) update() {
