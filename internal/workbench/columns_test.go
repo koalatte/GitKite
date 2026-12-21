@@ -294,6 +294,63 @@ func TestQuickBarLegacyCommit(t *testing.T) {
 	}
 }
 
+func TestMouseHistoryNavigation(t *testing.T) {
+	w := newWorkspace("", "dev", "")
+	w.current.path = "demo"
+	rows := []history.Commit{
+		{ID: "id-a", Subject: "first"}, {ID: "id-b", Subject: "second"},
+		{ID: "id-c", Subject: "third"}, {ID: "id-d", Subject: "fourth"},
+	}
+	w.history = w.historyView(rows, func(context.Context, string, string) (history.Detail, error) {
+		return history.Detail{}, nil
+	})
+	s := openSession(t, w)
+	// Press over a different row to catch accidental primary clicks.
+	hit, err := s.Locate("fourth")
+	if err != nil {
+		t.Fatal(err)
+	}
+	press := func(button gfx.PointerButton) {
+		t.Helper()
+		if err := s.Driver().ClickButton(hit.Bounds.X+5, hit.Bounds.Y+5, button); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clickLabel(t, s, "third")
+	clickLabel(t, s, "second")
+	press(gfx.PointerButtonBack)
+	waitLabel(t, s, "id-c")
+	clickLabel(t, s, "前进")
+	waitLabel(t, s, "id-b")
+	clickLabel(t, s, "自定义快捷栏")
+	press(gfx.PointerButtonBack)
+	clickLabel(t, s, "后退")
+	clickLabel(t, s, "前进")
+	clickLabel(t, s, "保存")
+	if w.quick.items[0].Visible || w.quick.items[1].Visible {
+		t.Fatal("navigation buttons still visible")
+	}
+	waitLabel(t, s, "id-b")
+	w.writing = true
+	press(gfx.PointerButtonBack)
+	w.writing = false
+	waitLabel(t, s, "id-b")
+	press(gfx.PointerButtonBack)
+	waitLabel(t, s, "id-c")
+	clickLabel(t, s, "新建标签页")
+	press(gfx.PointerButtonForward)
+	clickLabel(t, s, "切换到 demo")
+	waitLabel(t, s, "id-c")
+	press(gfx.PointerButtonBack)
+	press(gfx.PointerButtonBack)
+	waitLabel(t, s, "id-a")
+	press(gfx.PointerButtonForward)
+	waitLabel(t, s, "id-c")
+	clickLabel(t, s, "fourth")
+	press(gfx.PointerButtonForward)
+	waitLabel(t, s, "id-d")
+}
+
 func TestQuickBarSettings(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "recent.json")
 	w := newWorkspace("", "dev", file)

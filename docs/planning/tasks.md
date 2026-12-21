@@ -36,6 +36,7 @@
 
 | 编号 | 交付范围 | 验证结果与证据 |
 | --- | --- | --- |
+| GK-050 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) 鼠标侧键与[快捷栏](../product/workbench.md#原生仓库页--历史与快捷操作)共用当前标签的提交访问记录，隐藏按钮后仍可前进后退，到达首尾时保留选择。依赖 GK-021 | TestMouseHistoryNavigation、TestQuickBarSettings 连续三轮通过，覆盖隐藏按钮、弹窗、写入、切换标签和后退后另选提交。完整检查及 Windows 开发构建通过。1236 × 817 像素、106 DPI，向窗口发送 XBUTTON1、XBUTTON2 消息，选中行和详情依次显示 cc56adab、87ea945c、cc56adab。 |
 | GK-049 | [FR-001、002](../product/workbench.md#原生设置) 齿轮入口和分类设置，覆盖外观、布局、日期、环境、分支、头像、差异与快捷栏。依赖 GK-048 | TestSettingsPages、TestPreferenceSaveFailure、TestGroupedBranchBadge、TestAvatarProviderIsolation 通过。Windows 106 DPI 实测 1236 × 817、597 × 564，核对深浅主题、120% 文字缩放、窄窗滚动和重启恢复。 |
 | GK-048 | [FR-001](../product/PRD.md#fr-001-主页与仓库管理) 原生工作台切换简体中文和 English，保存语言偏好。依赖 GK-047 | TestLanguageSettings、TestSettingsSaveFailure、TestEnglishDiagnostics 通过。Windows 106 DPI 实测切换语言、重启进入英文工作台和 597 × 564 像素窄窗提示。 |
 | GK-047 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) 标题栏设置、头像开关与 GitHub 作者匹配。依赖 GK-029 | TestGitHubCommitAvatar 修复前查询次数为 0，修复后为 1，TestOnlineAvatars 通过。Windows 106 DPI、1236 × 817 像素核对 GitKite 仓库作者头像在历史与详情均可见。 |

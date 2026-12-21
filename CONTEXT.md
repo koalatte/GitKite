@@ -11,12 +11,14 @@
 - 交互示例在 [工作台](docs/workbench.html)。多选、从右键拣选、按块取回、贮藏、撤销和重做均使用页内模拟数据。协作服务入口是待接入状态，终端仅展示示例查询。
 - [检查与构建](docs/engineering/development.md) 由 Go 工具 `tools/build` 执行，GNU Make 提供快捷命令。打包配置在 [viva.toml](viva.toml)，GitHub Actions 在 macOS、Windows、Linux 的 amd64 与 arm64 共 6 个原生 runner 上运行 `go run ./tools/build verify -ci`，再由 `viva package` 生成 `.dmg`、NSIS `-setup.exe`、`.deb`，`tools/build rpm` 调用 Viva 的 `rpmpkg` 生成包含 Git 依赖的 `.rpm`，发布时汇总 `SHA256SUMS`。内存、响应时间与大型仓库容量见 [性能预算与 Windows 实测](docs/quality/performance.md)。
 - 标题栏支持多项目标签，Ctrl+T 打开主页，Ctrl+Tab 切换，Ctrl+W 关闭。各页在会话内独立保留搜索、选择、分栏、滚动位置和文件差异。Ctrl+F 查找提交，F5 刷新当前项目。提交图按需在列底横滚，长引用和长摘要省略并可悬停查看。左右栏可调宽、拖窄收起并从工具栏恢复，分支分组、详情与文件、窄窗历史与详情可上下拖动分隔线。
-- 右键引用或提交可与已加载的 HEAD 做只读比较。提交可跳转到父提交和已加载的子提交。右侧变更文件可切换树形和列表，右键查看差异或复制路径。
+- 鼠标侧键与快捷栏的「后退」「前进」共用当前标签页的提交访问记录。右键引用或提交可与已加载的 HEAD 做只读比较。提交可跳转到父提交和已加载的子提交。右侧变更文件可切换树形和列表，右键查看差异或复制路径。
 - 右键历史表头可设置六列显隐，包括短 SHA。右端的放大镜用于搜索提交。时间列标题和内容左对齐。文件差异隐藏 Git 补丁头，对比栏使用纯图标按钮，单栏和双栏均可选择改动附近或全文。F7 / Shift+F7 在变更间跳转，可切换空白标记、点击和拖动缩略图，标题右端箭头返回历史。
 - 快捷栏中间的「提交」、历史顶部「待提交」及空仓库「创建首次提交」进入[原生工作区](docs/product/workbench.md#原生工作区与提交)。可查看未暂存和已暂存差异，按整文件或整组暂存、取消暂存，预览后提交完整索引。失败保留当前标签的草稿。
 - 标题栏齿轮和 GitKite 菜单打开[分类设置](docs/product/workbench.md#原生设置)。支持深浅主题、文字缩放、列表间距、简体中文和 English、布局、日期、启动行为、分支分组、头像来源与联网开关、差异查看器和快捷栏。
 
 ## 验证与交接
+
+GK-050 通过 TestMouseHistoryNavigation、TestQuickBarSettings、go fmt ./...、go run ./tools/build check 和 go run ./tools/build build。Windows 106 DPI、1236 × 817 像素向原生窗口发送 XBUTTON1、XBUTTON2 消息，核对选中行、详情和快捷栏状态。实体鼠标及 macOS、Linux 窗口待复测。
 
 GK-049 通过 go fmt ./...、go run ./tools/build check 和 go run ./tools/build build。Windows 106 DPI 实测 1236 × 817 像素切换外观，重启恢复英文、浅色和宽松间距。597 × 564 像素、文字 120% 核对英文导航、滚动、历史和主页。macOS 和 Linux 原生窗口待复测。
 

@@ -104,6 +104,15 @@ func (h *historyPage) locate(id string, w *workspace) {
 	ui.CurrentFrame().RequestRelayout()
 }
 
+func (h *historyPage) moveInTrail(w *workspace, delta int) {
+	next := h.cursor + delta
+	if w.writing || next < 0 || next >= len(h.trail) {
+		return
+	}
+	h.cursor = next
+	h.locate(h.trail[next], w)
+}
+
 func (h *historyPage) view(w *workspace) {
 	w.commit.update(w, h)
 	h.updatePaging(w)
@@ -114,6 +123,9 @@ func (h *historyPage) view(w *workspace) {
 		ui.CurrentFrame().RequestRelayout()
 	}
 	width := bounds.Width
+	// Register both before conditional shortcuts so their Viva IDs stay stable.
+	back := ui.Shortcut(0, "mouse_back")
+	forward := ui.Shortcut(0, "mouse_forward")
 	if !w.writing && ui.Shortcut(ui.Primary, "f") {
 		h.closeDiff()
 		h.search.open, h.search.focus = true, true
@@ -142,6 +154,11 @@ func (h *historyPage) view(w *workspace) {
 			h.trail = h.trail[1:]
 		}
 		h.cursor = len(h.trail) - 1
+	}
+	if back {
+		h.moveInTrail(w, -1)
+	} else if forward {
+		h.moveInTrail(w, 1)
 	}
 	h.toolbar(w, width)
 	ui.Divider()

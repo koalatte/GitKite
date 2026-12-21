@@ -202,13 +202,10 @@ func (q *quickBar) buttons(w *workspace, h *historyPage, buttonWidth float32, co
 		switch name {
 		case "提交":
 			h.openCommit(w)
-		case "Undo", "Redo":
-			if name == "Undo" {
-				h.cursor--
-			} else {
-				h.cursor++
-			}
-			h.locate(h.trail[h.cursor], w)
+		case "Undo":
+			h.moveInTrail(w, -1)
+		case "Redo":
+			h.moveInTrail(w, 1)
 		case "刷新":
 			id := h.selected().ID
 			ui.After(func() { w.reload(id) })
