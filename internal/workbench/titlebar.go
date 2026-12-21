@@ -60,13 +60,7 @@ func (w *workspace) titlebar() {
 			if all.Clicked() {
 				w.tabMenu = !w.tabMenu
 			}
-			ui.Menu(all, &w.tabMenu, func(m *ui.MenuItems) {
-				for _, tab := range w.tabs {
-					if m.Item(w.tabName(tab)).Description(tab.current.path).Checked(tab == w.projectTab).Clicked() {
-						ui.After(func() { w.activate(tab) })
-					}
-				}
-			})
+			ui.Menu(all, &w.tabMenu, w.tabItems)
 		}
 		ui.Row().Grow(1).FillHeight().MovesWindow()
 		if tool(w.tr("设置"), gearIcon, true).Disabled(w.writing || w.choosing != nil).Clicked() {
@@ -76,6 +70,14 @@ func (w *workspace) titlebar() {
 			ui.After(w.newTab)
 		}
 	})
+}
+
+func (w *workspace) tabItems(m *ui.MenuItems) {
+	for _, tab := range w.tabs {
+		if m.Item(w.tabName(tab)).Description(tab.current.path).Checked(tab == w.projectTab).Clicked() {
+			ui.After(func() { w.activate(tab) })
+		}
+	}
 }
 
 func (w *workspace) tabButton(tab *projectTab, width float32) {
@@ -131,7 +133,7 @@ func (w *workspace) repositories(m *ui.MenuItems) {
 	if m.Item(w.tr("设置")).Icon(gearIcon).Disabled(w.writing || w.choosing != nil).Clicked() {
 		w.openSettings()
 	}
-	w.recentRepositories(m)
+	w.recentRepositories(m, w.recent)
 }
 
 func (w *workspace) openRepositoryItem(m *ui.MenuItems) {
@@ -144,11 +146,11 @@ func (w *workspace) openRepositoryItem(m *ui.MenuItems) {
 	}
 }
 
-func (w *workspace) recentRepositories(m *ui.MenuItems) {
-	if len(w.recent) > 0 {
+func (w *workspace) recentRepositories(m *ui.MenuItems, paths []string) {
+	if len(paths) > 0 {
 		m.Separator()
 		m.Label(w.tr("最近打开"))
-		for _, path := range w.recent {
+		for _, path := range paths {
 			if m.Item(filepath.Base(path)).Description(path).Checked(samePath(path, w.current.path)).Clicked() {
 				ui.After(func() { w.open(path) })
 			}

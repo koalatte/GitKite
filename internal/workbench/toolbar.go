@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/vivaui/viva/gfx"
@@ -114,8 +115,16 @@ func (w *workspace) selectors(h *historyPage, width float32) {
 	}
 	repo := selector(w.tr("选择仓库"), name, w.current.path, openIcon, paintColors().secondary, repoWidth, &n.repoMenu)
 	ui.Menu(repo, &n.repoMenu, func(m *ui.MenuItems) {
+		w.tabItems(m)
+		m.Separator()
 		w.openRepositoryItem(m)
-		w.recentRepositories(m)
+		var closed []string
+		for _, path := range w.recent {
+			if !slices.ContainsFunc(w.tabs, func(tab *projectTab) bool { return samePath(tab.current.path, path) }) {
+				closed = append(closed, path)
+			}
+		}
+		w.recentRepositories(m, closed)
 	})
 	separator()
 	branchWidth = min(branchWidth, width-repoWidth-divider)

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/vivaui/viva/gfx"
 	"gitkite/internal/history"
@@ -151,6 +152,68 @@ func TestPanelDrag(t *testing.T) {
 	clickLabel(t, s, "关闭提交搜索")
 	resize(1840, 900)
 	waitLabel(t, s, "second")
+}
+
+func TestHistoryDateUsesSearchSpace(t *testing.T) {
+	w := newWorkspace("", "dev", "")
+	w.english = true
+	w.current.path = "demo"
+	rows := make([]history.Commit, 80)
+	for i := range rows {
+		rows[i] = history.Commit{ID: fmt.Sprint(i), Subject: fmt.Sprintf("row %d", i), Date: "2025-01-02 07:49"}
+	}
+	w.history = w.historyView(rows, func(context.Context, string, string) (history.Detail, error) { return history.Detail{}, nil })
+	s := openSession(t, w)
+	for _, width := range []int{1120, 1440, 540} {
+		if err := s.Resize(width, 740); err != nil {
+			t.Fatal(err)
+		}
+		header, err := s.Locate("Commit history header")
+		if err != nil {
+			t.Fatal(err)
+		}
+		search, err := s.Locate("Search commits")
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, label := range s.Snapshot().Labels {
+			if label.Value == "Date" && label.Bounds.Right() > search.Bounds.X {
+				t.Error("date header overlaps search")
+			}
+			if label.Value == rows[0].Date && label.Bounds.X < header.Bounds.Right() {
+				found = true
+				if gap := header.Bounds.Right() - label.Bounds.Right(); gap < 10 || gap > 26 {
+					t.Errorf("width %d: date leaves %g px at right edge", width, gap)
+				}
+				break
+			}
+		}
+		if !found {
+			t.Errorf("width %d: date missing", width)
+		}
+	}
+	// Reproduce a list of short timestamps with the scrollbar visible.
+	date := time.Now().Format(isoDate) + " 07:49"
+	for i := range rows {
+		rows[i].Date = date
+	}
+	w.history = w.historyView(rows, func(context.Context, string, string) (history.Detail, error) { return history.Detail{}, nil })
+	if err := s.Resize(1120, 740); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "Today  07:49")
+	header, err := s.Locate("Commit history header")
+	if err != nil {
+		t.Fatal(err)
+	}
+	divider, err := s.Locate("Resize date column")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if span := header.Bounds.Right() - divider.Bounds.Right(); span > 90 {
+		t.Errorf("today-only history reserved %g px for time and scrollbar", span)
+	}
 }
 
 func TestColumnDrag(t *testing.T) {
@@ -424,21 +487,16 @@ func TestHistoryColumnMenu(t *testing.T) {
 		for _, name := range []string{"分支 / 标签", "提交图", "提交信息"} {
 			waitLabel(t, s, name)
 		}
-		for _, name := range []string{"调整作者列宽", "调整时间列宽", "调整 SHA 列宽"} {
-			if _, err := s.Locate(name); err == nil {
-				t.Errorf("unexpected default column: %s", name)
+		for _, name := range []string{"调整作者列宽", "调整时间列宽"} {
+			if _, err := s.Locate(name); err != nil {
+				t.Error(err)
 			}
+		}
+		if _, err := s.Locate("调整 SHA 列宽"); err == nil {
+			t.Error("SHA visible by default")
 		}
 	}
 	checkDefaults()
-	refs, err := s.Locate("调整分支标签列宽")
-	if err != nil {
-		t.Fatal(err)
-	}
-	graph, err := s.Locate("调整提交图列宽")
-	if err != nil || graph.Bounds.X-refs.Bounds.Right() < 300 {
-		t.Errorf("single-lane graph too narrow: %v, %v, %v", refs.Bounds, graph.Bounds, err)
-	}
 	if _, err := s.Locate("历史列设置"); err == nil {
 		t.Fatal("column settings button still visible")
 	}
@@ -452,6 +510,22 @@ func TestHistoryColumnMenu(t *testing.T) {
 			t.Fatal(err)
 		}
 		clickLabel(t, s, name)
+	}
+	// Check the original three-column layout after hiding both new defaults.
+	menu("作者")
+	menu("时间")
+	for _, name := range []string{"调整作者列宽", "调整时间列宽"} {
+		if _, err := s.Locate(name); err == nil {
+			t.Errorf("column still visible: %s", name)
+		}
+	}
+	refs, err := s.Locate("调整分支标签列宽")
+	if err != nil {
+		t.Fatal(err)
+	}
+	graph, err := s.Locate("调整提交图列宽")
+	if err != nil || graph.Bounds.X-refs.Bounds.Right() < 300 {
+		t.Errorf("single-lane graph too narrow: %v, %v, %v", refs.Bounds, graph.Bounds, err)
 	}
 	menu("作者")
 	if _, err := s.Locate("调整作者列宽"); err != nil {

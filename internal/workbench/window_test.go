@@ -299,8 +299,19 @@ func TestSidebarGroupActions(t *testing.T) {
 	w.history = w.historyView([]history.Commit{{ID: "first", Subject: "other"}, {ID: "same", Subject: "shared tip"}}, func(context.Context, string, string) (history.Detail, error) { return history.Detail{}, nil })
 	s := openSession(t, w)
 	waitLabel(t, s, "贮藏")
+	if _, err := s.Locate("全部折叠引用"); err == nil {
+		t.Fatal("expected one toggle when only local branches are expanded")
+	}
 	clickLabel(t, s, "全部展开引用")
 	waitLabel(t, s, "origin/topic")
+	if _, err := s.Locate("origin/topic/00"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Locate("全部展开引用"); err == nil {
+		t.Fatal("expand button still visible after expanding all references")
+	}
+	clickLabel(t, s, "origin/topic/")
+	clickLabel(t, s, "全部展开引用")
 	if _, err := s.Locate("origin/topic/00"); err != nil {
 		t.Fatal(err)
 	}

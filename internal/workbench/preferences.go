@@ -27,6 +27,7 @@ type preferences struct {
 	NoLookup                      bool
 	NoSmooth                      bool
 	ShowAuthor, ShowDate, ShowSHA bool
+	ColumnDefaultsVersion         int
 	FlatFiles                     bool
 	DateFormat                    string
 	TwelveHour, FullDate          bool
@@ -40,12 +41,20 @@ type preferences struct {
 const isoDate = "2006-01-02"
 
 func loadPreferences(file string) preferences {
-	var p preferences
+	defaults := preferences{ShowAuthor: true, ShowDate: true}
+	p := defaults
 	if file != "" {
 		data, err := os.ReadFile(filepath.Join(filepath.Dir(file), "settings.json"))
 		if err == nil && json.Unmarshal(data, &p) != nil {
-			p = preferences{}
+			p = defaults
 		}
+	}
+	// Older versions saved all three false even when only the theme changed.
+	if p.ColumnDefaultsVersion == 0 {
+		if !p.ShowAuthor && !p.ShowDate && !p.ShowSHA {
+			p.ShowAuthor, p.ShowDate = true, true
+		}
+		p.ColumnDefaultsVersion = 1
 	}
 	switch p.Scale {
 	case 90, 100, 110, 120:
@@ -78,9 +87,13 @@ func (p preferences) lookupGitHub() bool { return p.Provider != gravatarOnly && 
 
 func (p preferences) rowHeight() float32 { return rowHeight + float32(p.Spacing) }
 
+func (p preferences) defaultColumns() columnSettings {
+	return columnSettings{showAuthor: p.ShowAuthor, showDate: p.ShowDate, showSHA: p.ShowSHA}
+}
+
 func (p preferences) applyDefaults(tab *projectTab) {
 	tab.current.order = p.Order
-	tab.columns.showAuthor, tab.columns.showDate, tab.columns.showSHA = p.ShowAuthor, p.ShowDate, p.ShowSHA
+	tab.columns = p.defaultColumns()
 	tab.flatFiles = p.FlatFiles
 	tab.nav.flatRemotes = p.FlatRemotes
 }

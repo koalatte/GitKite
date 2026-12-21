@@ -30,7 +30,12 @@ func TestSettingsPages(t *testing.T) {
 	if !w.prefs.Light || w.theme.Background != lightColors.canvasBG || w.prefs.Scale != 110 || w.prefs.Provider != gravatarOnly || w.prefs.rowHeight() != 38 {
 		t.Fatalf("appearance: %+v", w.prefs)
 	}
-	click("布局", "显示时间列", "显示作者列", "平滑滚动", "变更文件视图", "平铺")
+	click("布局", "显示时间列", "显示作者列")
+	saved := loadPreferences(file)
+	if w.columns.showAuthor || w.columns.showDate || saved.ShowAuthor || saved.ShowDate {
+		t.Fatal("explicitly hidden columns must stay hidden")
+	}
+	click("显示时间列", "显示作者列", "平滑滚动", "变更文件视图", "平铺")
 	click("日期与时间", "日期格式", "DD/MM/YYYY", "时间格式", "12 小时制")
 	waitLabel(t, s, "20/12/2026 3:04 PM")
 	click("环境", "启动时", "显示主页", "默认历史顺序", "拓扑优先")
@@ -61,6 +66,28 @@ func TestSettingsPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitLabel(t, s, "提交详情")
+}
+
+func TestHistoryColumnDefaults(t *testing.T) {
+	dir := t.TempDir()
+	for _, tc := range []struct {
+		settings     string
+		author, date bool
+	}{
+		{`{"Light":true}`, true, true},
+		{`{"ShowAuthor":false,"ShowDate":false,"ShowSHA":false}`, true, true},
+		{`{"ShowAuthor":false,"ShowDate":true}`, false, true},
+		{`{"ShowDate":false}`, true, false},
+		{`{"ShowAuthor":false,"ShowDate":false,"ShowSHA":true}`, false, false},
+	} {
+		if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(tc.settings), 0600); err != nil {
+			t.Fatal(err)
+		}
+		w := newWorkspace("", "test", filepath.Join(dir, "recent.json"))
+		if w.columns.showAuthor != tc.author || w.columns.showDate != tc.date {
+			t.Errorf("%s: columns %+v", tc.settings, w.columns)
+		}
+	}
 }
 
 func TestPreferenceSaveFailure(t *testing.T) {

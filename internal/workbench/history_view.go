@@ -20,6 +20,7 @@ type historyPage struct {
 	lastRowHeight                 float32
 	photoKeys                     []string
 	commits                       []history.Commit
+	multipleDays                  bool
 	rows                          []graph.Row
 	positions                     map[string]int
 	children                      map[string][]string
@@ -54,7 +55,11 @@ func (w *workspace) historyView(commits []history.Commit, read detailReader) fun
 }
 
 func (h *historyPage) appendCommits(commits []history.Commit, avatars *avatarBook) {
+	h.commits = append(h.commits, commits...)
 	for _, c := range commits {
+		if !h.multipleDays && len(c.Date) >= len(isoDate) {
+			h.multipleDays = !strings.HasPrefix(h.commits[0].Date, c.Date[:len(isoDate)])
+		}
 		h.photoKeys = append(h.photoKeys, avatars.path(c.Email))
 		h.positions[c.ID] = len(h.rows)
 		for _, parent := range c.Parents {
@@ -67,7 +72,6 @@ func (h *historyPage) appendCommits(commits []history.Commit, avatars *avatarBoo
 			h.lanes = max(h.lanes, edge.Lane+1)
 		}
 	}
-	h.commits = append(h.commits, commits...)
 }
 
 func (h *historyPage) selected() history.Commit {
@@ -262,7 +266,18 @@ func (h *historyPage) content(w *workspace, width float32, stacked bool) {
 
 func (h *historyPage) historyList(w *workspace, width float32) {
 	selected := max(0, h.list.Selected())
-	columns := w.columns.layout(width)
+	today := time.Now().Format(isoDate)
+	var dateWidth float32
+	if w.columns.showDate && w.columns.preferred.date == 0 {
+		// Use all loaded dates so scrolling never shifts the columns.
+		shortDay := ""
+		if !h.multipleDays && len(h.commits) > 0 && strings.HasPrefix(h.commits[0].Date, today) {
+			shortDay = today
+		}
+		sample := w.formatDate(today+" 12:58", shortDay)
+		dateWidth = ui.CurrentFrame().Surface.TextWidth(sample, scaled(12)) + 4
+	}
+	columns := w.columns.layout(width, dateWidth)
 	count := min(h.lanes, 1+max(0, int(columns.graph-minGraphWidth)/lanePitch))
 	if h.previous != h.list.Selected() || h.count > count {
 		lane := h.rows[selected].Lane
@@ -277,7 +292,7 @@ func (h *historyPage) historyList(w *workspace, width float32) {
 	h.header(w, columns, width)
 	w.commit.pendingRow(w, h, columns)
 	ui.Column().Height(0).Grow(1).Children(func() {
-		h.historyRows(w, columns, width, selected, count)
+		h.historyRows(w, columns, width, selected, count, today)
 	})
 	if columns.graph > 0 && count < h.lanes {
 		left := float32(historyLeft)
@@ -290,14 +305,13 @@ func (h *historyPage) historyList(w *workspace, width float32) {
 	}
 }
 
-func (h *historyPage) historyRows(w *workspace, columns columnWidths, width float32, selected, count int) {
+func (h *historyPage) historyRows(w *workspace, columns columnWidths, width float32, selected, count int, today string) {
 	rowHeight := w.prefs.rowHeight()
 	if h.lastRowHeight > 0 && h.lastRowHeight != rowHeight {
 		h.scroll.y *= rowHeight / h.lastRowHeight
 	}
 	h.lastRowHeight = rowHeight
 	w.wheel.advance(ui.CurrentPage())
-	today := time.Now().Format("2006-01-02")
 	area := ui.List(&h.list, len(h.commits), func(r ui.ListRow) {
 		active := r.Index == selected && !w.commit.active
 		if w.commit.active && r.Element.Clicked() {

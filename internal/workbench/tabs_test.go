@@ -151,10 +151,12 @@ func TestToolbarSelectors(t *testing.T) {
 	clickLabel(t, s, "打开本地仓库")
 	waitBranch(t, s, "trunk")
 	waitLabel(t, s, "创建首次提交")
+	// Open repositories stay accessible even after clearing recent history.
+	w.setRecent(nil)
 	clickLabel(t, s, "选择仓库")
 	clickLabel(t, s, filepath.Base(repo))
 	waitBranch(t, s, "main")
-	if w.current.path != repo || len(w.tabs) != 2 || w.nav.browsing != "远端分支origin/topic" {
+	if w.current.path != repo || len(w.tabs) != 2 || len(w.recent) != 0 || w.nav.browsing != "远端分支origin/topic" {
 		t.Fatalf("return to %q: %d tabs, browsing %q", w.current.path, len(w.tabs), w.nav.browsing)
 	}
 }

@@ -20,10 +20,9 @@ type columnSettings struct {
 
 const (
 	headerButton = 26
-	headerGap    = 6
+	headerGap    = 4
 	historyLeft  = 11
-	headerRight  = 12
-	historyRight = headerRight + headerButton + headerGap
+	historyRight = 12
 )
 
 func (c columnWidths) occupied() float32 {
@@ -43,13 +42,13 @@ func (s *columnSettings) minimumMessage() float32 {
 	return 90
 }
 
-func (s *columnSettings) layout(width float32) columnWidths {
+func (s *columnSettings) layout(width, dateWidth float32) columnWidths {
 	var c columnWidths
 	if !s.hideRefs {
 		c.refs = min(158, max(78, width*0.19))
 	}
 	if s.showDate {
-		c.date = 106
+		c.date = max(68, dateWidth)
 	}
 	if s.showAuthor {
 		c.author = 95
@@ -70,12 +69,17 @@ func (s *columnSettings) layout(width float32) columnWidths {
 			*col.width = col.pref
 		}
 	}
+	// Give the subject and timestamp room before clipping the automatic graph.
+	if s.preferred.graph == 0 && c.graph > 0 && c.date > 0 && !s.hideMessage {
+		shortage := max(0, c.occupied()+175-width)
+		c.graph = max(78, c.graph-shortage)
+	}
 	overflow := c.occupied() + s.minimumMessage() - width
 	for _, entry := range []struct {
 		value   *float32
 		minimum float32
 	}{
-		{&c.date, 68}, {&c.author, 55}, {&c.refs, 60}, {&c.graph, 44}, {&c.sha, 58},
+		{&c.author, 55}, {&c.refs, 60}, {&c.date, 68}, {&c.graph, 44}, {&c.sha, 58},
 	} {
 		if overflow <= 0 {
 			break
@@ -145,8 +149,18 @@ func (h *historyPage) header(w *workspace, c columnWidths, width float32) {
 		}
 	}
 	extra := width - c.occupied() - s.minimumMessage()
+	// The search button shares the last heading's space, never the rows below.
+	labels := c
+	switch {
+	case c.sha > 0:
+		labels.sha -= headerGap + headerButton
+	case c.date > 0:
+		labels.date -= headerGap + headerButton
+	case c.author > 0:
+		labels.author -= headerGap + headerButton
+	}
 	ui.Key("提交历史表头")
-	header := heading().PadLeft(historyLeft).PadRight(headerRight).Gap(0).
+	header := heading().PadLeft(historyLeft).PadRight(historyRight).Gap(0).
 		HitWith(ui.ID(), w.tr("提交历史表头"), gfx.HitOptions{Role: gfx.RoleColumnHeader})
 	header.Children(func() {
 		if c.refs > 0 {
@@ -164,15 +178,15 @@ func (h *historyPage) header(w *workspace, c columnWidths, width float32) {
 		}
 		if c.author > 0 {
 			s.divider(w.tr("调整作者列宽"), &s.preferred.author, c.author, 55, extra, -1, options)
-			ui.Text(w.tr("作者")).Width(c.author).Shrink(0).FontSize(scaled(12)).Color(paintColors().secondary)
+			ui.Text(w.tr("作者")).Width(labels.author).Shrink(0).FontSize(scaled(12)).Color(paintColors().secondary).Ellipsis()
 		}
 		if c.date > 0 {
 			s.divider(w.tr("调整时间列宽"), &s.preferred.date, c.date, 68, extra, -1, options)
-			ui.Text(w.tr("时间")).Width(c.date).Shrink(0).FontSize(scaled(12)).Color(paintColors().secondary)
+			ui.Text(w.tr("时间")).Width(labels.date).Shrink(0).FontSize(scaled(12)).Color(paintColors().secondary).Ellipsis()
 		}
 		if c.sha > 0 {
 			s.divider(w.tr("调整 SHA 列宽"), &s.preferred.sha, c.sha, 58, extra, -1, options)
-			ui.Text("SHA").Width(c.sha).Shrink(0).FontSize(scaled(12)).Color(paintColors().secondary)
+			ui.Text("SHA").Width(labels.sha).Shrink(0).FontSize(scaled(12)).Color(paintColors().secondary).Ellipsis()
 		}
 		ui.Row().Width(headerGap).Shrink(0)
 		if tool(w.tr("搜索提交信息"), searchIcon, true).Size(headerButton, headerButton).Tooltip(w.tr("搜索提交信息或作者  Ctrl+F")).Clicked() {
@@ -206,7 +220,7 @@ func (s *columnSettings) options(w *workspace, menu *ui.MenuItems) {
 	}
 	menu.Separator()
 	if menu.Item(w.tr("恢复默认列")).Clicked() {
-		*s = columnSettings{}
+		*s = w.prefs.defaultColumns()
 		ui.CurrentFrame().RequestRelayout()
 	}
 }

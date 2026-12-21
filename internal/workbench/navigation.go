@@ -46,6 +46,7 @@ type refGroup struct {
 	width          float32
 	rows           []refRow
 	expanded       map[string]bool
+	hasClosedDir   bool
 	resized        bool
 	title          string
 	refs, matching []history.Reference
@@ -115,6 +116,16 @@ func (n *navigation) filter() {
 	}
 }
 
+func (n *navigation) canExpand() bool {
+	for i := range n.groups {
+		group := &n.groups[i]
+		if group.collapsed && len(group.matching) > 0 || group.hasClosedDir {
+			return true
+		}
+	}
+	return false
+}
+
 func (n *navigation) setCollapsed(collapsed bool) {
 	for i := range n.groups {
 		n.groups[i].collapsed = collapsed
@@ -133,6 +144,7 @@ func (n *navigation) setCollapsed(collapsed bool) {
 
 // Keep the Git sort order within each directory. Search always shows full names.
 func (g *refGroup) rebuild(grouped bool) {
+	g.hasClosedDir = false
 	g.width = 0
 	g.rows = g.rows[:0]
 	if !grouped || len(g.matching) < 24 {
@@ -159,6 +171,7 @@ func (g *refGroup) rebuild(grouped bool) {
 		if nested {
 			g.rows = append(g.rows, refRow{Reference: history.Reference{Name: dir}, label: strings.TrimSuffix(dir, "/"), count: len(items)})
 			if !g.expanded[dir] {
+				g.hasClosedDir = true
 				continue
 			}
 		}
@@ -272,11 +285,13 @@ func (w *workspace) sidebar(h *historyPage, width float32) {
 		if width >= 184 {
 			field.Icon(searchIcon)
 		}
-		if tool(w.tr("全部折叠引用"), collapseAllIcon, true).Size(25, 27).Disabled(!n.ready).Clicked() {
-			n.setCollapsed(true)
+		expand := n.canExpand()
+		label, icon := "全部折叠引用", collapseAllIcon
+		if expand {
+			label, icon = "全部展开引用", expandAllIcon
 		}
-		if tool(w.tr("全部展开引用"), expandAllIcon, true).Size(25, 27).Disabled(!n.ready).Clicked() {
-			n.setCollapsed(false)
+		if tool(w.tr(label), icon, true).Size(25, 27).Disabled(!n.ready).Clicked() {
+			n.setCollapsed(!expand)
 		}
 		if tool(w.tr("定位当前分支"), locateIcon, true).Size(25, 27).Disabled(!n.ready || n.data.headErr != nil).Clicked() {
 			w.locateHead(h)
