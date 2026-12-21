@@ -104,8 +104,8 @@ func TestDiffSelectionAndCopy(t *testing.T) {
 	copyKey := func(want string) {
 		t.Helper()
 		s.Driver().SetClipboard("")
-		if err := s.Keys("ctrl+c"); err != nil {
-			t.Fatal(err)
+		if ok, err := s.Driver().ShortcutChord(ui.Primary, 'c'); err != nil || !ok {
+			t.Fatalf("copy shortcut handled=%v err=%v", ok, err)
 		}
 		if got := s.Driver().Clipboard(); got != want {
 			t.Fatalf("clipboard got %q, want %q", got, want)
@@ -180,8 +180,8 @@ func TestSnapshotSelectionAndCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Driver().SetClipboard("")
-	if err := s.Keys("ctrl+c"); err != nil {
-		t.Fatal(err)
+	if ok, err := s.Driver().ShortcutChord(ui.Primary, 'c'); err != nil || !ok {
+		t.Fatalf("copy shortcut handled=%v err=%v", ok, err)
 	}
 	if got := s.Driver().Clipboard(); got != "first\tline\n+second line" {
 		t.Fatalf("snapshot clipboard got %q", got)
