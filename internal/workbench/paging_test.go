@@ -125,9 +125,8 @@ func TestPagedGraphMatchesWholeHistory(t *testing.T) {
 	}
 	for split := 1; split < len(commits); split++ {
 		h := historyPage{positions: map[string]int{}, children: map[string][]string{}}
-		var avatars avatarBook
-		h.appendCommits(commits[:split], &avatars)
-		h.appendCommits(commits[split:], &avatars)
+		h.appendCommits(commits[:split])
+		h.appendCommits(commits[split:])
 		if !reflect.DeepEqual(h.rows, expected) || !reflect.DeepEqual(h.commits, commits) || !reflect.DeepEqual(h.children["root"], []string{"a", "b"}) {
 			t.Fatalf("split %d: %+v", split, h.rows)
 		}

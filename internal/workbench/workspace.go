@@ -137,7 +137,6 @@ func newWorkspace(path, version, file string) *workspace {
 		w.avatars.dir = filepath.Join(filepath.Dir(file), "avatars")
 	}
 	w.prefs = loadPreferences(file)
-	w.avatars.load()
 	w.quick.load(file)
 	w.newTab()
 	if data, err := os.ReadFile(file); err == nil {

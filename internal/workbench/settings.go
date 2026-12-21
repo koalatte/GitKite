@@ -183,7 +183,7 @@ func (w *workspace) settingsContent() {
 		w.languageSetting()
 		settingSelect(w, "头像来源", "自动模式会使用 GitHub 和 Gravatar。Gravatar 只接收邮箱的 SHA-256 摘要。", &p.Provider, []avatarProvider{automatic, gravatarOnly, githubOnly}, "自动", "Gravatar", "GitHub")
 		online := w.avatars.online
-		w.settingSwitch("自动加载作者头像", "优先使用本地头像，缺少时联网获取。", &online)
+		w.settingSwitch("自动加载作者头像", "从所选服务获取作者头像。", &online)
 		if online != w.avatars.online {
 			if err := w.avatars.toggleOnline(); err != nil {
 				w.messages.Show(w.tr("头像设置保存失败"), err.Error(), ui.ToastError)

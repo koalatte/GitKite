@@ -74,7 +74,6 @@ func (h *historyPage) commitMenu(w *workspace, m *ui.MenuItems, c history.Commit
 	if c.Refs != "" && m.Item(w.tr("复制引用列表")).Clicked() {
 		w.copyText(c.Refs)
 	}
-	w.avatarMenu(m, c.Email)
 }
 
 func (w *workspace) copyIDs(m *ui.MenuItems, id string) {

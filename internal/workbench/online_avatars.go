@@ -144,17 +144,17 @@ func (c avatarClient) download(ctx context.Context, address string) (gfx.Bitmap,
 }
 
 // Each visible author shares one effect across graph rows and the detail panel.
-func (w *workspace) authorPhoto(key, email string) gfx.Bitmap {
+func (w *workspace) authorPhoto(email string) gfx.Bitmap {
 	a := &w.avatars
-	local := a.images[key]
-	if local.Width > 0 || !a.online || !strings.Contains(email, "@") {
-		return local
+	if !a.online || !strings.Contains(email, "@") {
+		return gfx.Bitmap{}
 	}
 	email = strings.ToLower(strings.TrimSpace(email))
+	key := email
 	author := avatarRequest{email: email, provider: w.prefs.Provider}
 	if w.prefs.lookupGitHub() && !githubEmail.MatchString(email) {
 		if w.current.sequence > 0 && !w.authorsReady {
-			return local
+			return gfx.Bitmap{}
 		}
 		if commit := w.authors.Commits[email]; commit != "" {
 			author.project, author.commit = w.authors.Project, commit
@@ -162,7 +162,7 @@ func (w *workspace) authorPhoto(key, email string) gfx.Bitmap {
 		}
 	}
 	if author.provider == githubOnly && author.commit == "" && !githubEmail.MatchString(email) {
-		return local
+		return gfx.Bitmap{}
 	}
 	now := time.Now()
 	entry := a.remote[key]

@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"image"
 	"image/png"
@@ -443,9 +444,41 @@ func TestQuickBarSettings(t *testing.T) {
 	}
 }
 
+func TestCommitMenuWithoutAvatarPicker(t *testing.T) {
+	w := newWorkspace("", "test", "")
+	w.current.path = "demo"
+	rows := []history.Commit{{ID: "abc", Subject: "sample", Author: "Ada", Email: "ada@example.org"}}
+	w.history = w.historyView(rows, func(context.Context, string, string) (history.Detail, error) {
+		return history.Detail{}, nil
+	})
+	s := openSession(t, w)
+	if err := s.RightClickLabel("sample"); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "复制邮箱")
+	for _, label := range []string{"设置作者头像", "移除作者头像"} {
+		if _, err := s.Locate(label); err == nil {
+			t.Fatalf("commit menu still has %s", label)
+		}
+	}
+	if err := s.Keys("escape"); err != nil {
+		t.Fatal(err)
+	}
+	waitLabel(t, s, "sample")
+	if _, opened := s.Driver().LastOpenFilesRequest(); opened {
+		t.Fatal("unexpected avatar file picker")
+	}
+}
+
 func TestLocalAvatar(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "input.png")
+	const email = "ada@example.org"
+	// Simulate an avatar saved by a version that supported local overrides.
+	folder := filepath.Join(dir, "avatars")
+	if err := os.Mkdir(folder, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(folder, fmt.Sprintf("%x.png", sha256.Sum256([]byte(email))))
 	f, err := os.Create(path)
 	if err != nil {
 		t.Fatal(err)
@@ -456,21 +489,12 @@ func TestLocalAvatar(t *testing.T) {
 	if err := f.Close(); err != nil {
 		t.Fatal(err)
 	}
-	a := avatarBook{dir: filepath.Join(dir, "avatars")}
-	a.load()
-	if err := a.set("Ada@example.org", path); err != nil {
-		t.Fatal(err)
+	w := newWorkspace("", "test", filepath.Join(dir, "recent.json"))
+	if photo := w.authorPhoto("Ada@example.org"); photo.Width != 0 {
+		t.Fatal("legacy local override still active")
 	}
-	a.load()
-	if a.images[a.path("ada@example.org")].Width != 80 {
-		t.Fatal("missing photo")
-	}
-	if err := a.set("ada@example.org", ""); err != nil {
-		t.Fatal(err)
-	}
-	a.load()
-	if len(a.images) != 0 {
-		t.Fatal("photo still stored")
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal("legacy avatar file should be preserved", err)
 	}
 }
 

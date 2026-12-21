@@ -193,7 +193,7 @@ func (p *detailPanel) metadata(c history.Commit, h *historyPage, w *workspace) {
 			if index, ok := h.positions[c.ID]; ok {
 				accent = color(h.rows[index].Lane)
 			}
-			authorIcon(c.Author, w.authorPhoto(w.avatars.path(c.Email), c.Email), accent)
+			authorIcon(c.Author, w.authorPhoto(c.Email), accent)
 			ui.Column().Grow(1).Width(0).Gap(2).Children(func() {
 				ui.Text(c.Author).FontSize(scaled(13)).Bold().Ellipsis()
 				ui.Text(c.Email).FontSize(scaled(12)).Muted().Ellipsis()

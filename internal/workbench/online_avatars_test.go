@@ -68,8 +68,8 @@ func TestOnlineAvatars(t *testing.T) {
 	w.history = w.historyView(rows, func(context.Context, string, string) (history.Detail, error) { return history.Detail{}, nil })
 	s := openSession(t, w)
 	if err := s.WaitFor(func(app.Snapshot) bool {
-		a := w.avatars.remote[w.avatars.path(email)]
-		b := w.avatars.remote[w.avatars.path(rows[2].Email)]
+		a := w.avatars.remote[email]
+		b := w.avatars.remote[rows[2].Email]
 		return a != nil && a.photo.Width == 80 && b != nil && b.load == nil && b.photo.Width == 0
 	}, 3*time.Second); err != nil {
 		t.Fatal(err)
@@ -80,7 +80,7 @@ func TestOnlineAvatars(t *testing.T) {
 	clickLabel(t, s, "仓库菜单")
 	clickLabel(t, s, "设置")
 	clickLabel(t, s, "自动加载作者头像")
-	if w.avatars.online || w.authorPhoto(w.avatars.path(email), email).Width != 0 {
+	if w.avatars.online || w.authorPhoto(email).Width != 0 {
 		t.Fatal("online photo still visible")
 	}
 	restored := avatarBook{dir: w.avatars.dir}

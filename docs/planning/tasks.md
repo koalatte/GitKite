@@ -36,6 +36,7 @@
 
 | 编号 | 交付范围 | 验证结果与证据 |
 | --- | --- | --- |
+| GK-056 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) 暂时移除手动作者头像和文件选择流程，保留在线加载和首字回退。依赖 GK-020、GK-025 | Windows 106 DPI、1860 × 910 像素复现取消后退出。TestCommitMenuWithoutAvatarPicker 修改前检出设置入口，修改后通过。按新需求将 TestLocalAvatar 从设置及删除图片改为核对旧文件保留且停用本地覆盖。TestOnlineAvatars 和完整检查通过，实机 Esc 后可继续浏览历史。 |
 | GK-055 | [FR-004](../product/PRD.md#fr-004-提交详情与文件差异) 右键差异行号同时开关两侧逐行追溯，按各自版本显示日期和作者，切换文件清除旧结果。依赖 GK-033 | TestReadBlame、TestDiffBlame、TestDiffBlameRejectsStaleResults 和完整检查通过。Windows 106 DPI、1860 × 910 像素核对 d928000 的 home.go，两侧同步显示，右侧第 97–99 行只在新增侧标注。 |
 | GK-054 | [FR-001](../product/workbench.md) 本地发布自动识别版本标签，主页隐藏构建信息。依赖 GK-039 | TestLocalReleaseVersion、TestCIVersion、TestHomeVersion 和完整检查通过。Windows 106 DPI、1236 × 817 像素核对主页显示 `v0.0.4-beta.1`，与 Git 标签一致。 |
 | GK-053 | [FR-002](../product/workbench.md) 移除状态栏的可见轨道范围，保留图列水平滚动和选中定位。依赖 GK-031 | TestWideGraphKeepsCommitColumnsVisible、TestColumnDrag 直接核对可见轨道和总数。Windows 106 DPI、1236 × 817 像素核对 13 个分支的图列和状态栏。 |

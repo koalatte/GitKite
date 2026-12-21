@@ -18,7 +18,6 @@ type historyPage struct {
 	diff                          *diffView
 	scroll                        scrollPosition
 	lastRowHeight                 float32
-	photoKeys                     []string
 	commits                       []history.Commit
 	multipleDays                  bool
 	rows                          []graph.Row
@@ -50,7 +49,7 @@ func (w *workspace) newHistoryPage(commits []history.Commit, read detailReader) 
 		positions: make(map[string]int, len(commits)),
 		panel:     newDetailPanel(w.current.path, read), previous: -1,
 	}
-	h.appendCommits(commits, &w.avatars)
+	h.appendCommits(commits)
 	h.paging.more = len(commits) == history.PageSize
 	if h.paging.more {
 		h.paging.count = ui.NewEffectKeyed(countHistory)
@@ -59,13 +58,12 @@ func (w *workspace) newHistoryPage(commits []history.Commit, read detailReader) 
 	return h
 }
 
-func (h *historyPage) appendCommits(commits []history.Commit, avatars *avatarBook) {
+func (h *historyPage) appendCommits(commits []history.Commit) {
 	h.commits = append(h.commits, commits...)
 	for _, c := range commits {
 		if !h.multipleDays && len(c.Date) >= len(isoDate) {
 			h.multipleDays = !strings.HasPrefix(h.commits[0].Date, c.Date[:len(isoDate)])
 		}
-		h.photoKeys = append(h.photoKeys, avatars.path(c.Email))
 		h.positions[c.ID] = len(h.rows)
 		for _, parent := range c.Parents {
 			h.children[parent] = append(h.children[parent], c.ID)
@@ -347,7 +345,7 @@ func (h *historyPage) historyRows(w *workspace, columns columnWidths, width floa
 				}
 				var photo gfx.Bitmap
 				if !row.Merge {
-					photo = w.authorPhoto(h.photoKeys[r.Index], c.Email)
+					photo = w.authorPhoto(c.Email)
 				}
 				ui.Row().Size(columns.graph, rowHeight).Shrink(0).Draw(func(d *ui.DrawContext) {
 					drawLaneBand(d, accent, row.Lane-h.first, count, columns.refs > 0 && c.Refs != "")

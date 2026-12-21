@@ -148,7 +148,7 @@ func (h *historyPage) updatePaging(w *workspace) {
 				return
 			}
 		}
-		h.appendCommits(batch, &w.avatars)
+		h.appendCommits(batch)
 		_, found := h.positions[p.target]
 		if len(batch) == history.PageSize && (found || p.target == "" && !h.search.scanning) {
 			p.job = nil
