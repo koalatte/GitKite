@@ -56,6 +56,7 @@ type workspace struct {
 	pickDirectory       *ui.EffectState[string, *folderRequest]
 	load                *ui.EffectState[[]history.Commit, request]
 	loadNav             *ui.EffectState[navigationData, request]
+	watch               *ui.EffectState[string, history.CheckoutWatch]
 	loadAuthors         *ui.EffectState[history.GitHubAuthors, request]
 }
 
@@ -159,6 +160,7 @@ func newWorkspace(path, version, file string) *workspace {
 		return key.order.Read(ctx, key.path)
 	})
 	w.loadNav = ui.NewEffectKeyed(readNavigation)
+	w.watch = ui.NewEffectKeyed(func(ctx context.Context, watch history.CheckoutWatch) (string, error) { return watch.Wait(ctx) })
 	w.loadAuthors = ui.NewEffectKeyed(func(ctx context.Context, key request) (history.GitHubAuthors, error) {
 		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
@@ -231,6 +233,9 @@ func (w *workspace) remember(path string) {
 }
 
 func (w *workspace) activate(tab *projectTab) {
+	if w.writing {
+		return
+	}
 	w.repoMenu, w.tabMenu = false, false
 	tab.nav.repoMenu, tab.nav.branchMenu = false, false
 	if tab == w.projectTab {
@@ -264,6 +269,9 @@ func (w *workspace) createTab() *projectTab {
 }
 
 func (w *workspace) newTab() {
+	if w.writing {
+		return
+	}
 	for _, tab := range w.tabs {
 		if tab.current.path == "" {
 			w.activate(tab)
@@ -293,6 +301,9 @@ func (w *workspace) releaseTab(tab *projectTab) {
 }
 
 func (w *workspace) closeTab(tab *projectTab) {
+	if w.writing {
+		return
+	}
 	i := slices.Index(w.tabs, tab)
 	if i < 0 {
 		return
@@ -313,6 +324,9 @@ func (w *workspace) closeTab(tab *projectTab) {
 }
 
 func (w *workspace) closeOtherTabs(tab *projectTab) {
+	if w.writing {
+		return
+	}
 	if slices.Index(w.tabs, tab) < 0 {
 		return
 	}
@@ -337,6 +351,9 @@ func (w *workspace) cycle(step int) {
 }
 
 func (w *workspace) open(path string) {
+	if w.writing {
+		return
+	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		w.notice = w.errorText(err)
@@ -361,6 +378,9 @@ func (w *workspace) open(path string) {
 }
 
 func (w *workspace) reload(id string) {
+	if w.writing {
+		return
+	}
 	w.wheel = historyWheel{}
 	w.commit.reset()
 	w.commit.empty = nil
@@ -473,14 +493,18 @@ func (w *workspace) update() {
 		}
 		return
 	}
-	if len(commits) > 0 {
-		w.history = w.historyView(commits, history.ReadDetail)
-	} else {
-		w.commit.empty = &historyPage{repo: w.current.path, diff: w.newDiff()}
-	}
+	w.setHistory(commits)
 	if !w.opened {
 		w.opened = true
 		w.remember(w.current.path)
 		w.saveSession()
+	}
+}
+
+func (w *workspace) setHistory(commits []history.Commit) {
+	if len(commits) > 0 {
+		w.history = w.historyView(commits, history.ReadDetail)
+	} else {
+		w.commit.empty = &historyPage{repo: w.current.path, diff: w.newDiff()}
 	}
 }

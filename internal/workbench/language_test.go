@@ -47,7 +47,7 @@ func TestLanguageSettings(t *testing.T) {
 	clickLabel(t, rs, "Cancel")
 	clickLabel(t, rs, "Commit")
 	waitLabel(t, rs, "Unstaged (0)")
-	clickLabel(t, rs, "Commit summary")
+	clickLabel(t, rs, "Commit message")
 	if err := rs.Type("draft"); err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestLanguageSettings(t *testing.T) {
 	clickLabel(t, rs, "简体中文")
 	clickLabel(t, rs, "完成")
 	waitLabel(t, rs, "未暂存 (0)")
-	if restored.commit.summary != "draft" || restored.current.sequence != id || newWorkspace("", "dev", file).english {
+	if restored.commit.message != "draft" || restored.current.sequence != id || newWorkspace("", "dev", file).english {
 		t.Fatal("lost draft, reloaded, or failed to save language")
 	}
 }

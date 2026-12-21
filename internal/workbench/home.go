@@ -49,6 +49,7 @@ func (w *workspace) view() {
 			w.nav.setData(data)
 		}
 	}
+	w.watchCheckout()
 	if w.settingsOpen {
 		w.settingsView()
 		ui.Toasts(&w.messages)

@@ -36,6 +36,11 @@
 
 | 编号 | 交付范围 | 验证结果与证据 |
 | --- | --- | --- |
+| GK-061 | [FR-005](../product/workbench.md#原生工作区与提交) 勾选 Amend 回填说明并预览修改 HEAD。依赖 GK-057 | TestAmendPanel、TestWorktreeAmend 通过。覆盖普通草稿恢复、仅修改空提交说明、保留合并父提交、已暂存与磁盘内容分离、预览失效。 |
+| GK-060 | [FR-007](../specs/pick.md) 右键执行 Cherry-pick，支持多选、合并提交和冲突恢复。依赖 GK-034 | TestCherryPickMenu、TestCherryPickMainline、TestPickMerge、TestCherryPickRestart、TestPickRecovery 通过。覆盖重启后继续、跳过、中止、序列过期。 |
+| GK-059 | [FR-006](../product/operations.md) 快捷栏直接快进拉取，原位显示进度。依赖 GK-022 | TestPullWithoutDialog、TestQuickSync 通过。覆盖已同步、本地领先、快进与分叉。Windows 106 DPI、1236 × 817 像素核对拉取按钮转圈。 |
+| GK-058 | [FR-003、FR-009](../specs/branch-navigation.md) 同步外部检出，双击切换，覆盖编辑前可选贮藏。依赖 GK-032 | TestExternalCheckout、TestDoubleClickSwitch、TestSwitchStashChoice、TestSwitchProtectsWorktree 通过。Windows 106 DPI、1236 × 817 像素核对目标行进度和 HEAD 标记。 |
+| GK-057 | [FR-005](../product/workbench.md#原生工作区与提交) 统一图标目录，单框输入多行提交信息。依赖 GK-034、GK-039 | TestCoralLogoUsesRasterIcon、TestAddWindowsIcon、TestCommitPanel、TestInitialCommitPanel 通过。按新需求将摘要和正文两项输入改为检查单框及提交后两段内容。 |
 | GK-056 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) 暂时移除手动作者头像和文件选择流程，保留在线加载和首字回退。依赖 GK-020、GK-025 | Windows 106 DPI、1860 × 910 像素复现取消后退出。TestCommitMenuWithoutAvatarPicker 修改前检出设置入口，修改后通过。按新需求将 TestLocalAvatar 从设置及删除图片改为核对旧文件保留且停用本地覆盖。TestOnlineAvatars 和完整检查通过，实机 Esc 后可继续浏览历史。 |
 | GK-055 | [FR-004](../product/PRD.md#fr-004-提交详情与文件差异) 右键差异行号同时开关两侧逐行追溯，按各自版本显示日期和作者，切换文件清除旧结果。依赖 GK-033 | TestReadBlame、TestDiffBlame、TestDiffBlameRejectsStaleResults 和完整检查通过。Windows 106 DPI、1860 × 910 像素核对 d928000 的 home.go，两侧同步显示，右侧第 97–99 行只在新增侧标注。 |
 | GK-054 | [FR-001](../product/workbench.md) 本地发布自动识别版本标签，主页隐藏构建信息。依赖 GK-039 | TestLocalReleaseVersion、TestCIVersion、TestHomeVersion 和完整检查通过。Windows 106 DPI、1236 × 817 像素核对主页显示 `v0.0.4-beta.1`，与 Git 标签一致。 |

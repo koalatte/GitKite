@@ -8,6 +8,62 @@ import (
 	"testing"
 )
 
+func TestWorktreeAmend(t *testing.T) {
+	isolateActions(t)
+	repo, git := testRepo(t)
+	ctx := t.Context()
+	read := func() *Worktree {
+		t.Helper()
+		state, err := ReadWorktree(ctx, repo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	edit := WorktreeEdit{Preview: read(), Amend: true, Message: "amend"}
+	if _, err := edit.Execute(ctx); err == nil {
+		t.Fatal("amended unborn HEAD")
+	}
+	git("commit", "--allow-empty", "-m", "base")
+	edit.Preview = read()
+	if state, err := edit.Execute(ctx); err != nil || state.HeadMessage != "amend" || state.headParents != "" {
+		t.Fatal("amend empty root", state, err)
+	}
+	git("switch", "-c", "other")
+	git("commit", "--allow-empty", "-m", "side")
+	git("switch", "main")
+	git("commit", "--allow-empty", "-m", "main")
+	git("merge", "other", "-m", "merge")
+	file := filepath.Join(repo, "note")
+	write := func(value string) {
+		t.Helper()
+		if err := os.WriteFile(file, []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("staged")
+	git("add", "--", "note")
+	edit.Preview = read()
+	write("disk")
+	if state, err := edit.Execute(ctx); !errors.Is(err, ErrChanged) || state.Head != edit.Preview.Head {
+		t.Fatal(state, err)
+	}
+	edit.Preview = read()
+	after, err := edit.Execute(ctx)
+	if err != nil || after.Head == edit.Preview.Head || after.headParents != edit.Preview.headParents || len(strings.Fields(after.headParents)) != 2 {
+		t.Fatal(after, err)
+	}
+	if after.HeadMessage != "amend" || len(after.Staged) != 0 || len(after.Unstaged) != 1 {
+		t.Fatal(after)
+	}
+	if data, err := os.ReadFile(file); err != nil || string(data) != "disk" {
+		t.Fatal(string(data), err)
+	}
+	if data, err := (Action{Repo: repo}).git(ctx, "show", "HEAD:note"); err != nil || data != "staged" {
+		t.Fatal(data, err)
+	}
+}
+
 func TestWorktreeCommit(t *testing.T) {
 	isolateActions(t)
 	repo, git := testRepo(t)

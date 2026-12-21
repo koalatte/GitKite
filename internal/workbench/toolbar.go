@@ -168,7 +168,7 @@ func (w *workspace) branchItems(h *historyPage, m *ui.MenuItems, switching bool)
 		m.Label(w.tr(group.title))
 		for _, ref := range group.refs {
 			active := index == localGroup && ref.Name == w.nav.data.checkout.Branch
-			item := m.Item(ref.Name).Disabled(switching && active)
+			item := m.Item(ref.Name).Disabled(switching && (active || w.writing))
 			if active {
 				item.Checked(true)
 			} else {

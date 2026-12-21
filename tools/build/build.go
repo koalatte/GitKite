@@ -107,7 +107,7 @@ func build(ctx context.Context, app, version string, release bool) error {
 }
 
 func addWindowsIcon(app string) error {
-	icon, _, err := winpkg.LoadIcon("internal/workbench/gitkite_coral.png")
+	icon, _, err := winpkg.LoadIcon("internal/workbench/icons/gitkite_coral.png")
 	if err != nil {
 		return err
 	}

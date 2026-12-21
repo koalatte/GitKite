@@ -55,6 +55,7 @@ func (w *workspace) newHistoryPage(commits []history.Commit, read detailReader) 
 		h.paging.count = ui.NewEffectKeyed(countHistory)
 	}
 	h.list.Label = func(i int) string { return h.commits[i].Subject }
+	h.list.Selection = &ui.Selection{}
 	return h
 }
 
@@ -106,6 +107,8 @@ func (h *historyPage) locate(id string, w *workspace) {
 	h.endComparison()
 	h.scroll = scrollPosition{activation: w.activation}
 	h.list.Select(pos)
+	h.list.Selection.Clear()
+	h.list.Selection.Add(pos)
 	h.list.ScrollTo(pos, ui.ListCenter)
 	w.nav.message, w.nav.browsing = "", ""
 	ui.CurrentFrame().RequestRelayout()
@@ -235,6 +238,9 @@ func (h *historyPage) content(w *workspace, width float32, stacked bool) {
 			}
 			minPanel := float32(238)
 			if w.commit.active {
+				if w.commit.amend || w.commit.state != nil && w.commit.state.Head != "" {
+					minPanel += 32
+				}
 				if w.commit.err != nil || w.commit.state != nil && w.commit.state.Blocked != "" {
 					minPanel += 45
 				}
@@ -316,7 +322,7 @@ func (h *historyPage) historyRows(w *workspace, columns columnWidths, width floa
 	h.lastRowHeight = rowHeight
 	w.wheel.advance(ui.CurrentPage())
 	area := ui.List(&h.list, len(h.commits), func(r ui.ListRow) {
-		active := r.Index == selected && !w.commit.active
+		active := !w.commit.active && (r.Selected() || h.list.Selection.Len() == 0 && r.Index == selected)
 		if w.commit.active && r.Element.Clicked() {
 			w.commit.active = false
 			ui.CurrentFrame().RequestRelayout()
@@ -493,6 +499,10 @@ func (b referenceBadge) view(refs string, accent gfx.Color, width float32) {
 func (h *historyPage) statusbar(w *workspace) {
 	ui.Divider()
 	ui.Row().Height(28).Shrink(0).PadX(12).Items(ui.Center).Gap(7).Background(paintColors().headerBG).Children(func() {
+		if w.nav.data.pick != "" {
+			h.pickControls(w)
+			return
+		}
 		ui.Text(h.paging.progress(w, len(h.commits))).FontSize(scaled(12)).Color(paintColors().secondary).Shrink(0)
 		h.pageControls(w)
 		if h.bounds.Width >= 780 {

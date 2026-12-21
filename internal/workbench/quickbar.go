@@ -50,18 +50,22 @@ var actions = map[string]struct {
 	icon        gfx.Icon
 	label, hint string
 }{
-	"Undo":    {undoIcon, "后退", "返回上次浏览的提交"},
-	"Redo":    {redoIcon, "前进", "前进到下次浏览的提交"},
-	"Pull":    {pullIcon, "拉取", "拉取上游更新"},
-	"Push":    {pushIcon, "推送", "推送当前分支"},
-	"提交":      {commitIcon, "提交", "工作区与提交"},
-	"Branch":  {branchIcon, "分支", "从所选提交新建分支"},
-	"Stash":   {transferIcon(false, true), "贮藏", "贮藏已跟踪的变更"},
-	"Pop":     {transferIcon(true, true), "弹出", "弹出最近的贮藏"},
-	"刷新":      {refreshIcon, "刷新", "刷新仓库  F5"},
-	"定位 HEAD": {locateIcon, "定位", "定位当前检出点"},
-	"复制提交 ID": {copyIcon, "复制编号", "复制完整提交编号"},
-	"打开仓库":    {openIcon, "打开仓库", "打开仓库  Ctrl+O"},
+	"Undo":         {undoIcon, "后退", "返回上次浏览的提交"},
+	"Redo":         {redoIcon, "前进", "前进到下次浏览的提交"},
+	"Pull":         {pullIcon, "拉取", "拉取上游更新"},
+	"Pick":         {commitIcon, "拣选", "Cherry-pick"},
+	"PickContinue": {commitIcon, "继续拣选", "继续拣选"},
+	"PickSkip":     {commitIcon, "跳过", "跳过当前提交"},
+	"PickAbort":    {commitIcon, "中止拣选", "中止拣选"},
+	"Push":         {pushIcon, "推送", "推送当前分支"},
+	"提交":           {commitIcon, "提交", "工作区与提交"},
+	"Branch":       {branchIcon, "分支", "从所选提交新建分支"},
+	"Stash":        {transferIcon(false, true), "贮藏", "贮藏已跟踪的变更"},
+	"Pop":          {transferIcon(true, true), "弹出", "弹出最近的贮藏"},
+	"刷新":           {refreshIcon, "刷新", "刷新仓库  F5"},
+	"定位 HEAD":      {locateIcon, "定位", "定位当前检出点"},
+	"复制提交 ID":      {copyIcon, "复制编号", "复制完整提交编号"},
+	"打开仓库":         {openIcon, "打开仓库", "打开仓库  Ctrl+O"},
 }
 
 func (q *quickBar) load(file string) {
@@ -172,7 +176,7 @@ func (q *quickBar) buttons(w *workspace, h *historyPage, buttonWidth float32, co
 		}
 		hasButton = true
 		a := actions[name]
-		blocked := name == "Undo" && h.cursor == 0 || name == "Redo" && h.cursor == len(h.trail)-1
+		blocked := w.writing || name == "Undo" && h.cursor == 0 || name == "Redo" && h.cursor == len(h.trail)-1
 		labelColor, iconColor := paintColors().secondary, paintColors().ink
 		if blocked {
 			labelColor, iconColor = paintColors().subtle.WithAlpha(0.48), paintColors().subtle.WithAlpha(0.48)
@@ -188,7 +192,11 @@ func (q *quickBar) buttons(w *workspace, h *historyPage, buttonWidth float32, co
 				if !compact {
 					ui.Text(w.tr(a.label)).FontSize(scaled(12)).Color(labelColor).Ellipsis()
 				}
-				ui.Icon(a.icon).Size(17, 17).Color(iconColor)
+				if name == "Pull" && h.action.background && h.action.draft.Kind == "Pull" {
+					ui.Spinner().Size(17, 17)
+				} else {
+					ui.Icon(a.icon).Size(17, 17).Color(iconColor)
+				}
 			})
 		})
 		ui.ContextMenu(button, func(m *ui.MenuItems) {
@@ -200,6 +208,9 @@ func (q *quickBar) buttons(w *workspace, h *historyPage, buttonWidth float32, co
 			continue
 		}
 		switch name {
+		case "Pull":
+			h.action.start(name, h.repo, "")
+			h.action.direct(w)
 		case "提交":
 			h.openCommit(w)
 		case "Undo":

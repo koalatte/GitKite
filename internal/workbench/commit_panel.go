@@ -20,16 +20,18 @@ type statusRequest struct {
 }
 
 type commitPanel struct {
-	active, confirm      bool
-	summary, description string
-	empty                *historyPage
-	state                *history.Worktree
-	err                  error
-	attempt              int
-	read                 *ui.EffectState[*history.Worktree, statusRequest]
-	write                *ui.EffectState[*history.Worktree, history.WorktreeEdit]
-	edit                 history.WorktreeEdit
-	staged, unstaged     ui.ListState
+	active, confirm                      bool
+	message                              string
+	amend                                bool
+	amendHead, amendBranch, amendMessage string
+	empty                                *historyPage
+	state                                *history.Worktree
+	err                                  error
+	attempt                              int
+	read                                 *ui.EffectState[*history.Worktree, statusRequest]
+	write                                *ui.EffectState[*history.Worktree, history.WorktreeEdit]
+	edit                                 history.WorktreeEdit
+	staged, unstaged                     ui.ListState
 }
 
 func newCommitPanel() commitPanel {
@@ -86,14 +88,21 @@ func (p *commitPanel) update(w *workspace, h *historyPage) {
 		ui.Effect(p.write, p.edit)
 		if state, err, done := p.write.Take(); done {
 			committed := p.edit.Message != "" && err == nil
+			amended := p.edit.Amend
 			w.writing = false
 			p.edit = history.WorktreeEdit{}
 			p.state, p.err = state, err
 			h.closeDiff()
 			if committed {
-				p.summary, p.description = "", ""
 				p.active = false
-				w.messages.Show(w.tr("已提交到 ")+state.Branch, shortID(state.Head), ui.ToastSuccess)
+				if amended {
+					p.amend = false
+					p.amendHead, p.amendBranch, p.amendMessage = "", "", ""
+					w.messages.Show(w.tr("已修改上次提交"), shortID(state.Head), ui.ToastSuccess)
+				} else {
+					p.message = ""
+					w.messages.Show(w.tr("已提交到 ")+state.Branch, shortID(state.Head), ui.ToastSuccess)
+				}
 				w.reload(state.Head)
 				ui.CurrentFrame().RequestRelayout()
 				return
@@ -186,22 +195,40 @@ func (p *commitPanel) view(w *workspace, h *historyPage, stacked bool) {
 	ui.Divider()
 	p.group(w, h, state, true)
 	ui.Divider()
+	canAmend := state.Head != "" && state.Blocked == "" && state.Pick == ""
+	if canAmend || p.amend {
+		ui.Row().FillWidth().PadX(10).PadTop(6).Items(ui.Center).Gap(6).Shrink(0).Children(func() {
+			if ui.Checkbox(&p.amend, w.tr("Amend（修改上次提交）")).FontSize(scaled(12)).Disabled(w.writing).Changed() {
+				if p.amend && (p.amendHead != state.Head || p.amendBranch != state.Branch) {
+					p.amendHead, p.amendBranch, p.amendMessage = state.Head, state.Branch, state.HeadMessage
+				}
+				ui.CurrentFrame().RequestRelayout()
+			}
+			if p.amend && (p.amendHead != state.Head || p.amendBranch != state.Branch) {
+				ui.Text(w.tr("HEAD 已变更，请重新勾选")).Color(paintColors().amber).FontSize(scaled(11)).Ellipsis()
+			}
+		})
+	}
 	form := ui.Column
 	if stacked {
 		form = ui.Row
 	}
 	form().FillWidth().Items(ui.Center).Gap(6).Pad(9).Shrink(0).Children(func() {
-		summary := ui.TextField(&p.summary, w.tr("提交摘要"), w.tr("提交摘要")).Height(30).FontSize(scaled(13))
-		description := ui.TextArea(&p.description, w.tr("提交说明"), w.tr("说明（可选）")).FontSize(scaled(13))
-		disabled := state.Blocked != "" || len(state.Staged) == 0 || strings.TrimSpace(p.summary) == ""
-		submit := ui.Button(w.tr("预览提交")).Primary().Icon(commitIcon).Height(32).Disabled(disabled)
+		draft, label := &p.message, "预览提交"
+		ready := len(state.Staged) > 0
+		if p.amend {
+			draft, label = &p.amendMessage, "预览修改"
+			ready = canAmend && p.amendHead == state.Head && p.amendBranch == state.Branch
+		}
+		ui.Key(label)
+		message := ui.TextArea(draft, w.tr("提交说明"), w.tr("提交说明（首行摘要，空行后填写正文）")).FontSize(scaled(13))
+		disabled := w.writing || state.Blocked != "" || state.Pick != "" || !ready || strings.TrimSpace(*draft) == ""
+		submit := ui.Button(w.tr(label)).Primary().Icon(commitIcon).Height(32).Disabled(disabled)
 		if stacked {
-			summary.Width(0).Grow(1)
-			description.Width(0).Grow(1).Height(64)
+			message.Width(0).Grow(1).Height(52)
 			submit.Width(140)
 		} else {
-			summary.FillWidth()
-			description.FillWidth().Height(min(100, max(64, h.bounds.Height-530)))
+			message.FillWidth().Height(min(120, max(64, h.bounds.Height-490)))
 			submit.FillWidth()
 		}
 		if submit.Clicked() {
@@ -218,7 +245,7 @@ func (p *commitPanel) group(w *workspace, h *historyPage, state *history.Worktre
 		files, list, title, action, all = state.Staged, &p.staged, w.tr("已暂存"), w.tr("取消暂存"), w.tr("全部取消暂存")
 		icon = fileIcons["D"].icon
 	}
-	blocked := state.Blocked != ""
+	blocked := w.writing || state.Blocked != ""
 	ui.Key(title)
 	ui.Column().Height(0).Grow(1).Children(func() {
 		ui.Row().Height(29).Shrink(0).Items(ui.Center).PadX(10).Children(func() {
@@ -267,17 +294,22 @@ func (p *commitPanel) group(w *workspace, h *historyPage, state *history.Worktre
 
 func (p *commitPanel) preview(w *workspace) {
 	state := p.state
-	message := strings.TrimSpace(p.summary)
-	if body := strings.TrimSpace(p.description); body != "" {
-		message += "\n\n" + body
+	message := strings.TrimSpace(p.message)
+	title, confirm := "核对提交", "确认提交"
+	if p.amend {
+		message = strings.TrimSpace(p.amendMessage)
+		title, confirm = "修改上次提交", "确认修改"
 	}
-	ui.Modal(&p.confirm, w.tr("核对提交"), ui.ModalSpec{Width: 460}, func() {
+	ui.Modal(&p.confirm, w.tr(title), ui.ModalSpec{Width: 460}, func() {
 		ui.Column().FillWidth().Gap(8).Children(func() {
 			from := shortID(state.Head)
 			if from == "" {
 				from = w.tr("首次提交")
 			}
 			ui.Text(fmt.Sprintf(w.tr("%s · %s · 已暂存 %d 个文件"), state.Branch, from, len(state.Staged))).Color(paintColors().mint).FontSize(scaled(13)).Ellipsis()
+			if p.amend {
+				ui.Wrap(w.tr("将替换当前分支的上次提交，提交 ID 可能改变。")).FontSize(scaled(13)).Color(paintColors().amber)
+			}
 			w.scrollbars(ui.Scroll(), w.tr("提交预览")).MaxHeight(min(360, ui.PageBounds().Height-220)).Children(func() {
 				ui.Column().FillWidth().PadRight(12).Gap(6).Children(func() {
 					ui.Wrap(message).FontSize(scaled(14))
@@ -296,8 +328,8 @@ func (p *commitPanel) preview(w *workspace) {
 		if ui.Button(w.tr("取消")).Outline().Clicked() {
 			p.confirm = false
 		}
-		if ui.Button(w.tr("确认提交")).Primary().Clicked() {
-			p.start(w, history.WorktreeEdit{Message: message})
+		if ui.Button(w.tr(confirm)).Primary().Clicked() {
+			p.start(w, history.WorktreeEdit{Message: message, Amend: p.amend})
 		}
 	})
 }

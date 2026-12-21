@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 )
 
 func (p *Preview) prepareSwitch(ctx context.Context) error {
@@ -51,7 +52,56 @@ func (p *Preview) prepareSwitch(ctx context.Context) error {
 			return messageError("分支已在其他工作树检出：%s", fields[4])
 		}
 	}
-	return p.checkSwitchFiles(ctx)
+	if err := p.checkSwitchFiles(ctx); err != nil {
+		if ctx.Err() == nil {
+			p.prepareStashSwitch(ctx)
+		}
+		return err
+	}
+	return nil
+}
+
+func (p *Preview) prepareStashSwitch(ctx context.Context) {
+	state, err := ReadStatus(ctx, p.Repo)
+	if err != nil || state.Count == 0 || state.Head != p.Head || state.Branch != p.Branch || state.hashUntracked(ctx) != nil {
+		return
+	}
+	p.untracked = state.untracked
+	p.stashID, err = p.git(ctx, "for-each-ref", "--format=%(objectname)", "refs/stash")
+	p.StashBeforeSwitch = err == nil
+}
+
+// The writer lock covers both steps. Leave the stash intact even if the
+// checkout fails, and never switch to a target that moved while stashing.
+func (p Preview) StashAndSwitch(ctx context.Context) error {
+	writer.Lock()
+	defer writer.Unlock()
+	if p.Kind != "Switch" || !p.StashBeforeSwitch {
+		return ErrChanged
+	}
+	fresh, err := p.Action.Preview(ctx)
+	if err == nil || fresh != p {
+		return ErrChanged
+	}
+	_, runErr := p.git(ctx, "stash", "push", "--include-untracked", "-m", "GitKite: "+p.Branch+" → "+p.Name)
+	verify, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer cancel()
+	id, err := p.git(verify, "rev-parse", "--verify", "refs/stash")
+	if err != nil || id == p.stashID || len(id) < 8 {
+		return errors.New("无法核实贮藏，请检查工作区和贮藏列表")
+	}
+	state, err := ReadStatus(verify, p.Repo)
+	if err != nil || runErr != nil || state.Count != 0 || state.Head != p.Head || state.Branch != p.Branch {
+		return messageError("已创建贮藏 %s，请核对当前分支和工作区", id[:8])
+	}
+	next, err := p.Action.Preview(ctx)
+	if err != nil || next.Branch != p.Branch || next.Head != p.Head || next.Target != p.Target || next.create != p.create {
+		return messageError("已创建贮藏 %s，请核对当前分支和工作区", id[:8])
+	}
+	if err := next.executeChecked(ctx); err != nil {
+		return messageError("已创建贮藏 %s，请核对当前分支和工作区", id[:8])
+	}
+	return nil
 }
 
 // Let Git check the two-tree transition without changing the index or files.

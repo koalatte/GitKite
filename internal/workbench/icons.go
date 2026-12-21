@@ -70,7 +70,7 @@ var (
 	locateIcon    = glyph(gfx.MoveTo(19, 12), gfx.CubicTo(19, 21.5, 5, 21.5, 5, 12), gfx.CubicTo(5, 2.5, 19, 2.5, 19, 12), gfx.MoveTo(12, 2), gfx.LineTo(12, 6), gfx.MoveTo(12, 18), gfx.LineTo(12, 22), gfx.MoveTo(2, 12), gfx.LineTo(6, 12), gfx.MoveTo(18, 12), gfx.LineTo(22, 12), gfx.MoveTo(12, 11), gfx.LineTo(12, 13))
 )
 
-//go:embed gitkite_coral.png
+//go:embed icons/gitkite_coral.png
 var kitePNG []byte
 
 var kiteIcons = sync.OnceValues(func() (app.WindowIcon, gfx.Icon) {

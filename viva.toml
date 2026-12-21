@@ -11,7 +11,7 @@ id = "com.github.koalatte.gitkite"
 version = "0.0.0"
 executable = "gitkite"
 package = "./cmd/gitkite"
-icon = "internal/workbench/gitkite_coral.png"
+icon = "internal/workbench/icons/gitkite_coral.png"
 
 [mac]
 # 与 tools/build 中的 macOSMinSystem 保持一致。

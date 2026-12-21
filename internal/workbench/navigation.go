@@ -12,6 +12,7 @@ import (
 )
 
 type navigationData struct {
+	gitDir, pick     string
 	detachedID       string
 	checkout         history.Checkout
 	refs             history.References
@@ -30,7 +31,21 @@ func readNavigation(ctx context.Context, key request) (navigationData, error) {
 	}
 	data.refs, data.refsErr = history.ReadReferences(ctx, key.path)
 	data.stashes, data.stashErr = history.ReadStashes(ctx, key.path)
+	data.gitDir, _ = history.GitDir(ctx, key.path)
+	data.pick = history.PickHead(data.gitDir)
 	return data, nil
+}
+
+func (w *workspace) watchCheckout() {
+	data := &w.nav.data
+	if w.writing || w.loading || w.problem != "" || w.commit.confirm || !w.nav.ready || data.headErr != nil || data.gitDir == "" {
+		return
+	}
+	ui.Effect(w.watch, history.CheckoutWatch{Repo: w.current.path, Dir: data.gitDir, Branch: data.checkout.Branch, DetachedID: data.detachedID, Pick: data.pick})
+	if id, err, done := w.watch.Take(); done && err == nil {
+		w.reload(id)
+		ui.CurrentFrame().RequestRelayout()
+	}
 }
 
 type refRow struct {
@@ -448,7 +463,12 @@ func (w *workspace) refList(h *historyPage, width float32, i int) ui.Box {
 			row.Element.Background(paintColors().selectedBG)
 		}
 		active := i == localGroup && ref.Name == n.data.checkout.Branch
-		if active {
+		draft := h.action.draft
+		switching := h.action.background && draft.Kind == "Switch" &&
+			(i == localGroup && draft.Upstream == "" && draft.Name == ref.Name || i == remoteGroup && draft.Upstream == ref.Name)
+		if switching {
+			ui.Spinner().Size(13, 13).Shrink(0)
+		} else if active {
 			ui.Text("✓").Width(12).Color(paintColors().mint)
 		} else {
 			icon := g.icon
@@ -482,8 +502,14 @@ func (w *workspace) refList(h *historyPage, width float32, i int) ui.Box {
 		if active {
 			name.Color(paintColors().mint)
 			ui.Text("HEAD").Color(paintColors().mint).FontSize(scaled(10)).Bold()
+		} else if switching {
+			name.Color(paintColors().blue)
+			ui.Text(w.tr("正在切换…")).FontSize(scaled(11)).Color(paintColors().blue).Shrink(0)
 		}
-		if row.Element.Clicked() || row.Selected() && g.list.Changed() {
+		if row.Element.DoubleClicked() && !active && !w.writing && (i == localGroup || i == remoteGroup) {
+			h.switchBranch(ref.Reference, i == remoteGroup)
+			h.action.direct(w)
+		} else if row.Element.Clicked() || row.Selected() && g.list.Changed() {
 			locate()
 		}
 	}).Label(w.tr(g.title) + w.tr("列表")).Height(0).Grow(1).MaxHeight(float32(len(g.rows) * 29))

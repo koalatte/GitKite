@@ -15,7 +15,9 @@ import (
 
 // Action fixes both the worktree and the exact objects shown in a preview.
 type Action struct {
-	Repo, Kind, Selected, Name string
+	Repo, Kind, Selected, Name   string
+	ExpectedBranch, ExpectedHead string
+	Mainline                     int
 	// Upstream is the remote-tracking branch selected for a switch, e.g. origin/dev.
 	Upstream string
 }
@@ -24,11 +26,16 @@ type Preview struct {
 	Action
 	Head, Branch, Target, Remote, Ref, Summary string
 	details                                    string
+	sequence                                   string
 	work, index, address                       [32]byte
 	create                                     bool
+	StashBeforeSwitch                          bool
+	stashID                                    string
+	untracked                                  [32]byte
 }
 
 var ErrChanged = errors.New("仓库状态已变化，请重新预览后确认")
+var ErrUpToDate = errors.New("当前分支与上游已同步")
 
 // A single writer also covers linked worktrees sharing the same common-dir.
 var writer sync.Mutex
@@ -64,7 +71,7 @@ func (a Action) snapshot(ctx context.Context) (Preview, error) {
 		return p, err
 	}
 	conflicts, err := a.git(ctx, "ls-files", "-u", "-z")
-	if err != nil || conflicts != "" {
+	if err != nil || conflicts != "" && a.Kind != "PickAbort" && a.Kind != "PickSkip" {
 		return p, errors.New("请先检查索引并解决冲突")
 	}
 	err = p.fingerprint(ctx)
@@ -72,11 +79,18 @@ func (a Action) snapshot(ctx context.Context) (Preview, error) {
 }
 
 func (a Action) checkOperation(ctx context.Context) error {
-	dir, err := a.git(ctx, "rev-parse", "--absolute-git-dir")
+	dir, err := GitDir(ctx, a.Repo)
 	if err != nil {
 		return err
 	}
+	return a.checkMarkers(dir)
+}
+
+func (a Action) checkMarkers(dir string) error {
 	for _, marker := range []string{"MERGE_HEAD", "REBASE_HEAD", "rebase-merge", "rebase-apply", "sequencer", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_START", "index.lock"} {
+		if a.recoveringPick() && (marker == "CHERRY_PICK_HEAD" || marker == "sequencer") {
+			continue
+		}
 		if _, err := os.Stat(filepath.Join(dir, marker)); !os.IsNotExist(err) {
 			return errors.New("仓库有进行中的 Git 操作，请先完成或中止")
 		}
@@ -119,7 +133,14 @@ func (a Action) Preview(ctx context.Context) (Preview, error) {
 	if err != nil {
 		return p, err
 	}
+	if a.ExpectedHead != "" && (a.ExpectedHead != p.Head || a.ExpectedBranch != p.Branch) {
+		return p, ErrChanged
+	}
 	switch a.Kind {
+	case "Pick", "PickContinue", "PickSkip", "PickAbort":
+		if err := p.preparePick(ctx); err != nil {
+			return p, err
+		}
 	case "Switch":
 		if err := p.prepareSwitch(ctx); err != nil {
 			return p, err
@@ -152,6 +173,14 @@ func (a Action) Preview(ctx context.Context) (Preview, error) {
 // the snapshot compared by Execute.
 func (p Preview) Describe(tr func(string) string) string {
 	switch p.Kind {
+	case "Pick":
+		return fmt.Sprintf(tr("按以下顺序拣选到 %s\n"), p.Branch) + p.details
+	case "PickContinue":
+		return tr("提交已暂存的解决结果并继续拣选。\n") + p.details
+	case "PickSkip":
+		return tr("丢弃当前项的解决结果，跳过此提交并继续。\n") + p.details
+	case "PickAbort":
+		return fmt.Sprintf(tr("放弃本次拣选序列和冲突解决结果，回到 %s。\n"), p.Target[:8]) + p.details
 	case "Branch":
 		return fmt.Sprintf(tr("从 %s 创建分支 %s，保留当前检出点。"), p.Target[:8], p.Name)
 	case "Switch":
@@ -179,7 +208,7 @@ func (p *Preview) prepare(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if (p.Kind == "Pop" || p.Kind == "Pull") && status != "" {
+	if p.Kind == "Pop" && status != "" {
 		return errors.New("请先提交或贮藏已跟踪文件的变更")
 	}
 	if p.Kind == "Stash" || p.Kind == "Pop" {
@@ -236,11 +265,17 @@ func (p *Preview) prepare(ctx context.Context) error {
 		return err
 	}
 	if p.Target == p.Head {
-		return errors.New("当前分支与上游已同步")
+		return ErrUpToDate
 	}
 	local := p.Branch + "  " + p.Head[:8]
 	remote := p.Remote + "/" + strings.TrimPrefix(p.Ref, "refs/heads/") + "  " + p.Target[:8]
 	if p.Kind == "Pull" {
+		if _, err := p.git(ctx, "merge-base", "--is-ancestor", p.Target, p.Head); err == nil {
+			return ErrUpToDate
+		}
+		if status != "" {
+			return errors.New("请先提交或贮藏已跟踪文件的变更")
+		}
 		p.details = remote + " → " + local
 		return nil
 	}
@@ -279,11 +314,18 @@ func (p Preview) Execute(ctx context.Context) error {
 	if err != nil || fresh != p {
 		return ErrChanged
 	}
+	return p.executeChecked(ctx)
+}
+
+func (p Preview) executeChecked(ctx context.Context) error {
+	if p.Kind == "Pick" || p.recoveringPick() {
+		return p.executePick(ctx)
+	}
 	if p.Kind == "Pull" {
 		if _, err := p.git(ctx, "fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--", p.Remote, p.Ref); err != nil {
 			return errors.New("获取上游失败，请刷新后核对远端")
 		}
-		fresh, err = p.Action.Preview(ctx)
+		fresh, err := p.Action.Preview(ctx)
 		if err != nil || fresh != p {
 			return ErrChanged
 		}

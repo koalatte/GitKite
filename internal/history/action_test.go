@@ -187,6 +187,21 @@ func TestSwitchProtectsWorktree(t *testing.T) {
 		}
 	}
 	checkConflict("untracked", "")
+	blocked, err := a.Preview(ctx)
+	if err == nil || !blocked.StashBeforeSwitch {
+		t.Fatal("missing stash choice", err)
+	}
+	extra := filepath.Join(repo, "new-draft")
+	if err := os.WriteFile(extra, []byte("later"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := blocked.StashAndSwitch(ctx); !errors.Is(err, ErrChanged) {
+		t.Fatal("stashed a file added after confirmation", err)
+	}
+	if err := os.Remove(extra); err != nil {
+		t.Fatal(err)
+	}
+	checkConflict("untracked", "")
 	git("add", "--", name)
 	index, err := a.git(ctx, "ls-files", "--stage", "-z")
 	if err != nil || index == "" {
@@ -216,6 +231,9 @@ func TestQuickSync(t *testing.T) {
 	executeAction(t, Action{Repo: repo, Kind: "Pull"})
 	r("switch", "-c", "other")
 	g("commit", "--allow-empty", "-m", "local")
+	if _, err := (Action{Repo: repo, Kind: "Pull"}).Preview(t.Context()); !errors.Is(err, ErrUpToDate) {
+		t.Fatal("local branch ahead", err)
+	}
 	a := Action{Repo: repo, Kind: "Push"}
 	executeAction(t, a)
 	local, err := a.git(t.Context(), "rev-parse", "HEAD")
@@ -226,6 +244,23 @@ func TestQuickSync(t *testing.T) {
 	got, err := a.git(t.Context(), "rev-parse", "refs/heads/main")
 	if err != nil || got != local {
 		t.Fatalf("remote = %s, %v", got, err)
+	}
+	r("switch", "main")
+	r("commit", "--allow-empty", "-m", "remote change")
+	g("commit", "--allow-empty", "-m", "local change")
+	before, err := ResolveHead(t.Context(), repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := (Action{Repo: repo, Kind: "Pull"}).Preview(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Execute(t.Context()); err == nil || !strings.Contains(err.Error(), "无法快进") {
+		t.Fatal(err)
+	}
+	if head, err := ResolveHead(t.Context(), repo); err != nil || head != before {
+		t.Fatal(head, err)
 	}
 }
 

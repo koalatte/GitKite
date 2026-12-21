@@ -22,6 +22,8 @@ type Worktree struct {
 	Staged, Unstaged          []Change
 	Count                     int
 	Blocked                   string
+	Pick                      string
+	HeadMessage, headParents  string
 	index, work, untracked    [32]byte
 }
 
@@ -31,8 +33,17 @@ func ReadWorktree(ctx context.Context, repo string) (*Worktree, error) {
 		return nil, err
 	}
 	a := Action{Repo: w.Repo}
+	dir, err := GitDir(ctx, w.Repo)
+	if err != nil {
+		return nil, err
+	}
+	if pick := PickHead(dir); pick != "" && w.Branch != "" {
+		w.Pick = pick
+		w.Blocked = ""
+		a.Kind = "PickContinue"
+	}
 	if w.Blocked == "" {
-		if err := a.checkOperation(ctx); err != nil {
+		if err := a.checkMarkers(dir); err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
@@ -41,6 +52,18 @@ func ReadWorktree(ctx context.Context, repo string) (*Worktree, error) {
 	}
 	if w.Blocked != "" {
 		return w, nil
+	}
+	if w.Head != "" && w.Pick == "" {
+		info, err := a.git(ctx, "log", "-1", "--no-show-signature", "--no-notes", "--format=%P%x00%B", w.Head, "--")
+		if err != nil {
+			return nil, err
+		}
+		var ok bool
+		w.headParents, w.HeadMessage, ok = strings.Cut(info, "\x00")
+		if !ok {
+			return nil, errors.New("提交记录不完整")
+		}
+		w.HeadMessage = strings.TrimSuffix(w.HeadMessage, "\n")
 	}
 	p := Preview{Action: a}
 	if err = p.fingerprint(ctx); err != nil {
@@ -223,6 +246,7 @@ type WorktreeEdit struct {
 	File    Change // Empty path selects the entire group.
 	Unstage bool
 	Message string // Nonempty for a commit of the full index.
+	Amend   bool
 }
 
 func (e WorktreeEdit) Execute(ctx context.Context) (*Worktree, error) {
@@ -233,14 +257,24 @@ func (e WorktreeEdit) Execute(ctx context.Context) (*Worktree, error) {
 	if err != nil {
 		return nil, err
 	}
-	if fresh.Blocked != "" || fresh.Head != w.Head || fresh.Branch != w.Branch ||
+	if fresh.Blocked != "" || fresh.Head != w.Head || fresh.Branch != w.Branch || fresh.Pick != w.Pick ||
 		fresh.work != w.work || fresh.index != w.index || fresh.untracked != w.untracked ||
 		!slices.Equal(fresh.Staged, w.Staged) || !slices.Equal(fresh.Unstaged, w.Unstaged) {
 		return fresh, ErrChanged
 	}
 	var tree string
+	parents := w.Head
+	if e.Amend {
+		if w.Head == "" || e.Message == "" || fresh.headParents != w.headParents || fresh.HeadMessage != w.HeadMessage {
+			return fresh, ErrChanged
+		}
+		parents = w.headParents
+	}
 	if e.Message != "" {
-		if len(w.Staged) == 0 || strings.TrimSpace(e.Message) == "" {
+		if fresh.Pick != "" {
+			return fresh, ErrPickPaused
+		}
+		if (!e.Amend && len(w.Staged) == 0) || strings.TrimSpace(e.Message) == "" {
 			return fresh, errors.New("请先暂存变更并填写提交摘要")
 		}
 		tree, err = Action{Repo: w.Repo}.git(ctx, "write-tree")
@@ -266,7 +300,7 @@ func (e WorktreeEdit) Execute(ctx context.Context) (*Worktree, error) {
 	}
 	if e.Message != "" {
 		actual, err := Action{Repo: w.Repo}.git(verify, "log", "-1", "--format=%T%x00%P", "--no-show-signature", "--no-notes", after.Head, "--")
-		if err != nil || after.Head == w.Head || actual != tree+"\x00"+w.Head {
+		if err != nil || (!e.Amend && after.Head == w.Head) || actual != tree+"\x00"+parents {
 			return after, errors.New("提交结果与预览有差异，请核对 HEAD 和索引")
 		}
 	} else if after.Head != w.Head {
@@ -283,6 +317,13 @@ func (e WorktreeEdit) run(ctx context.Context) error {
 	var input strings.Builder
 	if e.Message != "" {
 		args = append(args, "commit", "--file=-")
+		if e.Amend {
+			args = append(args, "--amend")
+			// A message-only amend can legitimately preserve an empty commit.
+			if len(w.Staged) == 0 {
+				args = append(args, "--allow-empty")
+			}
+		}
 		input.WriteString(e.Message)
 	} else {
 		files, command := w.Unstaged, "add"
