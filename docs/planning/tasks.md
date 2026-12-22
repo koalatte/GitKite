@@ -15,9 +15,19 @@
 
 默认一次完成一项，交接时指出下一项。
 
-## 本轮 · 在原生窗口浏览仓库
+## 本轮 · 原生工作台内存优化
 
-本轮开发项已完成，剩余实机验证见[验收与环境](#验收与环境)。
+先修复关闭和刷新仓库时的历史页滞留，再测首屏绘制、提交搜索、轨道和差异的开销。按表格顺序领取，每项独立提交。下列数值为本轮对照目标，发布验收沿用 [NFR-001](../product/PRD.md#质量要求)。[样本与测量方法](../quality/performance.md#原生工作台内存复测)
+
+| 编号 | 状态 | 入口与验收条件 | 依赖 | 负责人 / 交接 |
+| --- | --- | --- | --- | --- |
+| GK-052 | 已完成 | [NFR-001](../quality/performance.md#gk-052-关闭预览与仓库标签) 关闭差异和仓库标签释放大对象，复用解析行，合并后台回收。Ctrl+F 搜索至全量后关闭搜索，再按 Ctrl+W。覆盖关闭最后一页、关闭后台页和关闭其他页。旧回调仍存活时也能释放历史、图和预览，其他页的选择、滚动和草稿可恢复。 | GK-008、GK-018 | `projectTab` 显式持有 `hist *historyPage`，新增 `historyPage.release()`、`detailPanel.release()`、`diffView.release()`、`commitSearch.release()` 与 `released` 防护。通过 `TestCloseTabReleasesHistoryPage`、`TestCloseFullHistoryHeapRelease` 及全量 `go run ./tools/build check`。四轮关闭 27,154 条全量历史且保留旧闭包后活跃堆回收至 `13.96 MiB`（含测试 `rows` 切片）。 |
+| GK-062 | 已完成 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) F5 刷新或[外部切换分支](../specs/branch-navigation.md)替换历史页时释放旧页。连续刷新十次后仅保留当前页的大对象。按完整 ID 恢复仍可达的选择，旧请求最后成功或失败都不能覆盖新结果。覆盖空仓库和失败重试。 | GK-052 | `reload` 与 `setHistory` 复用 `releaseHistory()` 并释放 `commit.empty` 与 `diffView`，在 `view` / `emptyView` 的 `commit.update` 后与 `content` 入口防护已释放页。通过 `TestReloadReleasesOldHistoryPage`（含 10 次连续刷新、乱序结果丢弃、空仓与失败重试、普通切标签不释放）及全量 `go run ./tools/build check`。 |
+| GK-063 | 待验收 | [NFR-001、NFR-002](../product/PRD.md#质量要求) 实测仓库首屏工具栏及侧栏图标开销。对比现有绘制和保留全部图标的原型，记录三角形数、活跃堆、私有工作集、GPU 内存和滚动 P95。深浅主题、100%、125%、200% 下核对清晰度、颜色及按钮命中。 | GK-010、GK-049 | 已实现有容量上限的预栅格化位图图标缓存（`internal/workbench/icon_cache.go`，上限 256 条 / 1 MiB，切主题或缩放自动清空）并接入高频 `ui.Icon` 入口，`art.go` 复用 `folderPath`。`TestIconOverheadMeasure` 验证三角形 `17,565 → 0`，活跃堆增量 `+4.29 → +0.29 MiB`，缓存 `193.4 KiB`。待实机深浅主题、100%/125%/200% DPI 核对清晰度、GPU 内存与滚动 P95。 |
+| GK-064 | 已完成 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) 在 [Ctrl+F 搜索框](../product/workbench.md) 左侧选择提交信息（默认）、用户或 ID。保留关键词切换范围，隔离正文请求，上下箭头按历史顺序循环定位，单个 × 清空或关闭。十万条末项静置可达，正文晚到保持选中提交并更新序号，Unicode 作者可查。清空、Esc、切库释放匹配集合，切回恢复选择。 | GK-020、GK-052 | TestCommitSearchScope、TestSearchLateBodyMatches、TestSearchProgressWithoutInput、TestSearchBatchPerformanceAndRelease 及跨页测试通过。十万条临时 Git 仓库从续读到定位末条用时 3.37 秒。 [二次复测](../quality/performance.md#gk-064-至-gk-067-二次改造2026-12-22) |
+| GK-065 | 已完成 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) 修正 84 轨样本，使用唯一提交 ID 和后续真实父节点。核对第 65,535、65,536、65,537 条连接及下一行，保留 32 字节行结构。AutoGPT 时间与拓扑排序逐行对照，图活跃堆各 ≤ 4 MiB。 | GK-037 | TestCompactThroughOverflowAndWideLanes、TestLinkCountAcrossUint16Boundary 通过。两种排序各 27,154 行一致，图堆分别为 1.32 和 2.69 MiB。 [二次复测](../quality/performance.md#gk-064-至-gk-067-二次改造2026-12-22) |
+| GK-066 | 已完成 | [FR-004](../product/PRD.md#fr-004-提交详情与文件差异) 在“查看全部文件”打开未改动的空文件应显示“空文件”，可切换文件、Esc 返回。区分加载中、读取失败、空快照。单双栏共享原文，12 万行含原文 ≤ 4 MiB，回归极短行、超大行号、复制、F7 和追溯。 | GK-033、GK-055 | TestEmptySnapshotPreview、TestDiffStoreCompressionAndEdgeCases、复制、跳转及追溯测试通过。12 万行含原文独立测量 2.76 MiB。 [二次复测](../quality/performance.md#gk-064-至-gk-067-二次改造2026-12-22) |
+| GK-067 | 待验收 | [NFR-001](../product/PRD.md#质量要求) [同进程关页复测](../quality/performance.md#原生工作台内存复测)。从空主页开始，记录首次、第五次、第十次关闭 AutoGPT 后 2 秒和 30 秒的私有工作集、提交量、Go 堆和 GPU。核对多标签、刷新、十轮大 Diff、万条首屏与十万条历史、空闲 CPU 和滚动 P95。 | GK-052、GK-062 至 GK-066 | 同进程关页、十次刷新、双库、模拟大 Diff、滚动和发布版五组启动对照已测。仍需两版各五个进程的十轮关页对照、真实大 Diff 组合操作、Git 子进程峰值和 GK-063 实机验收。 [二次复测](../quality/performance.md#gk-064-至-gk-067-二次改造2026-12-22) |
 
 ## 验收与环境
 
@@ -45,7 +55,6 @@
 | GK-055 | [FR-004](../product/PRD.md#fr-004-提交详情与文件差异) 右键差异行号同时开关两侧逐行追溯，按各自版本显示日期和作者，切换文件清除旧结果。依赖 GK-033 | TestReadBlame、TestDiffBlame、TestDiffBlameRejectsStaleResults 和完整检查通过。Windows 106 DPI、1860 × 910 像素核对 d928000 的 home.go，两侧同步显示，右侧第 97–99 行只在新增侧标注。[跨平台回归](https://github.com/koalatte/GitKite/actions/runs/50765614337)复测时，Linux 下作者被省略后通过悬停核对全名，两个追溯用例在 DejaVu Sans、Ubuntu 字体下各通过 10 轮。 |
 | GK-054 | [FR-001](../product/workbench.md) 本地发布自动识别版本标签，主页隐藏构建信息。依赖 GK-039 | TestLocalReleaseVersion、TestCIVersion、TestHomeVersion 和完整检查通过。Windows 106 DPI、1236 × 817 像素核对主页显示 `v0.0.4-beta.1`，与 Git 标签一致。 |
 | GK-053 | [FR-002](../product/workbench.md) 移除状态栏的可见轨道范围，保留图列水平滚动和选中定位。依赖 GK-031 | TestWideGraphKeepsCommitColumnsVisible、TestColumnDrag 直接核对可见轨道和总数。Windows 106 DPI、1236 × 817 像素核对 13 个分支的图列和状态栏。 |
-| GK-052 | [NFR-001](../quality/performance.md#gk-052-关闭预览与仓库标签) 关闭差异和项目标签释放大对象，复用解析行，合并后台回收。依赖 GK-008、GK-018 | TestFileDiffReturnsToHistory、TestFullDiffNavigation、TestDiffRejectsStaleResults、TestFileBrowser、TestRestoreSessionTabsAndLazyLoad 及相关竞态检测通过。Windows 直接关闭带 12 万行预览的标签，私有工作集从 81.53 降至 62.08 MiB。 |
 | GK-051 | [FR-001–003](../product/workbench.md) 仓库选择器切换打开的标签，合并引用展开与折叠，默认显示作者、时间，收紧时间列右侧空白。依赖 GK-035、GK-049 | TestToolbarSelectors、TestSidebarGroupActions、TestHistoryColumnDefaults、TestHistoryColumnMenu、TestHistoryDateUsesSearchSpace、TestColumnDrag、完整检查和 Windows 开发构建通过。106 DPI、1236 × 817 像素核对标签切换、按钮状态及英文日期。Linux 宽 1456 时复现表头中心被分隔线覆盖。改按节点边界和实际字宽检查，日期用例在 DejaVu Sans、Ubuntu 字体下各通过 10 轮。 |
 | GK-050 | [FR-002](../product/PRD.md#fr-002-提交历史与分支图) 鼠标侧键与[快捷栏](../product/workbench.md#原生仓库页--历史与快捷操作)共用当前标签的提交访问记录，隐藏按钮后仍可前进后退，到达首尾时保留选择。依赖 GK-021 | TestMouseHistoryNavigation、TestQuickBarSettings 连续三轮通过，覆盖隐藏按钮、弹窗、写入、切换标签和后退后另选提交。完整检查及 Windows 开发构建通过。1236 × 817 像素、106 DPI，向窗口发送 XBUTTON1、XBUTTON2 消息，选中行和详情依次显示 cc56adab、87ea945c、cc56adab。 |
 | GK-049 | [FR-001、002](../product/workbench.md#原生设置) 齿轮入口和分类设置，覆盖外观、布局、日期、环境、分支、头像、差异与快捷栏。依赖 GK-048 | TestSettingsPages、TestPreferenceSaveFailure、TestGroupedBranchBadge、TestAvatarProviderIsolation 通过。Windows 106 DPI 实测 1236 × 817、597 × 564，核对深浅主题、120% 文字缩放、窄窗滚动和重启恢复。 |
