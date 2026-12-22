@@ -70,8 +70,14 @@ func (h *historyPage) openCommit(w *workspace) {
 }
 
 func (h *historyPage) emptyView(w *workspace) {
+	if h.released {
+		return
+	}
 	h.bounds = ui.PageBounds()
 	w.commit.update(w, h)
+	if h.released {
+		return
+	}
 	if !w.writing && !w.commit.confirm && ui.Shortcut(0, "escape") {
 		if h.diff.key.id != "" {
 			h.closeDiff()

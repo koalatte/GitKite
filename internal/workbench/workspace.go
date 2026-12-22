@@ -80,6 +80,7 @@ type projectTab struct {
 	fromSession                 bool
 	deferred                    bool
 	history                     func()
+	hist                        *historyPage
 	problem                     string
 	notice                      string
 	leftSplit, rightSplit       sideSplit
@@ -294,9 +295,30 @@ func (w *workspace) reclaimMemory() {
 	}
 }
 
+func (tab *projectTab) releaseHistory() bool {
+	had := tab.hist != nil || tab.history != nil
+	if tab.hist != nil {
+		tab.hist.release()
+		tab.hist = nil
+	}
+	tab.history = nil
+	return had
+}
+
 func (w *workspace) releaseTab(tab *projectTab) {
 	// The last frame's menu and list callbacks can outlive the tab.
-	if tab.history != nil || tab.diff != nil {
+	had := tab.releaseHistory()
+	if tab.commit.empty != nil {
+		tab.commit.empty.release()
+		tab.commit.empty = nil
+		had = true
+	}
+	if tab.diff != nil {
+		tab.diff.release()
+		tab.diff = nil
+		had = true
+	}
+	if had {
 		w.reclaimMemory()
 	}
 	*tab = projectTab{}
@@ -384,17 +406,29 @@ func (w *workspace) reload(id string) {
 		return
 	}
 	w.wheel = historyWheel{}
+	had := w.projectTab.releaseHistory()
 	w.commit.reset()
-	w.commit.empty = nil
+	if w.commit.empty != nil {
+		w.commit.empty.release()
+		w.commit.empty = nil
+		had = true
+	}
 	w.sequence++
 	w.current.sequence = w.sequence
-	w.diff = nil
+	if w.diff != nil {
+		w.diff.release()
+		w.diff = nil
+		had = true
+	}
+	if had {
+		w.reclaimMemory()
+	}
 	w.nav = navigation{flatRemotes: w.prefs.FlatRemotes, hidden: w.nav.hidden, narrowOpen: w.nav.narrowOpen}
 	w.restoreID = id
 	w.repoMenu = false
 	w.authors, w.authorsReady = history.GitHubAuthors{}, false
 	w.offerInit = false
-	w.loading, w.history = true, nil
+	w.loading = true
 	w.problem, w.notice = "", ""
 }
 
@@ -518,9 +552,23 @@ func (w *workspace) update() {
 }
 
 func (w *workspace) setHistory(commits []history.Commit) {
+	had := w.projectTab.releaseHistory()
+	if w.commit.empty != nil {
+		w.commit.empty.release()
+		w.commit.empty = nil
+		had = true
+	}
+	if w.diff != nil {
+		w.diff.release()
+		w.diff = nil
+		had = true
+	}
 	if len(commits) > 0 {
 		w.history = w.historyView(commits, history.ReadDetail)
 	} else {
 		w.commit.empty = &historyPage{repo: w.current.path, diff: w.newDiff()}
+	}
+	if had {
+		w.reclaimMemory()
 	}
 }

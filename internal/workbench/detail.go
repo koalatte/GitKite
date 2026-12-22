@@ -50,6 +50,13 @@ func newDetailPanel(repo string, read detailReader) *detailPanel {
 	return p
 }
 
+func (p *detailPanel) release() {
+	if p == nil {
+		return
+	}
+	*p = detailPanel{}
+}
+
 func (p *detailPanel) fileAreaHeight() float32 {
 	// File heading, two rows of controls, wrapped counts and one file row.
 	minimum := float32(143)

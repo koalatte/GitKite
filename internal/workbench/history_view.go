@@ -12,6 +12,7 @@ import (
 )
 
 type historyPage struct {
+	released                      bool
 	paging                        historyPaging
 	layout                        graph.Layout
 	repo                          string
@@ -68,7 +69,24 @@ type badgeCacheKey struct {
 
 func (w *workspace) historyView(commits []history.Commit, read detailReader) func() {
 	h := w.newHistoryPage(commits, read)
+	w.hist = h
 	return func() { h.view(w) }
+}
+
+func (h *historyPage) release() {
+	if h == nil || h.released {
+		return
+	}
+	h.paging = historyPaging{}
+	if h.diff != nil {
+		h.diff.release()
+	}
+	if h.panel != nil {
+		h.panel.release()
+	}
+	h.search.release()
+	h.action = actionDialog{}
+	*h = historyPage{released: true}
 }
 
 func (w *workspace) newHistoryPage(commits []history.Commit, read detailReader) *historyPage {
@@ -85,7 +103,12 @@ func (w *workspace) newHistoryPage(commits []history.Commit, read detailReader) 
 	if h.paging.more {
 		h.paging.count = ui.NewEffectKeyed(countHistory)
 	}
-	h.list.Label = func(i int) string { return h.commits[i].Subject }
+	h.list.Label = func(i int) string {
+		if h.released || i < 0 || i >= len(h.commits) {
+			return ""
+		}
+		return h.commits[i].Subject
+	}
 	h.list.Selection = &ui.Selection{}
 	return h
 }
@@ -173,7 +196,13 @@ func (h *historyPage) moveInTrail(w *workspace, delta int) {
 }
 
 func (h *historyPage) view(w *workspace) {
+	if h.released {
+		return
+	}
 	w.commit.update(w, h)
+	if h.released {
+		return
+	}
 	h.updatePaging(w)
 	bounds := ui.PageBounds()
 	if bounds != h.bounds {
@@ -290,6 +319,9 @@ func (h *historyPage) view(w *workspace) {
 }
 
 func (h *historyPage) content(w *workspace, width float32, stacked bool) {
+	if h.released || h.diff == nil {
+		return
+	}
 	split := ui.Row
 	if stacked {
 		split = ui.Column
@@ -484,6 +516,9 @@ func (h *historyPage) historyRows(w *workspace, columns columnWidths, width floa
 	}
 	h.lastRowHeight = rowHeight
 	area := ui.List(&h.list, len(h.commits), func(r ui.ListRow) {
+		if h.released || r.Index < 0 || r.Index >= len(h.commits) {
+			return
+		}
 		active := !w.commit.active && (r.Selected() || h.list.Selection.Len() == 0 && r.Index == selected)
 		if w.commit.active && r.Element.Clicked() {
 			w.commit.active = false
@@ -513,6 +548,9 @@ func (h *historyPage) historyRows(w *workspace, columns columnWidths, width floa
 					photo = w.authorPhoto(c.Email)
 				}
 				ui.Row().Size(columns.graph, rowHeight).Shrink(0).Draw(func(d *ui.DrawContext) {
+					if h.released {
+						return
+					}
 					drawLaneBand(d, accent, row.Lane-h.first, count, columns.refs > 0 && c.Refs != "")
 					drawRow(d, &h.layout, row, h.first, count, c.Author, photo, active)
 				})
@@ -795,6 +833,9 @@ func (s *columnScrollbar) view(label string, width float32, offset *int, visible
 	ctrl := ui.Control(label, &s.handlers).Size(width, 12).Shrink(0)
 	id := ctrl.N().ID
 	ctrl.Draw(func(d *ui.DrawContext) {
+		if s.offset == nil {
+			return
+		}
 		s.bar = d.Rect
 		bar := d.Rect
 		limit := total - visible

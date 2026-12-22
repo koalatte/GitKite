@@ -68,6 +68,10 @@ func (s *commitSearch) clearBody() {
 	clear(s.matchedSet)
 }
 
+func (s *commitSearch) release() {
+	*s = commitSearch{}
+}
+
 func (s *commitSearch) addMatch(index int) {
 	if s.matchedSet == nil {
 		s.matchedSet = make(map[int]bool)
