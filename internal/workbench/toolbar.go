@@ -36,40 +36,155 @@ type commitBodyRequest struct {
 	sequence    uint64
 }
 
+type searchScope uint8
+
+const (
+	searchMessage searchScope = iota
+	searchUser
+	searchID
+)
+
+var searchScopes = []searchScope{searchMessage, searchUser, searchID}
+
+func (scope searchScope) label() string {
+	return [...]string{"提交信息", "用户", "ID"}[scope]
+}
+
+func (scope searchScope) placeholder() string {
+	return [...]string{"摘要或正文", "作者姓名或邮箱", "完整或部分提交 ID"}[scope]
+}
+
 type commitSearch struct {
 	searchBox
+	scope, lastScope     searchScope
 	jump                 string
 	scanned              int
+	lastBatch            time.Duration
 	scanning, awaitFirst bool
 	last                 string
 	matches              []int
 	matchedSet           map[int]bool
 	index                int
+	resumeID             string
 	bodyKey              commitBodyRequest
 	bodyLoad             *ui.EffectState[map[string]bool, commitBodyRequest]
 	bodyIDs              map[string]bool
-	bodyReady            bool
 }
 
-func matchesCommit(c history.Commit, query string) bool {
-	return strings.Contains(strings.ToLower(c.Subject), query) ||
-		strings.Contains(strings.ToLower(c.Author), query) ||
-		strings.Contains(strings.ToLower(c.Email), query) ||
-		strings.Contains(strings.ToLower(c.ID), query) ||
-		strings.Contains(strings.ToLower(c.Refs), query) ||
-		c.Body != "" && strings.Contains(strings.ToLower(c.Body), query)
+const (
+	searchBatchLimit  = 4096
+	searchBatchBudget = 2 * time.Millisecond
+)
+
+func isASCII(s string) bool {
+	for i := range len(s) {
+		if s[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
 }
 
-func (s *commitSearch) clearBody() {
+func containsFoldASCII(s, lowerQuery string) bool {
+	n := len(lowerQuery)
+	if n == 0 {
+		return true
+	}
+	if len(s) < n {
+		return false
+	}
+	first := lowerQuery[0]
+	limit := len(s) - n
+	for i := 0; i <= limit; i++ {
+		c := s[i]
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		if c != first {
+			continue
+		}
+		matched := true
+		for j := 1; j < n; j++ {
+			b := s[i+j]
+			if b >= 'A' && b <= 'Z' {
+				b += 'a' - 'A'
+			}
+			if b != lowerQuery[j] {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			return true
+		}
+	}
+	return false
+}
+
+func containsFold(text, lowerQuery string) bool {
+	if isASCII(text) {
+		return containsFoldASCII(text, lowerQuery)
+	}
+	return strings.Contains(strings.ToLower(text), lowerQuery)
+}
+
+func (scope searchScope) matches(c history.Commit, query string) bool {
+	switch scope {
+	case searchUser:
+		return containsFold(c.Author, query) || containsFold(c.Email, query)
+	case searchID:
+		return containsFoldASCII(c.ID, query)
+	default:
+		return containsFold(c.Subject, query) || containsFold(c.Body, query)
+	}
+}
+
+func (s *commitSearch) clearResults() {
 	s.bodyLoad = nil
 	s.bodyIDs = nil
-	s.bodyReady = false
 	s.bodyKey.query = ""
-	clear(s.matchedSet)
+	s.matches = nil
+	s.matchedSet = nil
+	s.scanned = 0
+	s.scanning = false
+	s.awaitFirst = false
+	s.index = 0
+	s.jump = ""
+	s.resumeID = ""
+}
+
+func (h *historyPage) suspendSearch() {
+	s := &h.search
+	if !s.open || !s.scanning {
+		return
+	}
+	if h.paging.target == "" {
+		h.paging.job = nil
+	}
+	s.clearResults()
+	s.resumeID = h.selected().ID
 }
 
 func (s *commitSearch) release() {
 	*s = commitSearch{}
+}
+
+func (s *commitSearch) scanBatch(commits []history.Commit, lowerQuery string, limit int, budget time.Duration) {
+	if s.scanned >= len(commits) {
+		return
+	}
+	start := time.Now()
+	end := min(len(commits), s.scanned+limit)
+	for i := 0; s.scanned < end; i++ {
+		if i&255 == 255 && time.Since(start) >= budget {
+			break
+		}
+		c := commits[s.scanned]
+		if s.scope.matches(c, lowerQuery) || s.bodyIDs[c.ID] {
+			s.addMatch(s.scanned)
+		}
+		s.scanned++
+	}
 }
 
 func (s *commitSearch) addMatch(index int) {
@@ -231,112 +346,182 @@ func (w *workspace) branchItems(h *historyPage, m *ui.MenuItems, switching bool)
 	}
 }
 
-func (h *historyPage) searchField(w *workspace) {
+func readCommitMatches(ctx context.Context, key commitBodyRequest) (map[string]bool, error) {
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-time.After(220 * time.Millisecond):
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	return history.MatchCommitMessages(ctx, key.repo, key.query)
+}
+
+func (h *historyPage) mergeBodyMatches(ids map[string]bool) {
+	s := &h.search
+	s.bodyIDs = ids
+	// Later batches check bodyIDs as they scan, preserving history order.
+	before := len(s.matches)
+	for id := range ids {
+		if pos, exists := h.positions[id]; exists && pos < s.scanned {
+			s.addMatch(pos)
+		}
+	}
+	if len(s.matches) == before {
+		return
+	}
+	current := s.matches[s.index]
+	slices.Sort(s.matches)
+	if before > 0 {
+		s.index, _ = slices.BinarySearch(s.matches, current)
+	}
+}
+
+func (h *historyPage) updateSearch(query string) {
+	s := &h.search
+	changed := s.last != query || s.lastScope != s.scope
+	if changed || s.resumeID != "" && !s.scanning {
+		if changed {
+			h.paging.stopJump()
+			h.paging.paused = false
+			s.clearResults()
+		}
+		s.last, s.lastScope = query, s.scope
+		s.scanning = query != ""
+		s.awaitFirst = changed && s.scanning
+		if !s.scanning {
+			h.paging.job = nil
+			return
+		}
+		if s.scope == searchMessage && h.repo != "" {
+			s.bodyKey = commitBodyRequest{repo: h.repo, query: query, sequence: s.bodyKey.sequence + 1}
+			s.bodyLoad = ui.NewEffectKeyed(readCommitMatches)
+		}
+	}
+	if query == "" {
+		return
+	}
+	if s.bodyLoad != nil {
+		ui.Effect(s.bodyLoad, s.bodyKey)
+		if ids, err, ok := s.bodyLoad.Take(); ok {
+			s.bodyLoad = nil
+			if err == nil {
+				h.mergeBodyMatches(ids)
+			}
+		}
+	}
+	// Viva may repeat the layout in the same frame. Schedule further batches explicitly.
+	canvas := ui.Canvas()
+	if s.scanned < len(h.commits) && (s.scanned == 0 || s.lastBatch != canvas.Now()) {
+		s.lastBatch = canvas.Now()
+		s.scanBatch(h.commits, strings.ToLower(query), searchBatchLimit, searchBatchBudget)
+	}
+	if s.scanned < len(h.commits) {
+		canvas.RequestFrame()
+	}
+	if s.resumeID != "" {
+		if pos, ok := h.positions[s.resumeID]; ok && s.matchedSet[pos] {
+			s.index, _ = slices.BinarySearch(s.matches, pos)
+			s.resumeID = ""
+		}
+	}
+	if !h.paging.more && s.scanned == len(h.commits) && s.bodyLoad == nil {
+		s.bodyIDs = nil
+		s.matchedSet = nil
+		s.resumeID = ""
+	}
+}
+
+func (s *commitSearch) move(delta int) {
+	if n := len(s.matches); n > 0 {
+		s.index = (s.index + delta + n) % n
+		s.awaitFirst = true
+	}
+}
+
+func (h *historyPage) searchKey(event gfx.KeyEvent) gfx.EventResult {
+	if event.Release || h.released || !h.search.open {
+		return gfx.EventResult{}
+	}
+	switch {
+	case event.Key == gfx.KeyEscape && event.Modifiers == 0:
+		h.closeSearch()
+	case event.Key == gfx.KeyEnter && event.Modifiers == ui.Shift:
+		h.search.move(-1)
+	case event.Key == gfx.KeyEnter && event.Modifiers == 0:
+		h.search.move(1)
+	default:
+		return gfx.EventResult{}
+	}
+	return gfx.EventResult{Handled: true, Repaint: true}
+}
+
+func (h *historyPage) searchField(w *workspace, width float32) {
 	s := &h.search
 	ui.Row().Height(38).Shrink(0).PadX(8).Gap(5).Items(ui.Center).Background(paintColors().panelBG).Children(func() {
-		field := ui.TextField(&s.query, w.tr("搜索提交"), w.tr("提交信息、作者或 ID")).Icon(searchIcon).Width(0).Grow(1).Height(30).FontSize(scaled(13))
-		if s.focus {
+		ui.Select(&s.scope, searchScopes, func(scope searchScope) string {
+			return w.tr(scope.label())
+		}).Label(w.tr("搜索范围")).Width(max(98, scaled(98))).Height(30).Shrink(0).FontSize(scaled(13)).Background(paintColors().canvasBG)
+		field := ui.TextField(&s.query, w.tr("搜索提交"), w.tr(s.scope.placeholder())).Icon(searchIcon).Width(0).Grow(1).Height(30).FontSize(scaled(13))
+		if s.focus || s.scope != s.lastScope {
 			s.focus = false
 			field.RequestFocus()
 		}
-		next, prev := field.Shortcut(0, "enter"), field.Shortcut(ui.Shift, "enter")
-		if field.Shortcut(0, "escape") || tool(w.tr("关闭提交搜索"), closeIcon, true).Size(24, 24).Clicked() {
-			s.toggle()
+		field.OnKey(h.searchKey)
+		action := "清除搜索"
+		if s.query == "" {
+			action = "关闭提交搜索"
 		}
-		if s.query != "" {
-			field.Action(closeIcon, w.tr("清除搜索"))
-			if field.ActionClicked() {
-				s.query = ""
-			}
-		}
-		changed := s.last != s.query
-		if changed {
-			s.last = s.query
-			h.paging.stopJump()
-			h.paging.paused = false
-			s.scanned = 0
-			s.scanning = strings.TrimSpace(s.query) != ""
-			s.awaitFirst = s.scanning
-			s.index = 0
-			s.matches = s.matches[:0]
-			clear(s.matchedSet)
-			s.bodyIDs = nil
-			s.bodyReady = false
-			s.bodyKey = commitBodyRequest{repo: h.repo, query: strings.TrimSpace(s.query), sequence: s.bodyKey.sequence + 1}
+		field.Action(closeIcon, w.tr(action))
+		if field.ActionClicked() {
 			ui.CurrentFrame().RequestRelayout()
+			if s.query == "" {
+				h.closeSearch()
+				return
+			}
+			s.query = ""
+			field.RequestFocus()
 		}
-		query := strings.ToLower(strings.TrimSpace(s.query))
+		query := strings.TrimSpace(s.query)
+		h.updateSearch(query)
 		if query == "" {
 			return
 		}
-		for ; s.scanned < len(h.commits); s.scanned++ {
-			c := h.commits[s.scanned]
-			if matchesCommit(c, query) || s.bodyIDs[c.ID] {
-				s.addMatch(s.scanned)
-			}
-		}
-		if s.bodyKey.query != "" && !s.bodyReady && h.repo != "" {
-			if s.bodyLoad == nil {
-				s.bodyLoad = ui.NewEffectKeyed(func(ctx context.Context, key commitBodyRequest) (map[string]bool, error) {
-					select {
-					case <-ctx.Done():
-						return nil, ctx.Err()
-					case <-time.After(220 * time.Millisecond):
-					}
-					ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-					defer cancel()
-					return history.MatchCommitMessages(ctx, key.repo, key.query)
-				})
-			}
-			ui.Effect(s.bodyLoad, s.bodyKey)
-			if ids, err, ok := s.bodyLoad.Take(); ok {
-				s.bodyReady = true
-				if err == nil && len(ids) > 0 {
-					s.bodyIDs = ids
-					added := false
-					for id := range ids {
-						if pos, exists := h.positions[id]; exists && !s.matchedSet[pos] {
-							s.addMatch(pos)
-							added = true
-						}
-					}
-					if added {
-						slices.Sort(s.matches)
-						ui.CurrentFrame().RequestRelayout()
-					}
-				}
-			}
-		}
-		if h.paging.more {
+		stillScanning := s.scanned < len(h.commits) || s.bodyLoad != nil
+		n := len(s.matches)
+		if (h.paging.more || stillScanning) && (width >= 460 || n == 0) {
 			progress := w.tr("搜索中…")
-			if h.paging.paused || h.paging.err != nil {
+			if !stillScanning && (h.paging.paused || h.paging.err != nil) {
 				progress = w.tr("部分历史")
 			}
 			ui.Text(progress).FontSize(scaled(12)).Color(paintColors().subtle)
 		}
-		n := len(s.matches)
 		if n == 0 {
-			if !h.paging.more {
+			if !h.paging.more && !stillScanning {
 				ui.Text(w.tr("无结果")).FontSize(scaled(12)).Color(paintColors().subtle)
 			}
 			return
 		}
-		ui.Text(fmt.Sprintf("%d / %d", s.index+1, n)).FontSize(scaled(12)).Color(paintColors().secondary)
-		if tool(w.tr("上一条"), backIcon, true).Clicked() {
-			prev = true
+		if width >= 360 {
+			ui.Text(fmt.Sprintf("%d / %d", s.index+1, n)).FontSize(scaled(12)).Color(paintColors().secondary)
 		}
-		if tool(w.tr("下一条"), nextIcon, true).Clicked() {
-			next = true
+		if tool(w.tr("上一条"), upIcon, true).Size(24, 24).Tooltip(w.tr("上一条  Shift+Enter")).Clicked() {
+			s.move(-1)
 		}
-		if next {
-			s.index = (s.index + 1) % n
+		if tool(w.tr("下一条"), downIcon, true).Size(24, 24).Tooltip(w.tr("下一条  Enter")).Clicked() {
+			s.move(1)
 		}
-		if prev {
-			s.index = (s.index + n - 1) % n
-		}
-		if next || prev || s.awaitFirst {
+		if s.awaitFirst {
 			s.awaitFirst = false
+			s.resumeID = ""
 			s.jump = h.commits[s.matches[s.index]].ID
 		}
 	})
+}
+
+func (h *historyPage) closeSearch() {
+	if h.search.scanning && h.paging.target == "" {
+		h.paging.job = nil
+	}
+	h.search.release()
 }

@@ -244,6 +244,9 @@ func (w *workspace) activate(tab *projectTab) {
 	if tab == w.projectTab {
 		return
 	}
+	if w.projectTab != nil && w.hist != nil {
+		w.hist.suspendSearch()
+	}
 	w.projectTab = tab
 	w.wheel = historyWheel{}
 	tab.activation++

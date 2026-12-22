@@ -489,9 +489,7 @@ func (h *historyPage) historyList(w *workspace, width float32) {
 	h.count = count
 	h.first = min(h.first, h.lanes-count)
 	if h.search.open {
-		h.searchField(w)
-	} else if h.search.bodyLoad != nil || len(h.search.bodyIDs) > 0 || len(h.search.matchedSet) > 0 {
-		h.search.clearBody()
+		h.searchField(w, width)
 	}
 	h.header(w, columns, width)
 	w.commit.pendingRow(w, h, columns)

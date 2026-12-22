@@ -229,8 +229,13 @@ func (h *historyPage) header(w *workspace, c columnWidths, width float32) {
 			ui.Text("SHA").Width(labels.sha).Shrink(0).FontSize(scaled(12)).Color(paintColors().secondary).Ellipsis()
 		}
 		ui.Row().Width(headerGap).Shrink(0)
-		if tool(w.tr("搜索提交信息"), searchIcon, true).Size(headerButton, headerButton).Tooltip(w.tr("搜索提交信息或作者  Ctrl+F")).Clicked() {
-			h.search.toggle()
+		if tool(w.tr("搜索提交信息"), searchIcon, true).Size(headerButton, headerButton).Tooltip(w.tr("搜索提交  Ctrl+F")).Clicked() {
+			if h.search.open {
+				h.closeSearch()
+				ui.CurrentFrame().RequestRelayout()
+			} else {
+				h.search.toggle()
+			}
 		}
 	})
 	ui.ContextMenu(header, options)
