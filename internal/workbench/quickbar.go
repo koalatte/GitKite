@@ -195,7 +195,7 @@ func (q *quickBar) buttons(w *workspace, h *historyPage, buttonWidth float32, co
 				if name == "Pull" && h.action.background && h.action.draft.Kind == "Pull" {
 					ui.Spinner().Size(17, 17)
 				} else {
-					ui.Icon(a.icon).Size(17, 17).Color(iconColor)
+					uiIcon(a.icon, 17, iconColor)
 				}
 			})
 		})

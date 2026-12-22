@@ -345,8 +345,8 @@ func (w *workspace) sidebarGroups(h *historyPage, width float32, start int) {
 			header.Tooltip(w.tr("贮藏 (Stashes)"))
 		}
 		if header.Children(func() {
-			ui.Icon(arrow).Size(13, 13).Color(paintColors().subtle)
-			ui.Icon(g.icon).Size(15, 15).Color(paintColors().secondary)
+			uiIcon(arrow, 13, paintColors().subtle)
+			uiIcon(g.icon, 15, paintColors().secondary)
 			ui.Text(w.tr(g.title)).Bold().FontSize(scaled(13)).Ellipsis()
 			ui.Spacer()
 			if i == stashGroup && n.data.stashErr != nil {
@@ -439,7 +439,7 @@ func (w *workspace) refList(h *historyPage, width float32, i int) ui.Box {
 			if g.expanded[ref.Name] {
 				arrow = downIcon
 			}
-			ui.Icon(arrow).Size(13, 13).Color(paintColors().subtle)
+			uiIcon(arrow, 13, paintColors().subtle)
 			ui.Row().Size(15, 13).Shrink(0).Draw(folder)
 			ui.Text(ref.label).FontSize(scaled(13)).Width(0).Grow(1).Ellipsis()
 			ui.Text(strconv.Itoa(ref.count)).FontSize(scaled(11)).Muted()
@@ -475,7 +475,7 @@ func (w *workspace) refList(h *historyPage, width float32, i int) ui.Box {
 			if i == remoteGroup {
 				icon = branchIcon
 			}
-			ui.Icon(icon).Size(13, 13).Color(paintColors().subtle)
+			uiIcon(icon, 13, paintColors().subtle)
 		}
 		name := ui.Text(ref.label).Width(0).Grow(1).FontSize(scaled(13)).Ellipsis().Color(paintColors().secondary).OverflowTooltip(ref.Name)
 		locate := func() { w.locateRef(h, g, ref.Reference) }
@@ -532,7 +532,7 @@ func (w *workspace) stashRow(h *historyPage, row ui.ListRow, ref refRow, g *refG
 	if cmp := h.comparison; cmp != nil && cmp.stash && cmp.name == ref.Name && cmp.target == ref.ID {
 		row.Element.Background(paintColors().selectedBG)
 	}
-	ui.Icon(g.icon).Size(13, 13).Color(paintColors().subtle)
+	uiIcon(g.icon, 13, paintColors().subtle)
 	ui.Text(ref.Name).FontSize(scaled(13)).Color(paintColors().secondary).Ellipsis().OverflowTooltip(ref.Name)
 	preview := func() {
 		w.commit.active = false

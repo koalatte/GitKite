@@ -658,10 +658,10 @@ func (b referenceBadge) view(refs string, accent gfx.Color, width float32) {
 		iconColor = paintColors().mint
 	}
 	ui.Row().Width(width).Height(22).Shrink(0).PadX(6).Gap(4).Radius(3).Background(accent.WithAlpha(0.2)).Items(ui.Center).Children(func() {
-		ui.Icon(b.symbol).Size(12, 12).Shrink(0).Color(iconColor)
+		uiIcon(b.symbol, 12, iconColor).Shrink(0)
 		ui.Text(b.name).Width(0).Grow(1).FontSize(scaled(12)).Color(foreground).Ellipsis().OverflowTooltip(refs)
 		if b.grouped {
-			ui.Icon(remoteIcon).Size(13, 13).Color(iconColor).Shrink(0).Tooltip(refs)
+			uiIcon(remoteIcon, 13, iconColor).Shrink(0).Tooltip(refs)
 		}
 		if b.more != "" {
 			ui.Text(b.more).FontSize(scaled(11)).Shrink(0).Color(foreground)

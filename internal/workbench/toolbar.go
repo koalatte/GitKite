@@ -132,11 +132,11 @@ func selector(label, value, hint string, icon gfx.Icon, color gfx.Color, width f
 	}
 	return button.Children(func() {
 		if width < 44 || width >= 80 {
-			ui.Icon(icon).Size(16, 16).Shrink(0).Color(color)
+			uiIcon(icon, 16, color).Shrink(0)
 		}
 		if width >= 44 {
 			ui.Text(value).Width(0).Grow(1).FontSize(scaled(13)).Color(paintColors().ink).Ellipsis()
-			ui.Icon(arrow).Size(12, 12).Shrink(0).Color(paintColors().subtle)
+			uiIcon(arrow, 12, paintColors().subtle).Shrink(0)
 		}
 	})
 }

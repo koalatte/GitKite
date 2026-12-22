@@ -31,7 +31,7 @@ func (w *workspace) titlebar() {
 			if available >= 650 {
 				ui.Text("GitKite").Bold().FontSize(scaled(14))
 			}
-			ui.Icon(downIcon).Size(12, 12).Color(paintColors().subtle)
+			uiIcon(downIcon, 12, paintColors().subtle)
 		})
 		if repo.Clicked() {
 			w.repoMenu = !w.repoMenu
@@ -97,7 +97,7 @@ func (w *workspace) tabButton(tab *projectTab, width float32) {
 				if tab.current.path == "" {
 					icon = homeIcon
 				}
-				ui.Icon(icon).Size(15, 15).Shrink(0).Color(fg)
+				uiIcon(icon, 15, fg).Shrink(0)
 				ui.Text(name).FontSize(scaled(13)).Ellipsis().Color(fg)
 			})
 			if button.Clicked() {

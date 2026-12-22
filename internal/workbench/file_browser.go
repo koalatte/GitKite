@@ -101,7 +101,7 @@ var fileStatusOrder = []string{"M", "A", "D", "R", "C"}
 func fileStat(key, label string) {
 	status := fileIcons[key]
 	ui.Row().Height(18).Shrink(0).Gap(3).Items(ui.Center).Children(func() {
-		ui.Icon(status.icon).Size(changeIconSize, changeIconSize).Shrink(0).Color(status.color())
+		uiIcon(status.icon, changeIconSize, status.color()).Shrink(0)
 		ui.Text(label).FontSize(scaled(12)).Color(paintColors().secondary)
 	})
 }

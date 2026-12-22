@@ -127,7 +127,7 @@ func (w *workspace) settingsNavigation() {
 				foreground = c.ink
 			}
 			button.Children(func() {
-				ui.Icon(section.icon).Size(18, 18).Shrink(0).Color(foreground)
+				uiIcon(section.icon, 18, foreground).Shrink(0)
 				ui.Text(w.tr(section.label)).FontSize(scaled(13)).Color(foreground).Ellipsis().OverflowTooltip(w.tr(section.label))
 			})
 			if button.Clicked() {

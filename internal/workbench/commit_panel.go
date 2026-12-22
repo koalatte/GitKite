@@ -135,11 +135,11 @@ func (p *commitPanel) pendingRow(w *workspace, h *historyPage, c columnWidths) {
 			ui.Text(w.tr("工作区")).Width(c.refs).Color(paintColors().mint).FontSize(scaled(12))
 		}
 		if c.graph > 0 {
-			ui.Row().Width(c.graph).PadLeft(firstLaneX - 9).Children(func() { ui.Icon(commitIcon).Size(18, 18).Color(paintColors().mint) })
+			ui.Row().Width(c.graph).PadLeft(firstLaneX - 9).Children(func() { uiIcon(commitIcon, 18, paintColors().mint) })
 		}
 		ui.Text(fmt.Sprintf(w.tr("待提交 · %d 个文件"), p.state.Count)).FontSize(scaled(13)).Color(paintColors().secondary).Ellipsis()
 		ui.Spacer()
-		ui.Icon(nextIcon).Size(14, 14).Color(paintColors().subtle)
+		uiIcon(nextIcon, 14, paintColors().subtle)
 	})
 	if row.Clicked() {
 		h.openCommit(w)
@@ -274,7 +274,7 @@ func (p *commitPanel) group(w *workspace, h *historyPage, state *history.Worktre
 			}
 			button := ui.Button(title + " " + file.Path).Ghost().Width(0).Grow(1).Pad(0).Height(26).Gap(6).Tooltip(w.tr(status.label) + " · " + path)
 			button.Children(func() {
-				ui.Icon(status.icon).Size(14, 14).Color(status.color()).Shrink(0)
+				uiIcon(status.icon, 14, status.color()).Shrink(0)
 				ui.Text(path).Width(0).Grow(1).Ellipsis().FontSize(scaled(13)).Color(paintColors().ink)
 				if file.Status == "?" || file.Status == "U" {
 					ui.Text(w.tr(status.label)).FontSize(scaled(11)).Color(status.color())

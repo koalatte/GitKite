@@ -301,7 +301,7 @@ func (w *workspace) fileRow(file history.Change, flat bool, row ui.Box) {
 	if file.ObjectID != "" {
 		status = changeIcon{"未修改", documentIcon, func() gfx.Color { return paintColors().subtle }}
 	}
-	ui.Icon(status.icon).Size(changeIconSize, changeIconSize).Shrink(0).Color(status.color())
+	uiIcon(status.icon, changeIconSize, status.color()).Shrink(0)
 	name := path.Base(file.Path)
 	tooltip := file.Path
 	if file.OldPath != "" {
