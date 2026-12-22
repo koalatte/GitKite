@@ -67,7 +67,6 @@ func (h *hatchCache) get(width, height float32) gfx.Path {
 }
 
 const (
-	diffRowHeight    = float32(24)
 	diffCodePadX     = float32(10)
 	diffGutterPadL   = float32(6)
 	diffGutterPadR   = float32(8)
@@ -169,10 +168,10 @@ const (
 )
 
 type diffCodeSource struct {
-	d          *diffView
-	side       diffSide
-	whitespace bool
-	gitlink    string
+	d       *diffView
+	side    diffSide
+	format  codeFormat
+	gitlink string
 }
 
 func (s diffCodeSource) First() int { return 0 }
@@ -222,18 +221,35 @@ func (s diffCodeSource) Line(n int) string {
 	if line == nil {
 		return ""
 	}
-	raw := s.d.lineText(line)
-	if s.side == diffSnapshot {
-		return strings.ReplaceAll(raw, "\t", "    ")
-	}
-	return formatPatchLine(raw, s.whitespace)
+	return s.format.line(s.d.lineText(line))
 }
 
-func formatPatchLine(raw string, whitespace bool) string {
-	if whitespace && len(raw) > 0 {
-		return raw[:1] + whitespaceMarks.Replace(raw[1:])
+// The prefix is one display byte in a patch and never part of the copied code.
+// Snapshots have neither a prefix nor whitespace markers.
+type codeFormat struct {
+	tab        int
+	whitespace bool
+	snapshot   bool
+}
+
+func (f codeFormat) tabWidth() int {
+	if f.tab == 0 {
+		return 4
 	}
-	return strings.ReplaceAll(raw, "\t", "    ")
+	return f.tab
+}
+
+func (f codeFormat) line(raw string) string {
+	if f.whitespace && len(raw) > 0 {
+		return raw[:1] + whitespaceMarks[f.tabWidth()].Replace(raw[1:])
+	}
+	return strings.ReplaceAll(raw, "\t", "        "[:f.tabWidth()])
+}
+
+var whitespaceMarks = map[int]*strings.Replacer{
+	2: strings.NewReplacer(" ", "·", "\t", "→ "),
+	4: strings.NewReplacer(" ", "·", "\t", "→   "),
+	8: strings.NewReplacer(" ", "·", "\t", "→       "),
 }
 
 func (s diffCodeSource) rawCode(n int) (string, bool) {
@@ -258,13 +274,12 @@ func (s diffCodeSource) extractSelection(from, to textview.Point) string {
 	if !from.Less(to) {
 		return ""
 	}
-	hasPrefix := s.side != diffSnapshot
 	if from.Line == to.Line {
 		line := s.patchLine(from.Line)
 		if line == nil {
 			return ""
 		}
-		return sliceOriginal(s.d.lineText(line), hasPrefix, s.whitespace, from.Byte, to.Byte, false)
+		return s.format.sliceOriginal(s.d.lineText(line), from.Byte, to.Byte, false)
 	}
 	var out []string
 	for n := from.Line; n < to.Line; n++ {
@@ -273,7 +288,7 @@ func (s diffCodeSource) extractSelection(from, to textview.Point) string {
 			continue
 		}
 		if n == from.Line {
-			out = append(out, sliceOriginal(s.d.lineText(line), hasPrefix, s.whitespace, from.Byte, 0, true))
+			out = append(out, s.format.sliceOriginal(s.d.lineText(line), from.Byte, 0, true))
 		} else {
 			code, _ := s.rawCode(n)
 			out = append(out, code)
@@ -286,7 +301,7 @@ func (s diffCodeSource) extractSelection(from, to textview.Point) string {
 		return strings.Join(out, "\n") + "\n"
 	}
 	if line := s.patchLine(to.Line); line != nil {
-		out = append(out, sliceOriginal(s.d.lineText(line), hasPrefix, s.whitespace, 0, to.Byte, false))
+		out = append(out, s.format.sliceOriginal(s.d.lineText(line), 0, to.Byte, false))
 	}
 	return strings.Join(out, "\n")
 }
@@ -301,68 +316,83 @@ func (s diffCodeSource) allCode() string {
 	return strings.Join(out, "\n")
 }
 
-// sliceOriginal maps byte offsets in the displayed line back to the original
-// line text, stripping the diff prefix and reversing whitespace markers.
-func sliceOriginal(raw string, hasPrefix, whitespace bool, dispFrom, dispTo int, toEnd bool) string {
-	if hasPrefix {
-		if len(raw) <= 1 {
-			return ""
+func (f codeFormat) displayBytes(r rune, size int) int {
+	switch r {
+	case '\t':
+		if f.whitespace {
+			return f.tabWidth() + len("→") - 1
 		}
-		if !toEnd && dispTo <= 1 {
-			return ""
-		}
-		raw = raw[1:]
-		dispFrom = max(0, dispFrom-1)
-		if !toEnd {
-			dispTo = max(0, dispTo-1)
+		return f.tabWidth()
+	case ' ':
+		if f.whitespace {
+			return len("·")
 		}
 	}
-	if dispFrom == 0 && toEnd {
-		return raw
+	return size
+}
+
+// A partial selection of an expanded tab still copies the original tab.
+func (f codeFormat) rawOffset(raw string, offset int, end bool) int {
+	if offset <= 0 {
+		return 0
 	}
-	start, end := len(raw), len(raw)
-	startSet := false
-	disp := 0
 	for i := 0; i < len(raw); {
 		r, size := utf8.DecodeRuneInString(raw[i:])
 		width := size
-		switch r {
-		case '\t':
-			if whitespace {
-				width = len("→   ")
-			} else {
-				width = 4
-			}
-		case ' ':
-			if whitespace {
-				width = len("·")
-			}
+		if i > 0 || f.snapshot {
+			width = f.displayBytes(r, size)
 		}
-		nextDisp := disp + width
-		if !startSet && nextDisp > dispFrom {
-			start = i
-			startSet = true
-		}
-		if !toEnd && nextDisp >= dispTo {
-			end = i + size
-			if dispTo <= disp {
-				end = i
+		if offset < width {
+			if end {
+				return i + size
 			}
-			break
+			return i
 		}
-		disp = nextDisp
+		offset -= width
 		i += size
+		if offset == 0 {
+			return i
+		}
 	}
-	if !startSet {
-		return ""
+	return len(raw)
+}
+
+func (f codeFormat) sliceOriginal(raw string, from, to int, toEnd bool) string {
+	start := f.rawOffset(raw, from, false)
+	if !f.snapshot {
+		start = max(1, start)
 	}
-	if toEnd {
-		end = len(raw)
+	end := len(raw)
+	if !toEnd {
+		end = f.rawOffset(raw, to, true)
 	}
 	if start >= end {
 		return ""
 	}
 	return raw[start:end]
+}
+
+// A selection lives in display bytes. Move its endpoints through the raw line
+// before replacing the tab expansion or toggling whitespace markers.
+func (s diffCodeSource) reformat(selection *textview.Selection, next codeFormat) {
+	from, to, ok := selection.Range(s)
+	if !ok {
+		return
+	}
+	remap := func(pt textview.Point, end bool) textview.Point {
+		if pt.Byte > 0 {
+			if line := s.patchLine(pt.Line); line != nil {
+				raw := s.d.lineText(line)
+				offset := s.format.rawOffset(raw, pt.Byte, end)
+				pt.Byte = len(next.line(raw[:offset]))
+			}
+		}
+		return pt
+	}
+	from, to = remap(from, false), remap(to, true)
+	s.format = next
+	selection.Begin(from, s.Line(from.Line), 1)
+	selection.Extend(to, s.Line(to.Line))
 }
 
 func (d *diffView) syncActiveLine(view *textview.View, prev *textview.Selection) {
@@ -415,7 +445,7 @@ func (d *diffView) codePane(w *workspace, view *textview.View, side diffSide, la
 	if side == diffSnapshot && d.key.file.Gitlink {
 		gitlink = w.tr("子模块提交 ") + d.key.file.ObjectID
 	}
-	src := diffCodeSource{d: d, side: side, whitespace: d.whitespace, gitlink: gitlink}
+	src := diffCodeSource{d: d, side: side, format: d.format, gitlink: gitlink}
 	contentWidth := max(codeWidth, d.lineWidth+2*diffCodePadX)
 	c := paintColors()
 	activeLine := d.activeLine
@@ -424,8 +454,8 @@ func (d *diffView) codePane(w *workspace, view *textview.View, side diffSide, la
 		syntax = syntaxNone
 	}
 	palette := syntaxColors(c)
-	d.spans.ensure(syntax, d.whitespace, c)
-	font := gfx.TextStyle{Size: scaled(12), Mono: true, Color: c.ink}
+	d.spans.ensure(syntax, d.format.whitespace, c)
+	font := gfx.TextStyle{Size: d.layout.size, Mono: true, MonoFace: d.layout.face, Color: c.ink}
 	clipboard := ui.CurrentPage().Clipboard()
 	copiedMsg := w.tr("已复制到剪贴板")
 	copyFailedMsg := w.tr("无法访问剪贴板")
@@ -452,10 +482,10 @@ func (d *diffView) codePane(w *workspace, view *textview.View, side diffSide, la
 			drawPlaceholderHatches(dc.Canvas, dc.Rect, &d.hatch, src, first, last, hatchColor, c.panelBG.Mix(c.canvasBG, 0.25))
 		}
 		if activeLine >= first && activeLine <= last {
-			ay := dc.Rect.Y + float32(activeLine)*diffRowHeight
+			ay := dc.Rect.Y + float32(activeLine)*d.layout.rowHeight
 			edge := c.blue.WithAlpha(0.45)
 			dc.Canvas.Fill(gfx.Rect{X: dc.Rect.X, Y: ay, Width: dc.Rect.Width, Height: 1}, edge)
-			dc.Canvas.Fill(gfx.Rect{X: dc.Rect.X, Y: ay + diffRowHeight - 1, Width: dc.Rect.Width, Height: 1}, edge)
+			dc.Canvas.Fill(gfx.Rect{X: dc.Rect.X, Y: ay + d.layout.rowHeight - 1, Width: dc.Rect.Width, Height: 1}, edge)
 		}
 	})
 	pane.Children(func() {
@@ -464,7 +494,7 @@ func (d *diffView) codePane(w *workspace, view *textview.View, side diffSide, la
 				Label:      label,
 				Source:     src,
 				Font:       font,
-				LineHeight: diffRowHeight,
+				LineHeight: d.layout.rowHeight,
 				PadX:       diffCodePadX,
 				Selection:  c.selectedBG,
 				LineBackground: func(n int) gfx.Color {
@@ -545,8 +575,8 @@ func drawPlaceholderHatches(canvas *gfx.Canvas, rect gfx.Rect, cache *hatchCache
 		for i <= last && src.patchLine(i) == nil {
 			i++
 		}
-		y0 := rect.Y + float32(start)*diffRowHeight
-		h := float32(i-start) * diffRowHeight
+		y0 := rect.Y + float32(start)*src.d.layout.rowHeight
+		h := float32(i-start) * src.d.layout.rowHeight
 		band := gfx.Rect{X: rect.X, Y: y0, Width: rect.Width, Height: h}
 		canvas.Fill(band, base)
 		canvas.Clip(band)
@@ -625,7 +655,7 @@ func (g *diffGutter) prepare() {
 			if d == nil || g.rect.Height <= 0 {
 				return gfx.EventResult{}
 			}
-			row := int((e.Y - g.rect.Y) / diffRowHeight)
+			row := int((e.Y - g.rect.Y) / d.layout.rowHeight)
 			if e.Kind != gfx.PointerDown {
 				return gfx.EventResult{}
 			}
@@ -651,13 +681,10 @@ func (d *diffView) gutterColumn(w *workspace, g *diffGutter, first, last int, si
 	unified := side == diffUnified
 	left := side == diffLeft
 	split := side == diffLeft || side == diffRight
-	width := d.gutterWidth(snapshot, unified) + diffGutterPadL + diffGutterPadR + 1
+	width := d.numberGutterWidth(unified) + d.blame.width
 	src := diffCodeSource{d: d, side: side}
 	c := paintColors()
-	numberWidth := float32(37)
-	if snapshot {
-		numberWidth = 48
-	}
+	numberWidth := d.numberWidth
 	blameW := d.blame.width
 	oldLabelPrefix, newLabelPrefix := w.tr("旧行号 "), w.tr("新行号 ")
 	blameLabel := w.tr("逐行追溯")
@@ -678,11 +705,11 @@ func (d *diffView) gutterColumn(w *workspace, g *diffGutter, first, last int, si
 		g.rect = dc.Rect
 		parts := g.handlers.Parts()
 		partIdx := 0
-		numStyle := gfx.TextStyle{Size: scaled(11), Mono: true, Color: c.subtle}
-		blameStyle := gfx.TextStyle{Size: scaled(12), Color: c.secondary}
+		numStyle := gfx.TextStyle{Size: d.layout.numberSize, Mono: true, MonoFace: d.layout.face, Color: c.subtle}
+		blameStyle := gfx.TextStyle{Size: d.layout.size, Mono: true, MonoFace: d.layout.face, Color: c.secondary}
 		for i := first; i <= last; i++ {
-			y := dc.Rect.Y + float32(i)*diffRowHeight
-			rowRect := gfx.Rect{X: dc.Rect.X, Y: y, Width: dc.Rect.Width - 1, Height: diffRowHeight}
+			y := dc.Rect.Y + float32(i)*d.layout.rowHeight
+			rowRect := gfx.Rect{X: dc.Rect.X, Y: y, Width: dc.Rect.Width - 1, Height: d.layout.rowHeight}
 			lineIdx := src.sourceIndex(i)
 			var line *patchLine
 			if lineIdx >= 0 && lineIdx < len(d.source) {
@@ -698,9 +725,9 @@ func (d *diffView) gutterColumn(w *workspace, g *diffGutter, first, last int, si
 			numAreaX := rowRect.X + diffGutterPadL + blameW
 			numAreaW := max(0, rowRect.Right()-numAreaX)
 			if isAdded {
-				dc.Canvas.Fill(gfx.Rect{X: numAreaX, Y: y, Width: numAreaW, Height: diffRowHeight}, c.mint.WithAlpha(0.14))
+				dc.Canvas.Fill(gfx.Rect{X: numAreaX, Y: y, Width: numAreaW, Height: d.layout.rowHeight}, c.mint.WithAlpha(0.14))
 			} else if isRemoved {
-				dc.Canvas.Fill(gfx.Rect{X: numAreaX, Y: y, Width: numAreaW, Height: diffRowHeight}, c.red.WithAlpha(0.14))
+				dc.Canvas.Fill(gfx.Rect{X: numAreaX, Y: y, Width: numAreaW, Height: d.layout.rowHeight}, c.red.WithAlpha(0.14))
 			}
 			if active || isAdded || isRemoved {
 				barColor, barWidth := c.blue, float32(3)
@@ -712,12 +739,12 @@ func (d *diffView) gutterColumn(w *workspace, g *diffGutter, first, last int, si
 						barColor = c.red
 					}
 				}
-				dc.Canvas.Fill(gfx.Rect{X: rowRect.X, Y: rowRect.Y, Width: barWidth, Height: diffRowHeight}, barColor)
+				dc.Canvas.Fill(gfx.Rect{X: rowRect.X, Y: rowRect.Y, Width: barWidth, Height: d.layout.rowHeight}, barColor)
 			}
 			if active {
 				edge := c.blue.WithAlpha(0.45)
 				dc.Canvas.Fill(gfx.Rect{X: rowRect.X, Y: y, Width: rowRect.Width, Height: 1}, edge)
-				dc.Canvas.Fill(gfx.Rect{X: rowRect.X, Y: y + diffRowHeight - 1, Width: rowRect.Width, Height: 1}, edge)
+				dc.Canvas.Fill(gfx.Rect{X: rowRect.X, Y: y + d.layout.rowHeight - 1, Width: rowRect.Width, Height: 1}, edge)
 			}
 			if !snapshot && line == nil {
 				continue
@@ -741,7 +768,7 @@ func (d *diffView) gutterColumn(w *workspace, g *diffGutter, first, last int, si
 			}
 			x := rowRect.X + diffGutterPadL
 			if blameW > 0 {
-				blameRect := gfx.Rect{X: x, Y: y, Width: blameW, Height: diffRowHeight}
+				blameRect := gfx.Rect{X: x, Y: y, Width: blameW, Height: d.layout.rowHeight}
 				dc.Canvas.Fill(blameRect, c.secondary.WithAlpha(0.09))
 				text := ""
 				if span, ok := spans.At(n); ok {
@@ -751,7 +778,7 @@ func (d *diffView) gutterColumn(w *workspace, g *diffGutter, first, last int, si
 				}
 				if text != "" {
 					dc.Canvas.Clip(blameRect)
-					dc.Canvas.Label(text, gfx.Rect{X: x + 6, Y: y + (diffRowHeight-(scaled(12)+6))/2, Width: blameW - 10, Height: scaled(12) + 6}, blameStyle)
+					dc.Canvas.Label(text, gfx.Rect{X: x + 6, Y: y, Width: blameW - 10, Height: d.layout.rowHeight}, blameStyle)
 					dc.Canvas.Unclip()
 				}
 				x += blameW
@@ -762,10 +789,9 @@ func (d *diffView) gutterColumn(w *workspace, g *diffGutter, first, last int, si
 			} else if isRemoved {
 				rowNumStyle.Color = c.red
 			}
-			textY := y + (diffRowHeight-(scaled(11)+5))/2
 			if unified || oldNum > 0 {
 				if oldNum > 0 {
-					dc.Canvas.LabelAligned(lineNumber(oldNum), gfx.Rect{X: x, Y: textY, Width: numberWidth, Height: scaled(11) + 5}, rowNumStyle, gfx.AlignEnd)
+					dc.Canvas.LabelAligned(lineNumber(oldNum), gfx.Rect{X: x, Y: y, Width: numberWidth, Height: d.layout.rowHeight}, rowNumStyle, gfx.AlignEnd)
 				}
 				x += numberWidth
 			}
@@ -774,7 +800,7 @@ func (d *diffView) gutterColumn(w *workspace, g *diffGutter, first, last int, si
 			}
 			if unified || newNum > 0 {
 				if newNum > 0 {
-					dc.Canvas.LabelAligned(lineNumber(newNum), gfx.Rect{X: x, Y: textY, Width: numberWidth, Height: scaled(11) + 5}, rowNumStyle, gfx.AlignEnd)
+					dc.Canvas.LabelAligned(lineNumber(newNum), gfx.Rect{X: x, Y: y, Width: numberWidth, Height: d.layout.rowHeight}, rowNumStyle, gfx.AlignEnd)
 				}
 			}
 		}
@@ -790,14 +816,10 @@ func (d *diffView) gutterColumn(w *workspace, g *diffGutter, first, last int, si
 	}
 }
 
-func (d *diffView) gutterWidth(snapshot, unified bool) float32 {
-	numberWidth := float32(37)
-	if snapshot {
-		numberWidth = 48
-	}
-	width := numberWidth + d.blame.width
+func (d *diffView) numberGutterWidth(unified bool) float32 {
+	width := d.numberWidth + diffGutterPadL + diffGutterPadR + 1
 	if unified {
-		width += numberWidth + 6
+		width += d.numberWidth + 6
 	}
 	return width
 }

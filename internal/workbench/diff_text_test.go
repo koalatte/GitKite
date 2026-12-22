@@ -12,29 +12,31 @@ import (
 
 func TestSliceOriginalAndExtractSelection(t *testing.T) {
 	t.Run("strip diff prefix and preserve code", func(t *testing.T) {
-		if got := sliceOriginal("+fmt.Println(hi)", true, false, 0, len("+fmt.Println(hi)"), false); got != "fmt.Println(hi)" {
+		format := codeFormat{tab: 4}
+		if got := format.sliceOriginal("+fmt.Println(hi)", 0, len("+fmt.Println(hi)"), false); got != "fmt.Println(hi)" {
 			t.Fatalf("got %q", got)
 		}
-		if got := sliceOriginal("+fmt.Println(hi)", true, false, 5, 12, false); got != "Println" {
+		if got := format.sliceOriginal("+fmt.Println(hi)", 5, 12, false); got != "Println" {
 			t.Fatalf("got %q", got)
 		}
-		if got := sliceOriginal("+abc", true, false, 0, 1, false); got != "" {
+		if got := format.sliceOriginal("+abc", 0, 1, false); got != "" {
 			t.Fatalf("prefix only should be empty, got %q", got)
 		}
 	})
 	t.Run("reverse whitespace markers", func(t *testing.T) {
 		raw := "+\ta b\tc"
-		disp := formatPatchLine(raw, true)
-		if got := sliceOriginal(raw, true, true, 0, len(disp), false); got != "\ta b\tc" {
+		format := codeFormat{tab: 4, whitespace: true}
+		disp := format.line(raw)
+		if got := format.sliceOriginal(raw, 0, len(disp), false); got != "\ta b\tc" {
 			t.Fatalf("full got %q", got)
 		}
 		start := strings.Index(disp, "a")
 		end := strings.Index(disp, "b") + 1
-		if got := sliceOriginal(raw, true, true, start, end, false); got != "a b" {
+		if got := format.sliceOriginal(raw, start, end, false); got != "a b" {
 			t.Fatalf("middle got %q", got)
 		}
 		tabEnd := strings.Index(disp, "a")
-		if got := sliceOriginal(raw, true, true, 1, tabEnd, false); got != "\t" {
+		if got := format.sliceOriginal(raw, 1, tabEnd, false); got != "\t" {
 			t.Fatalf("tab got %q", got)
 		}
 	})
@@ -58,7 +60,7 @@ func TestSliceOriginalAndExtractSelection(t *testing.T) {
 	t.Run("snapshot keeps first char and tab", func(t *testing.T) {
 		raw := "\talpha\n+beta"
 		d := &diffView{raw: raw, source: parseSnapshot(raw)}
-		src := diffCodeSource{d: d, side: diffSnapshot}
+		src := diffCodeSource{d: d, side: diffSnapshot, format: codeFormat{snapshot: true, tab: 4}}
 		disp := src.Line(0)
 		if got := src.extractSelection(textview.Point{Line: 0, Byte: 0}, textview.Point{Line: 0, Byte: len(disp)}); got != "\talpha" {
 			t.Fatalf("snapshot tab got %q", got)

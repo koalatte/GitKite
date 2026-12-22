@@ -36,6 +36,7 @@ type preferences struct {
 	Order                         history.Order
 	GroupBranches, FlatRemotes    bool
 	DiffMode                      diffMode
+	Code                          codeSettings
 	Whitespace, HideMap           bool
 }
 
@@ -89,6 +90,7 @@ func loadPreferences(file string) preferences {
 	if p.DiffMode < autoDiff || p.DiffMode > unifiedDiff {
 		p.DiffMode = autoDiff
 	}
+	p.Code = p.Code.normalized()
 	return p
 }
 

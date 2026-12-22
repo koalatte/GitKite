@@ -3,11 +3,13 @@ package workbench
 import (
 	"context"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/text"
 	"github.com/vivaui/viva/ui"
 	"github.com/vivaui/viva/ui/textview"
 	"gitkite/internal/history"
@@ -39,8 +41,11 @@ type diffView struct {
 	overflow           *diffOverflow
 	scroll             scrollPosition
 	lineWidth          float32
-	measuredScale      int
-	measuredWhitespace bool
+	maxLineColumnCount int
+	layout             codeLayout
+	format             codeFormat
+	numberWidth        float32
+	numberDigits       int
 	key                diffRequest
 	load               *ui.EffectState[history.Patch, diffRequest]
 	lineRuns           []lineRun
@@ -122,7 +127,9 @@ func (d *diffView) clearContent() bool {
 	d.hatch = hatchCache{}
 	d.spans = diffSpanCache{}
 	d.scroll = scrollPosition{}
-	d.lineWidth, d.measuredScale, d.measuredWhitespace = 0, 0, false
+	d.lineWidth, d.numberWidth = 0, 0
+	d.maxLineColumnCount, d.numberDigits = 0, 0
+	d.layout, d.format = codeLayout{}, codeFormat{}
 	return reclaim
 }
 
@@ -202,8 +209,9 @@ func (d *diffView) visibleRange() (int, int) {
 	if d.rowCount == 0 || d.viewportHeight <= 0 {
 		return 0, -1
 	}
-	first := max(0, int(d.scrollOffset/diffRowHeight))
-	last := min(d.rowCount-1, int((d.scrollOffset+d.viewportHeight)/diffRowHeight))
+	first := max(0, int(d.scrollOffset/d.layout.rowHeight))
+	end := int(math.Ceil(float64((d.scrollOffset + d.viewportHeight) / d.layout.rowHeight)))
+	last := min(d.rowCount-1, end-1)
 	return first, last
 }
 
@@ -413,26 +421,6 @@ func (h *historyPage) diffContent(w *workspace, width float32) {
 		ui.Text(w.tr("正在读取预览…")).Pad(12).Muted()
 		return
 	}
-	if d.measuredScale != w.prefs.Scale || d.measuredWhitespace != d.whitespace {
-		d.measuredScale = w.prefs.Scale
-		d.measuredWhitespace = d.whitespace
-		d.lineWidth = 0
-		cellW, _ := ui.Canvas().MonoCellSize(scaled(12), 0)
-		for i := range d.source {
-			line := &d.source[i]
-			if !snapshot && line.old == 0 && line.new == 0 {
-				continue
-			}
-			raw := d.lineText(line)
-			text := formatPatchLine(raw, d.whitespace && !snapshot)
-			if snapshot {
-				text = strings.ReplaceAll(raw, "\t", "    ")
-			}
-			gridWidth := float32(textColumns(text))*cellW + 16
-			measured := ui.CurrentFrame().Surface.TextWidthStyle(text, gfx.TextStyle{Size: scaled(12), Mono: true}) + 16
-			d.lineWidth = max(d.lineWidth, max(gridWidth, measured))
-		}
-	}
 	split := !snapshot && mode == splitDiff
 	n := d.unifiedCount()
 	if snapshot {
@@ -451,6 +439,12 @@ func (h *historyPage) diffContent(w *workspace, width float32) {
 		ui.Text(text).Pad(16).Muted()
 		return
 	}
+	next := w.prefs
+	next.Code.shortcuts()
+	if next.Code != w.prefs.Code {
+		w.savePreferences(next)
+	}
+	d.measureCode(w.prefs.Code.layout(), snapshot, split)
 	mapWidth := float32(0)
 	if !d.hideMap && !snapshot {
 		mapWidth = min(70, width*0.08)
@@ -463,8 +457,88 @@ func (h *historyPage) diffContent(w *workspace, width float32) {
 	})
 }
 
+func (d *diffView) measureCode(layout codeLayout, snapshot, split bool) {
+	format := codeFormat{tab: layout.tab, whitespace: d.whitespace && !snapshot, snapshot: snapshot}
+	if d.layout == layout && d.format == format {
+		return
+	}
+	if d.layout.rowHeight > 0 && d.layout.rowHeight != layout.rowHeight {
+		// Keep the same line at the top when returning from settings.
+		d.scroll.y = d.scroll.y / d.layout.rowHeight * layout.rowHeight
+		d.scroll.activation = -1
+	}
+	if d.format != format {
+		d.spans = diffSpanCache{}
+		if split {
+			diffCodeSource{d: d, side: diffLeft, format: d.format}.reformat(&d.leftView.Selection, format)
+			diffCodeSource{d: d, side: diffRight, format: d.format}.reformat(&d.rightView.Selection, format)
+			d.leftSel, d.rightSel = d.leftView.Selection, d.rightView.Selection
+		} else {
+			side := diffUnified
+			if snapshot {
+				side = diffSnapshot
+			}
+			diffCodeSource{d: d, side: side, format: d.format}.reformat(&d.unifiedView.Selection, format)
+			d.unifiedSel = d.unifiedView.Selection
+		}
+	}
+	if d.layout.cell > 0 && d.layout.cell != layout.cell {
+		ratio := layout.cell / d.layout.cell
+		d.scroll.x *= ratio
+		d.leftScrollX *= ratio
+		d.rightScrollX *= ratio
+	}
+	if d.format.tab != format.tab {
+		d.measureColumns(format)
+	}
+	d.layout, d.format = layout, format
+	d.lineWidth = float32(d.maxLineColumnCount)*layout.cell + 16
+}
+
+// Spaces and their markers occupy the same cells. Count raw columns once
+// per tab width, without allocating expanded lines for an entire patch.
+func (d *diffView) measureColumns(format codeFormat) {
+	maxNumber, maxColumns := 0, 0
+	for i := range d.source {
+		line := &d.source[i]
+		if !format.snapshot && line.old == 0 && line.new == 0 {
+			continue
+		}
+		maxNumber = max(maxNumber, d.oldLineNumber(i), d.newLineNumber(i))
+		columns := 0
+		for _, r := range d.lineText(line) {
+			if r == '\t' {
+				columns += format.tab
+			} else if r != '\r' {
+				columns += text.CellWidth(r)
+			}
+		}
+		maxColumns = max(maxColumns, columns)
+	}
+	d.maxLineColumnCount = maxColumns
+	d.numberDigits = max(3, len(lineNumber(maxNumber)))
+}
+
 func (d *diffView) renderRows(w *workspace, n int, width float32, split, snapshot bool) {
-	d.blame.update(w, d, width, split)
+	splitSpan := max(2*minDiffPaneWidth, width-10-diffSplitWidth)
+	if d.splitRatio <= 0 {
+		d.splitRatio = 0.5
+	}
+	minRatio := max(float32(0.2), minDiffPaneWidth/splitSpan)
+	ratio := max(minRatio, min(1-minRatio, d.splitRatio))
+	leftTotal := splitSpan * ratio
+	rightTotal := splitSpan - leftTotal
+	paneWidth := width - 10
+	if split {
+		paneWidth = min(leftTotal, rightTotal)
+	}
+	// Reserve space for code even when a split is dragged to its minimum.
+	available := paneWidth - 60 - diffGutterPadL - diffGutterPadR - 1
+	if !split && !snapshot {
+		available = (available - 6) / 2
+	}
+	d.numberWidth = min(float32(d.numberDigits)*d.layout.numberCell+2, max(0, available))
+	d.blame.update(w, d, paneWidth-d.numberGutterWidth(!split && !snapshot)-60)
 	d.rowCount = n
 	if d.recenter && len(d.changes) > 0 {
 		if d.recenterWait {
@@ -478,11 +552,12 @@ func (d *diffView) renderRows(w *workspace, n int, width float32, split, snapsho
 	area := ui.Scroll().Label(w.tr("文件差异")).Grow(1)
 	w.diffScrollbars(area, w.tr("文件差异"))
 	state := area.ScrollState()
-	totalHeight := float32(n) * diffRowHeight
+	totalHeight := float32(n) * d.layout.rowHeight
 	if d.scroll.activation != w.activation {
 		d.scroll.activation = w.activation
 		state.Content = max(state.Content, totalHeight)
 		state.ScrollTo(d.scroll.y)
+		area.N().Scroll = state.Offset
 		ui.CurrentFrame().RequestRelayout()
 	}
 	if d.scrollTarget >= 0 {
@@ -494,7 +569,7 @@ func (d *diffView) renderRows(w *workspace, n int, width float32, split, snapsho
 			targetRow := max(0, min(n-1, d.scrollTarget))
 			d.scrollTarget = -1
 			state.Content = max(state.Content, totalHeight)
-			target := float32(targetRow)*diffRowHeight - (viewport-diffRowHeight)/2
+			target := float32(targetRow)*d.layout.rowHeight - (viewport-d.layout.rowHeight)/2
 			state.ScrollTo(min(max(0, target), max(0, totalHeight-viewport)))
 			area.N().Scroll = state.Offset
 		}
@@ -507,15 +582,14 @@ func (d *diffView) renderRows(w *workspace, n int, width float32, split, snapsho
 	}
 	viewport := d.viewportHeight
 	if viewport <= 0 {
-		viewport = max(diffRowHeight, ui.PageBounds().Height)
+		viewport = max(d.layout.rowHeight, ui.PageBounds().Height)
 	}
-	first := max(0, int(d.scrollOffset/diffRowHeight)-2)
-	last := min(n-1, int((d.scrollOffset+viewport)/diffRowHeight)+2)
+	first := max(0, int(d.scrollOffset/d.layout.rowHeight)-2)
+	last := min(n-1, int((d.scrollOffset+viewport)/d.layout.rowHeight)+2)
 	d.syncSplitSelection(split)
-	gutterExtra := diffGutterPadL + diffGutterPadR + 1
 	contentWidth := d.lineWidth + 2*diffCodePadX
 	if !split {
-		codeWidth := max(40, width-d.gutterWidth(snapshot, !snapshot)-gutterExtra-10)
+		codeWidth := max(40, width-d.numberGutterWidth(!snapshot)-d.blame.width-10)
 		d.scroll.x = min(d.scroll.x, max(0, contentWidth-codeWidth))
 		area.Children(func() {
 			ui.Row().FillWidth().Height(totalHeight).PadRight(10).Children(func() {
@@ -530,21 +604,9 @@ func (d *diffView) renderRows(w *workspace, n int, width float32, split, snapsho
 		d.hBar.view(w.tr("文件差异")+w.tr("水平滚动条"), width, contentWidth, codeWidth, &d.scroll.x)
 		return
 	}
-	if d.splitRatio <= 0 {
-		d.splitRatio = 0.5
-	}
-	splitSpan := max(2*minDiffPaneWidth, width-10-diffSplitWidth)
-	minRatio := float32(0.2)
-	if splitSpan > 2*minDiffPaneWidth {
-		minRatio = max(minRatio, minDiffPaneWidth/splitSpan)
-	}
-	ratio := max(minRatio, min(1-minRatio, d.splitRatio))
-	leftTotal := splitSpan * ratio
-	rightTotal := splitSpan - leftTotal
-	leftGutterW := d.gutterWidth(false, false) + gutterExtra
-	rightGutterW := leftGutterW
-	leftCodeWidth := max(40, leftTotal-leftGutterW)
-	rightCodeWidth := max(40, rightTotal-rightGutterW)
+	gutterWidth := d.numberGutterWidth(false) + d.blame.width
+	leftCodeWidth := max(40, leftTotal-gutterWidth)
+	rightCodeWidth := max(40, rightTotal-gutterWidth)
 	leftScrollX, rightScrollX := d.scroll.x, d.scroll.x
 	if d.syncScroll {
 		maxSync := max(0, contentWidth-min(leftCodeWidth, rightCodeWidth))
@@ -592,17 +654,3 @@ func (d *diffView) renderRows(w *workspace, n int, width float32, split, snapsho
 		}
 	})
 }
-
-func textColumns(s string) int {
-	cols := 0
-	for _, r := range s {
-		if r >= 0x1100 {
-			cols += 2
-		} else {
-			cols++
-		}
-	}
-	return cols
-}
-
-var whitespaceMarks = strings.NewReplacer(" ", "·", "\t", "→   ")

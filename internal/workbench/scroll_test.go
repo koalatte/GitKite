@@ -353,9 +353,9 @@ func TestDiffSmoothScrollAdaptiveAndBurst(t *testing.T) {
 	advance(200)
 	singleMoved := w.diff.scrollOffset - startOffset
 	if diff := singleMoved - wantSingle; diff < -1 || diff > 1 {
-		t.Fatalf("single notch moved %.2f px, want %.2f px (%.2f rows)", singleMoved, wantSingle, wantSingle/diffRowHeight)
+		t.Fatalf("single notch moved %.2f px, want %.2f px (%.2f rows)", singleMoved, wantSingle, wantSingle/w.diff.layout.rowHeight)
 	}
-	t.Logf("viewport=%.1f px, single notch=%.1f px (%.2f code rows)", viewport, singleMoved, singleMoved/diffRowHeight)
+	t.Logf("viewport=%.1f px, single notch=%.1f px (%.2f code rows)", viewport, singleMoved, singleMoved/w.diff.layout.rowHeight)
 
 	// Scrolling must reuse the cached minimap bitmap without rebuilding it.
 	if w.diff.mini.bmpVersion != initBmpVersion {

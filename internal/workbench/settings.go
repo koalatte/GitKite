@@ -234,6 +234,7 @@ func (w *workspace) settingsContent() {
 			}
 		})
 	case "差异查看器":
+		w.codeSettings(&p.Code)
 		settingSelect(w, "对比布局", "自动模式根据可用宽度切换单栏和双栏。", &p.DiffMode, []diffMode{autoDiff, splitDiff, unifiedDiff}, "自动", "双栏对比", "单栏对比")
 		w.settingSwitch("显示空白字符", "标出差异中的空格和制表符。", &p.Whitespace)
 		minimap := !p.HideMap

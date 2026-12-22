@@ -76,16 +76,14 @@ func blameRanges(source []patchLine, overflow *diffOverflow, old bool) []history
 	return ranges
 }
 
-func (b *diffBlame) update(w *workspace, d *diffView, width float32, split bool) {
+func (b *diffBlame) update(w *workspace, d *diffView, budget float32) {
 	if !b.enabled {
 		return
 	}
-	// Leave room for the line numbers and code even in narrow panes.
-	budget := width - 110 - 80
-	if split {
-		budget = width/2 - 66 - 60
+	b.width = min(24*d.layout.cell, budget)
+	if b.width < 12 {
+		b.width = 0
 	}
-	b.width = max(0, min(scaled(152), budget))
 	if b.result.old != nil || b.result.new != nil {
 		return
 	}
@@ -111,55 +109,4 @@ func (b *diffBlame) update(w *workspace, d *diffView, width float32, split bool)
 		}
 		ui.CurrentFrame().RequestRelayout()
 	}
-}
-
-func (d *diffView) gutter(w *workspace, old, new int, unified bool) {
-	b := &d.blame
-	numberWidth := float32(37)
-	if d.key.file.ObjectID != "" {
-		numberWidth = 48
-	}
-	width := numberWidth + b.width
-	if unified {
-		width += numberWidth + 6
-	}
-	row := ui.Row().Size(width, 24).Shrink(0).Items(ui.Center)
-	// Unified context lines follow the target, deletions follow the base.
-	spans, n, label := b.result.new, new, w.tr("新行号 ")
-	if new == 0 || d.key.work != nil {
-		spans, n, label = b.result.old, old, w.tr("旧行号 ")
-	}
-	available := n > 0 && !d.key.file.Gitlink && (d.key.work == nil || d.key.staged && d.key.work.Head != "")
-	if available {
-		row.Hit(ui.ID(), label+lineNumber(n))
-		ui.ContextMenu(row, func(menu *ui.MenuItems) {
-			if menu.Item(w.tr("逐行追溯")).Checked(b.enabled).Clicked() {
-				*b = diffBlame{enabled: !b.enabled}
-				ui.CurrentFrame().RequestRelayout()
-			}
-		})
-	}
-	row.Children(func() {
-		if b.width > 0 {
-			text := ""
-			if span, ok := spans.At(n); ok {
-				text = span.Date.Format("2006/01/02") + "  " + span.Author
-				row.Tooltip(text + "  ·  " + shortID(span.ID))
-			} else if available && b.load != nil {
-				text = "…"
-			}
-			ui.Row().Size(b.width, 24).PadX(6).Items(ui.Center).Background(paintColors().secondary.WithAlpha(0.09)).Children(func() {
-				ui.Text(text).FontSize(scaled(12)).Color(paintColors().secondary).Ellipsis()
-			})
-		}
-		if unified || old > 0 {
-			ui.Text(lineNumber(old)).Mono().Width(numberWidth).FontSize(scaled(11)).TextEnd().Muted()
-		}
-		if unified {
-			ui.Column().Width(6)
-		}
-		if unified || new > 0 {
-			ui.Text(lineNumber(new)).Mono().Width(numberWidth).FontSize(scaled(11)).TextEnd().Muted()
-		}
-	})
 }
