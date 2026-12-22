@@ -25,14 +25,15 @@ func snapshotLoader(repo string, changes []history.Change) *ui.EffectState[*chan
 }
 
 func (p *detailPanel) fileBrowser(w *workspace, h *historyPage) {
-	heading().Children(func() {
+	c := paintColors()
+	ui.Row().Height(headerHeight).Shrink(0).Items(ui.Center).PadX(14).Gap(8).Children(func() {
 		title := fmt.Sprintf(w.tr("更改了 %d 个文件"), len(p.data.Files))
 		if len(p.data.Files) == 0 {
 			title = w.tr("没有文件变更")
 		}
-		ui.Text(title).FontSize(scaled(13)).Color(paintColors().secondary).Bold().Ellipsis()
-		ui.Spacer()
+		ui.Text(title).FontSize(scaled(12.5)).Color(c.ink).Bold().Ellipsis()
 		counts(p.data.Added, p.data.Deleted)
+		ui.Spacer()
 		if tool(w.tr("搜索变更文件"), searchIcon, true).Size(24, 24).Tooltip(w.tr("搜索文件路径和内容  Ctrl+Shift+F")).Clicked() {
 			p.search.toggle()
 		}
@@ -41,7 +42,7 @@ func (p *detailPanel) fileBrowser(w *workspace, h *historyPage) {
 		p.fileStats(w)
 	}
 	p.fileControls(w)
-	ui.Divider()
+	ui.Row().FillWidth().Height(1).Background(c.rule.WithAlpha(0.55))
 	source := p.files
 	if w.allFiles {
 		source = p.snapshotTree(w)
@@ -150,34 +151,35 @@ func (p *detailPanel) folderControl(w *workspace) {
 	if tree.hasCollapsed {
 		label = w.tr("全部展开")
 	}
-	if ui.Button(label).Ghost().Color(paintColors().blue).FontSize(scaled(12)).PadX(5).Height(26).Clicked() {
+	c := paintColors()
+	if ui.Button(label).Ghost().Radius(6).Background(c.codeBG).Border(1, c.rule).Color(c.secondary).FontSize(scaled(11.5)).PadX(8).Height(24).Clicked() {
 		tree.setCollapsed(!tree.hasCollapsed)
 		ui.CurrentFrame().RequestRelayout()
 	}
 }
 
 func (p *detailPanel) fileControls(w *workspace) {
-	ui.Row().Height(34).Shrink(0).PadX(9).Gap(6).Items(ui.Center).Children(func() {
+	c := paintColors()
+	ui.Row().Height(32).Shrink(0).PadX(12).Gap(6).Items(ui.Center).Children(func() {
 		order, sortLabel := ascendingIcon, w.tr("按文件名降序排列")
 		if w.filesDescending {
 			order, sortLabel = descendingIcon, w.tr("按文件名升序排列")
 		}
-		if tool(sortLabel, order, true).Size(30, 26).Clicked() {
+		if tool(sortLabel, order, true).Size(28, 24).Radius(6).Background(c.codeBG).Border(1, c.rule).Clicked() {
 			w.filesDescending = !w.filesDescending
 			ui.CurrentFrame().RequestRelayout()
 		}
-		separator()
 		icon, label := treeIcon, w.tr("切换到列表视图")
 		if w.flatFiles {
 			icon, label = listIcon, w.tr("切换到树形视图")
 		}
-		if tool(label, icon, true).Size(30, 26).Background(paintColors().selectedBG).Color(paintColors().blue).Clicked() {
+		if tool(label, icon, true).Size(28, 24).Radius(6).Background(c.selectedBG).Border(1, c.blue.WithAlpha(0.3)).Color(c.blue).Clicked() {
 			w.flatFiles = !w.flatFiles
 			ui.CurrentFrame().RequestRelayout()
 		}
 		p.folderControl(w)
 		ui.Spacer()
-		if ui.Checkbox(&w.allFiles, w.tr("查看全部文件")).FontSize(scaled(12)).Tooltip(w.tr("显示所选提交中存在的全部文件")).Changed() {
+		if ui.Checkbox(&w.allFiles, w.tr("查看全部文件")).FontSize(scaled(11.5)).Tooltip(w.tr("显示所选提交中存在的全部文件")).Changed() {
 			p.search.key.id = ""
 			ui.CurrentFrame().RequestRelayout()
 		}

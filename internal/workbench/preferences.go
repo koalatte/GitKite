@@ -20,6 +20,7 @@ const (
 )
 
 type preferences struct {
+	Theme                         themeID
 	Light                         bool
 	Scale                         int
 	Spacing                       int
@@ -49,6 +50,14 @@ func loadPreferences(file string) preferences {
 			p = defaults
 		}
 	}
+	if !p.Theme.valid() {
+		if p.Light {
+			p.Theme = themePorcelain
+		} else {
+			p.Theme = themeFrosted
+		}
+	}
+	p.Light = p.Theme.isLight()
 	// Older versions saved all three false even when only the theme changed.
 	if p.ColumnDefaultsVersion == 0 {
 		if !p.ShowAuthor && !p.ShowDate && !p.ShowSHA {
@@ -107,6 +116,14 @@ func (w *workspace) newDiff() *diffView {
 }
 
 func (w *workspace) savePreferences(next preferences) {
+	if !next.Theme.valid() {
+		if next.Light {
+			next.Theme = themePorcelain
+		} else {
+			next.Theme = themeFrosted
+		}
+	}
+	next.Light = next.Theme.isLight()
 	old := w.prefs
 	if next == old {
 		return

@@ -25,7 +25,10 @@ func (w *workspace) tabName(tab *projectTab) string {
 func (w *workspace) titlebar() {
 	leading, trailing := ui.TitlebarInsets()
 	available := ui.PageBounds().Width - leading - trailing
-	ui.Row().Height(titleHeight).Shrink(0).PadLeft(leading + 8).PadRight(trailing + 6).Items(ui.Center).Gap(4).Background(paintColors().caption).Children(func() {
+	c := paintColors()
+	ui.Row().Height(titleHeight).Shrink(0).PadLeft(leading + 8).PadRight(trailing + 6).Items(ui.Center).Gap(4).Background(c.caption).Draw(func(d *ui.DrawContext) {
+		drawAmbientGlow(d, c)
+	}).Children(func() {
 		repo := ui.Button(w.tr("仓库菜单")).Ghost().Height(32).PadX(5).Gap(6).Items(ui.Center).Tooltip(w.tr("仓库菜单")).Children(func() {
 			ui.Row().Size(26, 26).Draw(logo)
 			if available >= 650 {
@@ -82,43 +85,47 @@ func (w *workspace) tabItems(m *ui.MenuItems) {
 
 func (w *workspace) tabButton(tab *projectTab, width float32) {
 	ui.KeyInt(tab.id)
+	c := paintColors()
 	active := w.projectTab == tab
-	box := ui.Column().Width(width).Height(titleHeight).Shrink(0)
-	fg, line := paintColors().secondary, paintColors().rule
+	box := ui.Row().Width(width).Height(30).Shrink(0).Radius(8).Items(ui.Center).PadRight(4)
+	fg := c.subtle
 	if active {
-		box.Background(paintColors().headerBG)
-		fg, line = paintColors().ink, paintColors().blue
+		box.Background(c.canvasBG).Border(1, c.rule)
+		fg = c.ink
 	}
 	box.Children(func() {
-		ui.Row().Height(titleHeight - 2).Items(ui.Center).PadRight(4).Children(func() {
-			name := w.tabName(tab)
-			button := ui.Button(w.tr("切换到 ") + name).Ghost().Height(34).Width(0).Grow(1).PadX(9).Gap(7).Items(ui.Center).Tooltip(tab.current.path).Children(func() {
-				icon := openIcon
-				if tab.current.path == "" {
-					icon = homeIcon
-				}
-				uiIcon(icon, 15, fg).Shrink(0)
-				ui.Text(name).FontSize(scaled(13)).Ellipsis().Color(fg)
-			})
-			if button.Clicked() {
-				ui.After(func() { w.activate(tab) })
+		name := w.tabName(tab)
+		button := ui.Button(w.tr("切换到 ") + name).Ghost().Radius(8).Height(28).Width(0).Grow(1).PadX(9).Gap(7).Items(ui.Center).Tooltip(tab.current.path).Children(func() {
+			if active && tab.current.path != "" {
+				dotColor := c.blue
+				ui.Row().Size(8, 8).Shrink(0).Draw(func(d *ui.DrawContext) {
+					d.Canvas.Rounded(d.Rect.Centered(6, 6), 3, dotColor)
+				})
+			} else if tab.current.path == "" {
+				uiIcon(homeIcon, 13, fg).Shrink(0)
 			}
-			ui.ContextMenu(button, func(m *ui.MenuItems) {
-				if tab.current.path != "" && m.Item(w.tr("复制仓库路径")).Icon(copyIcon).Clicked() {
-					w.copyText(tab.current.path)
-				}
-				if m.Item(w.tr("关闭标签页")).Icon(closeIcon).Clicked() {
-					ui.After(func() { w.closeTab(tab) })
-				}
-				if m.Item(w.tr("关闭其他标签页")).Disabled(len(w.tabs) == 1).Clicked() {
-					ui.After(func() { w.closeOtherTabs(tab) })
-				}
-			})
-			if tool(w.tr("关闭 ")+name, closeIcon, true).Size(24, 24).Clicked() {
-				ui.After(func() { w.closeTab(tab) })
+			t := ui.Text(name).FontSize(scaled(12.5)).Ellipsis().Color(fg)
+			if active {
+				t.Bold()
 			}
 		})
-		ui.Row().FillWidth().Height(2).Background(line)
+		if button.Clicked() {
+			ui.After(func() { w.activate(tab) })
+		}
+		ui.ContextMenu(button, func(m *ui.MenuItems) {
+			if tab.current.path != "" && m.Item(w.tr("复制仓库路径")).Icon(copyIcon).Clicked() {
+				w.copyText(tab.current.path)
+			}
+			if m.Item(w.tr("关闭标签页")).Icon(closeIcon).Clicked() {
+				ui.After(func() { w.closeTab(tab) })
+			}
+			if m.Item(w.tr("关闭其他标签页")).Disabled(len(w.tabs) == 1).Clicked() {
+				ui.After(func() { w.closeOtherTabs(tab) })
+			}
+		})
+		if tool(w.tr("关闭 ")+name, closeIcon, true).Size(20, 20).Color(c.subtle).Clicked() {
+			ui.After(func() { w.closeTab(tab) })
+		}
 	})
 }
 

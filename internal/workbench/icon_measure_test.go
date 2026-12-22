@@ -100,17 +100,22 @@ func TestIconOverheadMeasure(t *testing.T) {
 	})
 	iconCache.reset()
 	measure("bitmap cache @1.1x", func(ic gfx.Icon, size float32, col gfx.Color) gfx.Icon {
-		return iconCache.get(ic, size, col, 1.1, false)
+		return iconCache.get(ic, size, col, 1.1, themeFrosted)
 	})
 	n, bytes := iconCache.stats()
 	t.Logf("bitmap cache stats @1.1x: entries=%d bytes=%.1f KiB", n, float64(bytes)/1024)
-	// 切换主题或缩放应释放旧缓存
-	_ = iconCache.get(branchIcon, 16, lightColors.ink, 1.1, true)
+	// 切换主题（含同极性暗色/浅色切换）或缩放应释放旧缓存
+	_ = iconCache.get(branchIcon, 16, sculpturalColors.ink, 1.1, themeSculptural)
+	n1, _ := iconCache.stats()
+	if n1 != 1 {
+		t.Fatalf("same-polarity theme switch did not release old icon cache: entries=%d", n1)
+	}
+	_ = iconCache.get(branchIcon, 16, lightColors.ink, 1.1, themePorcelain)
 	n2, _ := iconCache.stats()
 	if n2 != 1 {
 		t.Fatalf("theme switch did not release old icon cache: entries=%d", n2)
 	}
-	_ = iconCache.get(branchIcon, 16, lightColors.ink, 2.0, true)
+	_ = iconCache.get(branchIcon, 16, lightColors.ink, 2.0, themePorcelain)
 	n3, _ := iconCache.stats()
 	if n3 != 1 {
 		t.Fatalf("scale switch did not release old icon cache: entries=%d", n3)

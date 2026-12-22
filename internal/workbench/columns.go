@@ -162,9 +162,11 @@ func (s *columnSettings) divider(slot int, label string, preferred *float32, val
 			}
 			progress = dc.Canvas.Animate(id, 0, target, gfx.DefaultMotion())
 		}
-		thickness := 1 + progress
-		line := c.subtle.WithAlpha(0.48).Mix(c.blue, progress)
-		dc.Canvas.Fill(dc.Rect.Centered(thickness, 20), line)
+		if progress <= 0.01 {
+			return
+		}
+		thickness := 1.5 * progress
+		dc.Canvas.Rounded(dc.Rect.Centered(thickness, 16), thickness/2, c.blue.WithAlpha(0.8*progress))
 	})
 	ui.ContextMenu(grip, menu)
 }
@@ -200,8 +202,11 @@ func (h *historyPage) header(w *workspace, c columnWidths, width float32) {
 		labels.author -= headerGap + headerButton
 	}
 	ui.Key("提交历史表头")
-	header := heading().PadLeft(historyLeft).PadRight(historyRight).Gap(0).
-		HitWith(ui.ID(), w.tr("提交历史表头"), gfx.HitOptions{Role: gfx.RoleColumnHeader})
+	header := ui.Row().Height(headerHeight).Shrink(0).Background(paintColors().canvasBG).Items(ui.Center).PadLeft(historyLeft).PadRight(historyRight).Gap(0).
+		HitWith(ui.ID(), w.tr("提交历史表头"), gfx.HitOptions{Role: gfx.RoleColumnHeader}).
+		Draw(func(dc *ui.DrawContext) {
+			dc.Canvas.Fill(gfx.Rect{X: dc.Rect.X, Y: dc.Rect.Bottom() - 1, Width: dc.Rect.Width, Height: 1}, paintColors().rule.WithAlpha(0.65))
+		})
 	header.Children(func() {
 		if c.refs > 0 {
 			ui.Text(w.tr("分支 / 标签")).Width(c.refs).Shrink(0).FontSize(scaled(12)).Color(paintColors().secondary).Ellipsis()

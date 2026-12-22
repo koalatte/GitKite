@@ -23,7 +23,7 @@ func color(lane int) gfx.Color {
 
 func selectedRingColor(accent gfx.Color) gfx.Color {
 	c := paintColors()
-	if c == &lightColors {
+	if c.light {
 		return accent.Mix(c.ink, 0.42)
 	}
 	return c.ink
@@ -41,11 +41,11 @@ func drawLaneBand(d *ui.DrawContext, accent gfx.Color, lane, count int, hasRef b
 	edge, body := band.CutRight(2)
 	end, rest := body.CutRight(26)
 	shadow, _ := rest.CutRight(12)
-	d.Canvas.Fill(body, accent.WithAlpha(0.085))
+	d.Canvas.Fill(body, accent.WithAlpha(0.055))
 	d.Canvas.FillGradient(shadow, 0, 90, []gfx.GradientStop{
 		gfx.Stop(0, gfx.Color{}), gfx.Stop(1, paintColors().bandShadow),
 	})
-	d.Canvas.Fill(end, accent.WithAlpha(0.045))
+	d.Canvas.Fill(end, accent.WithAlpha(0.03))
 	d.Canvas.Fill(edge, accent)
 }
 
@@ -122,7 +122,7 @@ func drawRow(d *ui.DrawContext, layout *graph.Layout, row graph.Row, first, coun
 		return
 	}
 	d.Canvas.Rounded(dot.Inset(gfx.All(2)), radius-2, initialBackground(accent))
-	d.Canvas.LabelCenter(authorInitial(author), dot, gfx.TextStyle{Size: 11, Weight: 700, Color: darkColors.caption})
+	d.Canvas.LabelCenter(authorInitial(author), dot, gfx.TextStyle{Size: 11, Weight: 700, Color: paintColors().initialInk})
 }
 
 func authorInitial(name string) string {
@@ -143,6 +143,6 @@ func authorIcon(name string, photo gfx.Bitmap, accent gfx.Color) {
 		return
 	}
 	ui.Row().Size(30, 30).Shrink(0).Radius(15).Center().Background(initialBackground(accent)).Children(func() {
-		ui.Text(authorInitial(name)).FontSize(scaled(14)).Bold().Color(darkColors.caption)
+		ui.Text(authorInitial(name)).FontSize(scaled(14)).Bold().Color(paintColors().initialInk)
 	})
 }

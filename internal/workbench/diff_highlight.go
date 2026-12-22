@@ -14,24 +14,10 @@ type syntaxPalette struct {
 }
 
 func syntaxColors(c *colors) syntaxPalette {
-	if c == &lightColors {
-		return syntaxPalette{
-			keyword: gfx.RGB24(0x0550ae), // 深蓝关键字
-			str:     gfx.RGB24(0x9a4d00), // 暖褐橙字符串
-			comment: gfx.RGB24(0x6e7781), // 柔灰注释
-			number:  gfx.RGB24(0x0a6c5a), // 青绿数字
-			typ:     gfx.RGB24(0x6f42c1), // 紫罗兰类型
-			prefix:  gfx.RGB24(0x57606a),
-		}
+	if c == nil {
+		return frostedColors.syntax
 	}
-	return syntaxPalette{
-		keyword: gfx.RGB24(0x6cb6ff), // VS Code 风亮蓝关键字
-		str:     gfx.RGB24(0xeda877), // 柔和暖橙字符串
-		comment: gfx.RGB24(0x7d8a9c), // 柔灰注释
-		number:  gfx.RGB24(0x79d5b2), // 柔和青绿数字
-		typ:     gfx.RGB24(0xc3a6ff), // 柔和淡紫类型
-		prefix:  gfx.RGB24(0x8b98ab),
-	}
+	return c.syntax
 }
 
 type syntaxKind uint8

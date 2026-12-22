@@ -202,13 +202,42 @@ func (m *miniStrip) include(d *diffView, line *patchLine) {
 	}
 }
 
+func minimapSliderColor(light, hovered, dragging bool) gfx.Color {
+	if light {
+		alpha := float32(0.14)
+		if dragging {
+			alpha = 0.28
+		} else if hovered {
+			alpha = 0.21
+		}
+		return gfx.RGB24(0x646464).WithAlpha(alpha)
+	}
+	alpha := float32(0.20)
+	if dragging {
+		alpha = 0.36
+	} else if hovered {
+		alpha = 0.28
+	}
+	return gfx.RGB24(0x797979).WithAlpha(alpha)
+}
+
+func minimapCursorColor(light bool) gfx.Color {
+	if light {
+		return gfx.RGB24(0x007acc)
+	}
+	return gfx.RGB24(0x3794ff)
+}
+
 func (d *diffView) minimap(w *workspace, rows int, width float32) {
 	key := d.key
 	m := &d.mini
 	m.prepare()
 	m.d, m.rows = d, rows
 	ui.Key("差异缩略图")
-	ui.Control(w.tr("差异缩略图"), &m.handlers).Width(width).Shrink(0).FillHeight().MaxHeight(float32(rows) * 10).Background(paintColors().panelBG).Draw(func(dc *ui.DrawContext) {
+	dragging := m.dragging
+	ctrl := ui.Control(w.tr("差异缩略图"), &m.handlers).Width(width).Shrink(0).FillHeight().MaxHeight(float32(rows) * 10).Background(paintColors().panelBG)
+	id := ctrl.N().ID
+	ctrl.Draw(func(dc *ui.DrawContext) {
 		r := dc.Rect
 		m.rect = r
 		if r.Height < 1 || key != d.key {
@@ -246,18 +275,15 @@ func (d *diffView) minimap(w *workspace, rows int, width float32) {
 		first, last := d.visibleRange()
 		unit := body.Height / float32(rows)
 		if last >= first {
-			height := min(body.Height, max(6, float32(last-first+1)*unit))
+			height := min(body.Height, max(10, float32(last-first+1)*unit))
 			top := min(body.Bottom()-height, body.Y+float32(first)*unit)
 			viewport := gfx.Rect{X: body.X, Y: top, Width: body.Width, Height: height}
-			dc.Canvas.Fill(viewport, c.blue.WithAlpha(0.12))
-			upper, _ := viewport.CutTop(1)
-			lower, _ := viewport.CutBottom(1)
-			dc.Canvas.Fill(upper, c.blue.WithAlpha(0.65))
-			dc.Canvas.Fill(lower, c.blue.WithAlpha(0.65))
+			hovered := dc.Canvas.Hovered() == id
+			dc.Canvas.Fill(viewport, minimapSliderColor(c.light, hovered, dragging))
 		}
 		if d.activeLine >= 0 && d.activeLine < rows {
 			y := body.Y + float32(d.activeLine)*unit
-			dc.Canvas.Fill(gfx.Rect{X: body.X, Y: min(y, body.Bottom()-2), Width: body.Width, Height: 2}, c.blue)
+			dc.Canvas.Fill(gfx.Rect{X: body.X, Y: min(y, body.Bottom()-2), Width: body.Width, Height: 2}, minimapCursorColor(c.light))
 		}
 	})
 }

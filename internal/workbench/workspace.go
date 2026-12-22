@@ -477,7 +477,7 @@ func appColor(c gfx.Color) app.Color {
 }
 
 func (w *workspace) appearance() app.Appearance {
-	if w.prefs.Light {
+	if w.prefs.colors().light {
 		return app.AppearanceLight
 	}
 	return app.AppearanceDark

@@ -445,16 +445,19 @@ func (d *diffView) codePane(w *workspace, view *textview.View, side diffSide, la
 			writeClipboard(text)
 		}
 	}
-	hatchColor := c.rule.WithAlpha(0.50)
-	if c == &lightColors {
-		hatchColor = c.rule.WithAlpha(0.75)
-	}
+	hatchColor := c.hatch
 	pane := ui.Row().Width(0).Grow(1).FillHeight().Clip()
-	if side == diffLeft || side == diffRight {
-		pane.Draw(func(dc *ui.DrawContext) {
+	pane.Draw(func(dc *ui.DrawContext) {
+		if side == diffLeft || side == diffRight {
 			drawPlaceholderHatches(dc.Canvas, dc.Rect, &d.hatch, src, first, last, hatchColor, c.panelBG.Mix(c.canvasBG, 0.25))
-		})
-	}
+		}
+		if activeLine >= first && activeLine <= last {
+			ay := dc.Rect.Y + float32(activeLine)*diffRowHeight
+			edge := c.blue.WithAlpha(0.45)
+			dc.Canvas.Fill(gfx.Rect{X: dc.Rect.X, Y: ay, Width: dc.Rect.Width, Height: 1}, edge)
+			dc.Canvas.Fill(gfx.Rect{X: dc.Rect.X, Y: ay + diffRowHeight - 1, Width: dc.Rect.Width, Height: 1}, edge)
+		}
+	})
 	pane.Children(func() {
 		ui.Column().Width(contentWidth).MarginLeft(-scrollX).FillHeight().Children(func() {
 			view.Declare(textview.Spec{
@@ -576,9 +579,9 @@ func lineTint(line *patchLine, snapshot bool, c *colors) gfx.Color {
 	}
 	switch {
 	case line.old == 0 && line.new != 0:
-		return c.mint.WithAlpha(0.12)
+		return c.diffAddBG
 	case line.new == 0 && line.old != 0:
-		return c.red.WithAlpha(0.12)
+		return c.diffDelBG
 	}
 	return gfx.Color{}
 }
@@ -686,11 +689,19 @@ func (d *diffView) gutterColumn(w *workspace, g *diffGutter, first, last int, si
 				line = &d.source[lineIdx]
 			}
 			active := i == activeLine
+			isAdded := !snapshot && line != nil && line.old == 0 && line.new != 0
+			isRemoved := !snapshot && line != nil && line.new == 0 && line.old != 0
 			if bg := diffRowBackground(line, snapshot, active, c); bg.Alpha > 0 {
 				dc.Canvas.Fill(rowRect, bg)
 			}
-			isAdded := !snapshot && line != nil && line.old == 0 && line.new != 0
-			isRemoved := !snapshot && line != nil && line.new == 0 && line.old != 0
+			// 行号区使用更鲜明的语义色底块，与逐行追溯列形成柔和层次
+			numAreaX := rowRect.X + diffGutterPadL + blameW
+			numAreaW := max(0, rowRect.Right()-numAreaX)
+			if isAdded {
+				dc.Canvas.Fill(gfx.Rect{X: numAreaX, Y: y, Width: numAreaW, Height: diffRowHeight}, c.mint.WithAlpha(0.14))
+			} else if isRemoved {
+				dc.Canvas.Fill(gfx.Rect{X: numAreaX, Y: y, Width: numAreaW, Height: diffRowHeight}, c.red.WithAlpha(0.14))
+			}
 			if active || isAdded || isRemoved {
 				barColor, barWidth := c.blue, float32(3)
 				if !active {
@@ -702,6 +713,11 @@ func (d *diffView) gutterColumn(w *workspace, g *diffGutter, first, last int, si
 					}
 				}
 				dc.Canvas.Fill(gfx.Rect{X: rowRect.X, Y: rowRect.Y, Width: barWidth, Height: diffRowHeight}, barColor)
+			}
+			if active {
+				edge := c.blue.WithAlpha(0.45)
+				dc.Canvas.Fill(gfx.Rect{X: rowRect.X, Y: y, Width: rowRect.Width, Height: 1}, edge)
+				dc.Canvas.Fill(gfx.Rect{X: rowRect.X, Y: y + diffRowHeight - 1, Width: rowRect.Width, Height: 1}, edge)
 			}
 			if !snapshot && line == nil {
 				continue
@@ -740,10 +756,16 @@ func (d *diffView) gutterColumn(w *workspace, g *diffGutter, first, last int, si
 				}
 				x += blameW
 			}
+			rowNumStyle := numStyle
+			if isAdded {
+				rowNumStyle.Color = c.mint
+			} else if isRemoved {
+				rowNumStyle.Color = c.red
+			}
 			textY := y + (diffRowHeight-(scaled(11)+5))/2
 			if unified || oldNum > 0 {
 				if oldNum > 0 {
-					dc.Canvas.LabelAligned(lineNumber(oldNum), gfx.Rect{X: x, Y: textY, Width: numberWidth, Height: scaled(11) + 5}, numStyle, gfx.AlignEnd)
+					dc.Canvas.LabelAligned(lineNumber(oldNum), gfx.Rect{X: x, Y: textY, Width: numberWidth, Height: scaled(11) + 5}, rowNumStyle, gfx.AlignEnd)
 				}
 				x += numberWidth
 			}
@@ -752,7 +774,7 @@ func (d *diffView) gutterColumn(w *workspace, g *diffGutter, first, last int, si
 			}
 			if unified || newNum > 0 {
 				if newNum > 0 {
-					dc.Canvas.LabelAligned(lineNumber(newNum), gfx.Rect{X: x, Y: textY, Width: numberWidth, Height: scaled(11) + 5}, numStyle, gfx.AlignEnd)
+					dc.Canvas.LabelAligned(lineNumber(newNum), gfx.Rect{X: x, Y: textY, Width: numberWidth, Height: scaled(11) + 5}, rowNumStyle, gfx.AlignEnd)
 				}
 			}
 		}

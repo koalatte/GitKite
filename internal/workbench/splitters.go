@@ -97,9 +97,12 @@ func (s *sideSplit) divider(label string, current, span, before, after float32, 
 			}
 			progress = dc.Canvas.Animate(id, 0, target, gfx.DefaultMotion())
 		}
-		thickness := 1 + 2*progress
-		line := c.rule.Mix(c.blue, progress)
-		dc.Canvas.Fill(dc.Rect.Centered(thickness, dc.Rect.Height), line)
+		if progress <= 0.01 {
+			return
+		}
+		thickness := 2 * progress
+		bar := dc.Rect.Centered(thickness, max(24, dc.Rect.Height-20))
+		dc.Canvas.Rounded(bar, thickness/2, c.blue.WithAlpha(0.75*progress))
 	})
 }
 

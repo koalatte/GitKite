@@ -353,8 +353,13 @@ func TestQuickBarCentered(t *testing.T) {
 	for i := range w.quick.items {
 		w.quick.items[i].Visible = true
 	}
-	check(540, "后退", "打开仓库")
-	check(880, "后退", "打开仓库")
+	check(540, "后退", "复制编号")
+	check(880, "后退", "复制编号")
+	w.commit.state = &history.Worktree{Count: 33}
+	check(1440, "后退", "复制编号")
+	waitLabel(t, s, "提交")
+	waitLabel(t, s, "33")
+	w.commit.state = nil
 	w.quick.items = []quickItem{{"刷新", true}, {"Pull", false}, {"Push", true}}
 	check(1120, "刷新", "推送")
 }

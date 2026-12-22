@@ -128,28 +128,63 @@ func (p *commitPanel) update(w *workspace, h *historyPage) {
 	}
 }
 
+func drawDashedBorder(dc *ui.DrawContext, r gfx.Rect, color gfx.Color) {
+	const dash, gap = float32(4), float32(3)
+	step := dash + gap
+	for x := r.X + 4; x < r.Right()-4; x += step {
+		w := min(dash, r.Right()-4-x)
+		dc.Canvas.Fill(gfx.Rect{X: x, Y: r.Y, Width: w, Height: 1}, color)
+		dc.Canvas.Fill(gfx.Rect{X: x, Y: r.Bottom() - 1, Width: w, Height: 1}, color)
+	}
+	for y := r.Y + 4; y < r.Bottom()-4; y += step {
+		h := min(dash, r.Bottom()-4-y)
+		dc.Canvas.Fill(gfx.Rect{X: r.X, Y: y, Width: 1, Height: h}, color)
+		dc.Canvas.Fill(gfx.Rect{X: r.Right() - 1, Y: y, Width: 1, Height: h}, color)
+	}
+}
+
 func (p *commitPanel) pendingRow(w *workspace, h *historyPage, c columnWidths) {
 	if p.state == nil || p.state.Count == 0 && !p.active {
 		return
 	}
-	row := ui.Button(w.tr("待提交")).Ghost().FillWidth().Height(w.prefs.rowHeight()).Shrink(0).PadLeft(historyLeft).PadRight(11).Radius(0).Gap(8).Items(ui.Center).Background(paintColors().panelBG)
+	colors := paintColors()
+	bg := colors.blue.WithAlpha(0.08)
+	borderColor := colors.blue.WithAlpha(0.45)
 	if p.active {
-		row.Background(paintColors().selectedBG)
+		bg = colors.selectedBG
+		borderColor = colors.blue.WithAlpha(0.75)
 	}
-	row.Children(func() {
-		if c.refs > 0 {
-			ui.Text(w.tr("工作区")).Width(c.refs).Color(paintColors().mint).FontSize(scaled(12))
+	ui.Row().FillWidth().Shrink(0).PadX(8).PadY(4).Children(func() {
+		row := ui.Button(w.tr("待提交")).Ghost().FillWidth().Height(max(32, w.prefs.rowHeight()+2)).Shrink(0).
+			PadLeft(max(2, historyLeft-8)).PadRight(10).Radius(8).Gap(8).Items(ui.Center).
+			Background(bg).Draw(func(dc *ui.DrawContext) {
+			drawDashedBorder(dc, dc.Rect, borderColor)
+		})
+		row.Children(func() {
+			if c.refs > 0 {
+				ui.Text(w.tr("工作区")).Width(c.refs).Color(colors.blue).Bold().FontSize(scaled(12))
+			}
+			if c.graph > 0 {
+				ui.Row().Width(c.graph).Height(22).PadLeft(firstLaneX - 9).Items(ui.Center).Children(func() {
+					ui.Row().Size(16, 16).Draw(func(dc *ui.DrawContext) {
+						center := dc.Rect.Centered(12, 12)
+						dc.Canvas.Rounded(center, 6, colors.blue.WithAlpha(0.28))
+						dc.Canvas.Rounded(center.Inset(gfx.All(2)), 4, colors.canvasBG)
+						dc.Canvas.Fill(gfx.Rect{X: center.X + 5, Y: center.Y - 1, Width: 2, Height: 3}, colors.canvasBG)
+						dc.Canvas.Fill(gfx.Rect{X: center.X + 5, Y: center.Bottom() - 2, Width: 2, Height: 3}, colors.canvasBG)
+						dc.Canvas.Fill(gfx.Rect{X: center.X - 1, Y: center.Y + 5, Width: 3, Height: 2}, colors.canvasBG)
+						dc.Canvas.Fill(gfx.Rect{X: center.Right() - 2, Y: center.Y + 5, Width: 3, Height: 2}, colors.canvasBG)
+					})
+				})
+			}
+			ui.Text(fmt.Sprintf(w.tr("待提交 · %d 个文件"), p.state.Count)).FontSize(scaled(12.5)).Color(colors.blue).Ellipsis()
+			ui.Spacer()
+			ui.Text(w.tr("进入提交 →")).FontSize(scaled(11)).Mono().Color(colors.blue).Shrink(0)
+		})
+		if row.Clicked() {
+			h.openCommit(w)
 		}
-		if c.graph > 0 {
-			ui.Row().Width(c.graph).PadLeft(firstLaneX - 9).Children(func() { uiIcon(commitIcon, 18, paintColors().mint) })
-		}
-		ui.Text(fmt.Sprintf(w.tr("待提交 · %d 个文件"), p.state.Count)).FontSize(scaled(13)).Color(paintColors().secondary).Ellipsis()
-		ui.Spacer()
-		uiIcon(nextIcon, 14, paintColors().subtle)
 	})
-	if row.Clicked() {
-		h.openCommit(w)
-	}
 }
 
 func (p *commitPanel) start(w *workspace, edit history.WorktreeEdit) {
@@ -267,23 +302,28 @@ func (p *commitPanel) group(w *workspace, h *historyPage, state *history.Worktre
 			if h.diff.key.id != "" && h.diff.key.work == state && h.diff.key.staged == staged && h.diff.key.file.Path == file.Path {
 				row.Element.Background(paintColors().selectedBG)
 			}
-			status := fileIcons[changeStatus(file)]
+			badgeKey := changeStatus(file)
+			status := fileIcons[badgeKey]
 			if file.Status == "?" {
+				badgeKey = "A"
 				status = changeIcon{"未跟踪", plusIcon, func() gfx.Color { return paintColors().mint }}
 			}
 			if file.Status == "U" {
+				badgeKey = "U"
 				status = changeIcon{"冲突", documentIcon, func() gfx.Color { return paintColors().red }}
 			}
 			path := file.Path
 			if file.OldPath != "" {
 				path = file.OldPath + " → " + path
 			}
-			button := ui.Button(title + " " + file.Path).Ghost().Width(0).Grow(1).Pad(0).Height(26).Gap(6).Tooltip(w.tr(status.label) + " · " + path)
+			button := ui.Button(title + " " + file.Path).Ghost().Radius(7).Width(0).Grow(1).PadX(4).Height(26).Gap(7).Tooltip(w.tr(status.label) + " · " + path)
 			button.Children(func() {
-				uiIcon(status.icon, 14, status.color()).Shrink(0)
+				drawStatusBadge(badgeKey, status.color())
 				ui.Text(path).Width(0).Grow(1).Ellipsis().FontSize(scaled(13)).Color(paintColors().ink)
 				if file.Status == "?" || file.Status == "U" {
-					ui.Text(w.tr(status.label)).FontSize(scaled(11)).Color(status.color())
+					ui.Row().Height(18).PadX(5).Radius(5).Center().Background(status.color().WithAlpha(0.14)).Shrink(0).Children(func() {
+						ui.Text(w.tr(status.label)).FontSize(scaled(10.5)).Color(status.color())
+					})
 				}
 			})
 			if button.Clicked() {

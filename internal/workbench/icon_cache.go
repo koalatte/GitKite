@@ -34,7 +34,7 @@ type iconBitmapEntry struct {
 type iconBitmapCache struct {
 	mu       sync.Mutex
 	scalePct int
-	light    bool
+	theme    themeID
 	bytes    int
 	entries  map[iconBitmapKey]*iconBitmapEntry
 }
@@ -59,7 +59,7 @@ func (c *iconBitmapCache) stats() (entries, bytes int) {
 	return len(c.entries), c.bytes
 }
 
-func (c *iconBitmapCache) get(icon gfx.Icon, size float32, color gfx.Color, scale float32, light bool) gfx.Icon {
+func (c *iconBitmapCache) get(icon gfx.Icon, size float32, color gfx.Color, scale float32, theme themeID) gfx.Icon {
 	if icon.Bitmap != nil || len(icon.Layers) > 0 || len(icon.Commands) == 0 || icon.ViewBox <= 0 || icon.ViewHeight > 0 || size <= 0 {
 		return icon
 	}
@@ -86,10 +86,10 @@ func (c *iconBitmapCache) get(icon gfx.Icon, size float32, color gfx.Color, scal
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.scalePct != scalePct || c.light != light {
+	if c.scalePct != scalePct || c.theme != theme {
 		c.clearLocked()
 		c.scalePct = scalePct
-		c.light = light
+		c.theme = theme
 	}
 	if entry, ok := c.entries[key]; ok {
 		return entry.icon
@@ -118,7 +118,7 @@ func currentIconScale() float32 {
 }
 
 func cachedIcon(icon gfx.Icon, size float32, color gfx.Color) gfx.Icon {
-	return iconCache.get(icon, size, color, currentIconScale(), paintColors() == &lightColors)
+	return iconCache.get(icon, size, color, currentIconScale(), paintColors().id)
 }
 
 func uiIcon(icon gfx.Icon, size float32, color gfx.Color) ui.Box {

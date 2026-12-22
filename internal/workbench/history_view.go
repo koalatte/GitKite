@@ -249,16 +249,21 @@ func (h *historyPage) view(w *workspace) {
 		h.moveInTrail(w, 1)
 	}
 	h.toolbar(w, width)
-	ui.Divider()
 	stacked := width < 840
-	ui.Row().Height(0).Grow(1).Children(func() {
+	framePad := float32(6)
+	if stacked {
+		framePad = 0
+	}
+	bodyWidth := max(0, width-2*framePad)
+	c := paintColors()
+	ui.Row().Height(0).Grow(1).PadX(framePad).Background(c.caption).Children(func() {
 		if w.nav.visible(width) {
 			// Viva requires a non-empty interval to clamp the nested splitter.
 			remaining := float32(minHistoryWidth + 1)
 			if !stacked && !w.hideDetail {
 				remaining += handleWidth + minDetailWidth
 			}
-			side := min(w.leftSplit.Pos, width-handleWidth-remaining)
+			side := min(w.leftSplit.Pos, bodyWidth-handleWidth-remaining)
 			sideKey := struct {
 				tabID, act          int
 				seq                 uint64
@@ -268,7 +273,7 @@ func (h *historyPage) view(w *workspace) {
 				selected, branch    string
 				detached, pick      string
 				flat, writing, en   bool
-				light               bool
+				theme               themeID
 				scale, spacing      int
 				stashErr, refsErr   bool
 				switching, hasStash bool
@@ -287,7 +292,7 @@ func (h *historyPage) view(w *workspace) {
 				selected: w.navSelectedKey(h), branch: w.nav.data.checkout.Branch,
 				detached: w.nav.data.checkout.DetachedID, pick: w.nav.data.pick,
 				flat: w.nav.flatRemotes, writing: w.writing, en: w.english,
-				light: w.prefs.Light, scale: w.prefs.Scale, spacing: w.prefs.Spacing,
+				theme: w.prefs.themeID(), scale: w.prefs.Scale, spacing: w.prefs.Spacing,
 				stashErr: w.nav.data.stashErr != nil, refsErr: w.nav.data.refsErr != nil,
 				switching: h.action.background && h.action.draft.Kind == "Switch",
 				hasStash:  h.comparison != nil && h.comparison.stash,
@@ -304,15 +309,16 @@ func (h *historyPage) view(w *workspace) {
 				sideKey.cmpTarget, sideKey.cmpName = h.comparison.target, h.comparison.name
 			}
 			ui.MemoOn(sideKey, func() {
-				ui.Column().Width(side).FillHeight().Shrink(0).Background(paintColors().panelBG).Children(func() { w.sidebar(h, side) })
+				sideCard := ui.Column().Width(side).FillHeight().Shrink(0).Radius(12).Clip().Background(paintColors().panelBG).Border(1, paintColors().rule)
+				sideCard.Children(func() { w.sidebar(h, side-2) })
 			})
-			w.leftSplit.divider(w.tr("调整左栏宽度"), side, width-handleWidth, minSidebarWidth, remaining,
+			w.leftSplit.divider(w.tr("调整左栏宽度"), side, bodyWidth-handleWidth, minSidebarWidth, remaining,
 				func(x float32) bool { return x <= minSidebarWidth },
 				func() { w.nav.setVisible(bounds.Width, false) })
-			width -= side + handleWidth
+			bodyWidth -= side + handleWidth
 		}
 		ui.Part("history")
-		ui.Column().Width(0).Grow(1).FillHeight().Children(func() { h.content(w, width, stacked) })
+		ui.Column().Width(0).Grow(1).FillHeight().Children(func() { h.content(w, bodyWidth, stacked) })
 	})
 	h.statusbar(w)
 	h.action.view(w, h)
@@ -332,7 +338,13 @@ func (h *historyPage) content(w *workspace, width float32, stacked bool) {
 		listWidth = max(minHistoryWidth, min(span-minDetailWidth, w.rightSplit.Ratio*span))
 	}
 	split().Grow(1).Children(func() {
-		list := ui.Column().Background(paintColors().canvasBG)
+		c := paintColors()
+		list := ui.Column().Background(c.canvasBG)
+		innerListWidth := listWidth
+		if !stacked {
+			list.Radius(12).Clip().Border(1, c.rule)
+			innerListWidth = max(0, listWidth-2)
+		}
 		if w.hideDetail {
 			list.Basis(0).Grow(1)
 		} else if !stacked {
@@ -349,11 +361,11 @@ func (h *historyPage) content(w *workspace, width float32, stacked bool) {
 				w.wheel.stop()
 			}
 			if diffID != "" {
-				h.diffContent(w, listWidth)
+				h.diffContent(w, innerListWidth)
 			} else if len(h.commits) == 0 {
 				ui.Column().Grow(1).Center().Children(func() { ui.Text(w.tr("仓库还没有提交")).Muted() })
 			} else {
-				h.historyList(w, listWidth)
+				h.historyList(w, innerListWidth)
 			}
 		})
 		if h.comparison != nil && h.comparison.selection != h.selected().ID {
@@ -392,7 +404,11 @@ func (h *historyPage) content(w *workspace, width float32, stacked bool) {
 					}
 				})
 		}
-		ui.Column().Basis(0).Grow(1).Background(paintColors().panelBG).Children(func() {
+		detailBox := ui.Column().Basis(0).Grow(1).Background(c.panelBG)
+		if !stacked {
+			detailBox.Radius(12).Clip().Border(1, c.rule)
+		}
+		detailBox.Children(func() {
 			if w.commit.active {
 				w.commit.view(w, h, stacked)
 				return
@@ -589,10 +605,11 @@ func (h *historyPage) historyRows(w *workspace, columns columnWidths, width floa
 		})
 	}
 	if state.Offset >= rowHeight {
+		c := paintColors()
 		button := ui.Button(w.tr("回到顶部")).Absolute().Self(ui.Center).Top(8).
 			Icon(backToTopIcon).Height(28).PadX(12).Gap(5).FontSize(scaled(13)).Radius(14).
-			Background(gfx.RGB24(0x0969c7)).Color(gfx.RGB24(0xffffff)).Shadow(gfx.ShadowSM).
-			Hover(ui.Look{}.Background(gfx.RGB24(0x1379dc))).Pressed(ui.Look{}.Background(gfx.RGB24(0x0858a6)))
+			Background(c.primaryBG).Color(c.primaryFG).Shadow(gfx.ShadowSM).
+			Hover(ui.Look{}.Background(c.primaryHover)).Pressed(ui.Look{}.Background(c.primaryBG))
 		if button.Clicked() {
 			h.paging.stopJump()
 			h.search.awaitFirst = false
@@ -688,12 +705,21 @@ func parseBadge(refs string) referenceBadge {
 }
 
 func (b referenceBadge) view(refs string, accent gfx.Color, width float32) {
-	foreground := accent.Mix(paintColors().ink, 0.8)
-	iconColor := accent.Mix(paintColors().ink, 0.5)
-	if b.head {
-		iconColor = paintColors().mint
+	c := paintColors()
+	foreground := accent.Mix(c.ink, 0.82)
+	iconColor := accent.Mix(c.ink, 0.45)
+	bg := accent.WithAlpha(0.16)
+	if c.light {
+		bg = accent.WithAlpha(0.11)
 	}
-	ui.Row().Width(width).Height(22).Shrink(0).PadX(6).Gap(4).Radius(3).Background(accent.WithAlpha(0.2)).Items(ui.Center).Children(func() {
+	border := accent.WithAlpha(0.36)
+	if b.head {
+		bg = c.blue
+		foreground = gfx.RGB24(0xffffff)
+		iconColor = gfx.RGB24(0xffffff)
+		border = c.blue
+	}
+	ui.Row().Width(width).Height(22).Shrink(0).PadX(6).Gap(4).Radius(6).Background(bg).Border(1, border).Items(ui.Center).Children(func() {
 		uiIcon(b.symbol, 12, iconColor).Shrink(0)
 		ui.Text(b.name).Width(0).Grow(1).FontSize(scaled(12)).Color(foreground).Ellipsis().OverflowTooltip(refs)
 		if b.grouped {
@@ -713,11 +739,11 @@ func (w *workspace) navSelectedKey(h *historyPage) string {
 }
 
 func (h *historyPage) statusbar(w *workspace) {
-	ui.Divider()
 	statusKey := struct {
 		progress, path, pick string
 		wide, inDiff         bool
-		english, light       bool
+		english              bool
+		theme                themeID
 		scale                int
 		more, paused, hasErr bool
 		loading, nearEnd     bool
@@ -731,7 +757,7 @@ func (h *historyPage) statusbar(w *workspace) {
 		progress: h.paging.progress(w, len(h.commits)),
 		path:     w.current.path, pick: w.nav.data.pick,
 		wide: h.bounds.Width >= 780, inDiff: h.diff.key.id != "",
-		english: w.english, light: w.prefs.Light, scale: w.prefs.Scale,
+		english: w.english, theme: w.prefs.themeID(), scale: w.prefs.Scale,
 		more: h.paging.more, paused: h.paging.paused, hasErr: h.paging.err != nil,
 		loading: h.paging.job != nil, nearEnd: h.paging.nearEnd,
 		scanning: h.search.scanning, searchOpen: h.search.open,
@@ -740,7 +766,7 @@ func (h *historyPage) statusbar(w *workspace) {
 		first: h.first, visibleLanes: h.count, lanes: h.lanes,
 	}
 	ui.MemoOn(statusKey, func() {
-		ui.Row().Height(28).Shrink(0).PadX(12).Items(ui.Center).Gap(7).Background(paintColors().headerBG).Children(func() {
+		ui.Row().Height(28).Shrink(0).PadX(12).Items(ui.Center).Gap(7).Background(paintColors().caption).Children(func() {
 			if w.nav.data.pick != "" {
 				h.pickControls(w)
 				return

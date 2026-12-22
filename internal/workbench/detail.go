@@ -117,18 +117,24 @@ func (p *detailPanel) view(w *workspace, h *historyPage, stacked bool) {
 			ui.Text(from + " → " + shortID(id)).Mono().FontSize(scaled(12)).Muted()
 		})
 	} else {
+		cColors := paintColors()
 		if !stacked {
-			heading().Children(func() {
-				ui.Text(w.tr("提交详情")).Bold().FontSize(scaled(13)).Color(paintColors().secondary)
+			ui.Row().Height(30).Shrink(0).Items(ui.Center).PadLeft(14).PadRight(10).PadTop(6).Gap(6).Children(func() {
+				ui.Text(w.tr("提交详情")).FontSize(scaled(11)).Color(cColors.subtle)
 				ui.Spacer()
-				ui.Text(c.ID[:min(len(c.ID), 8)]).Mono().FontSize(scaled(12)).Color(paintColors().blue)
-				if tool(w.tr("复制提交 ID"), copyIcon, true).Height(25).Clicked() {
+				short := c.ID[:min(len(c.ID), 8)]
+				if ui.Button(short).Ghost().Height(22).PadX(8).Radius(6).Background(cColors.codeBG).Border(1, cColors.rule).Tooltip(w.tr("复制提交 ID")).Children(func() {
+					ui.Text(short).Mono().FontSize(scaled(11)).Color(cColors.secondary)
+				}).Clicked() {
+					w.copyText(c.ID)
+				}
+				if tool(w.tr("复制提交 ID"), copyIcon, true).Size(22, 22).Clicked() {
 					w.copyText(c.ID)
 				}
 			})
 		}
 		if stacked {
-			heading().Children(func() {
+			ui.Row().Height(headerHeight).Shrink(0).Items(ui.Center).PadX(12).Gap(8).Children(func() {
 				label, arrow := w.tr("展开提交详情"), nextIcon
 				if p.showMetadata {
 					label, arrow = w.tr("收起提交详情"), downIcon
@@ -137,7 +143,10 @@ func (p *detailPanel) view(w *workspace, h *historyPage, stacked bool) {
 					p.showMetadata = !p.showMetadata
 				}
 				ui.Text(c.Subject).Width(0).Grow(1).Bold().FontSize(scaled(13)).Ellipsis()
-				ui.Text(c.ID[:min(len(c.ID), 8)]).Mono().FontSize(scaled(12)).Color(paintColors().blue)
+				short := c.ID[:min(len(c.ID), 8)]
+				ui.Row().Height(22).PadX(7).Radius(6).Background(cColors.codeBG).Border(1, cColors.rule).Center().Children(func() {
+					ui.Text(short).Mono().FontSize(scaled(11)).Color(cColors.secondary)
+				})
 				if tool(w.tr("复制提交 ID"), copyIcon, true).Height(24).Clicked() {
 					w.copyText(c.ID)
 				}
@@ -155,6 +164,9 @@ func (p *detailPanel) view(w *workspace, h *historyPage, stacked bool) {
 				p.scroll.track(meta, w.activation)
 				meta.Children(func() { p.metadata(c, h, w) })
 				split.divider(meta, w.tr("调整提交详情与文件高度"), minMetadataHeight, p.fileAreaHeight())
+				if stacked && split.manual {
+					meta.Shrink(1)
+				}
 				ui.Column().Basis(0).Grow(1).MinHeight(p.fileAreaHeight()).Children(func() { p.changes(w, h) })
 			})
 			return
@@ -187,40 +199,71 @@ func (p *detailPanel) changes(w *workspace, h *historyPage) {
 }
 
 func (p *detailPanel) metadata(c history.Commit, h *historyPage, w *workspace) {
-	ui.Column().FillWidth().Pad(14).Gap(9).Children(func() {
-		ui.Wrap(c.Subject).Bold().FontSize(scaled(15)).LineHeight(22).Color(paintColors().ink)
+	colors := paintColors()
+	accent := colors.blue
+	if index, ok := h.positions[c.ID]; ok {
+		accent = color(h.rows[index].Lane)
+	}
+	ui.Column().FillWidth().PadLeft(14).PadRight(14).PadTop(6).PadBottom(12).Gap(10).Children(func() {
+		ui.Wrap(c.Subject).Bold().FontSize(scaled(15)).LineHeight(22).Color(colors.ink)
 		if p.data.Body != "" {
 			p.description(w)
 		}
 		if c.Refs != "" {
-			ui.Text(c.Refs).Ellipsis().Color(paintColors().blue).FontSize(scaled(12))
+			ui.Flow().FillWidth().Gap(6).LineGap(5).Items(ui.Center).Children(func() {
+				for _, raw := range strings.Split(c.Refs, ", ") {
+					name := strings.TrimSpace(raw)
+					if name == "" {
+						continue
+					}
+					isHead := strings.HasPrefix(name, "HEAD -> ")
+					if isHead {
+						name = strings.TrimPrefix(name, "HEAD -> ")
+					}
+					dotColor := accent
+					bg := accent.WithAlpha(0.14)
+					border := accent.WithAlpha(0.38)
+					fg := colors.ink
+					if isHead {
+						dotColor = colors.blue
+						bg = colors.blue.WithAlpha(0.16)
+						border = colors.blue.WithAlpha(0.55)
+					}
+					ui.Row().Height(22).PadX(8).Gap(6).Radius(6).Background(bg).Border(1, border).Items(ui.Center).Children(func() {
+						ui.Row().Size(6, 6).Shrink(0).Draw(func(d *ui.DrawContext) {
+							d.Canvas.Rounded(d.Rect.Centered(5, 5), 2.5, dotColor)
+						})
+						ui.Text(name).FontSize(scaled(11.5)).Bold().Color(fg).Ellipsis().OverflowTooltip(raw)
+					})
+				}
+			})
 		}
 		ui.Row().Gap(9).Items(ui.Center).Children(func() {
-			accent := paintColors().blue
-			if index, ok := h.positions[c.ID]; ok {
-				accent = color(h.rows[index].Lane)
-			}
 			authorIcon(c.Author, w.authorPhoto(c.Email), accent)
 			ui.Column().Grow(1).Width(0).Gap(2).Children(func() {
-				ui.Text(c.Author).FontSize(scaled(13)).Bold().Ellipsis()
-				ui.Text(c.Email).FontSize(scaled(12)).Muted().Ellipsis()
+				ui.Row().FillWidth().Gap(6).Items(ui.Center).Children(func() {
+					ui.Text(c.Author).Width(0).Grow(1).FontSize(scaled(13)).Bold().Color(colors.ink).Ellipsis()
+					ui.Text(w.formatDate(c.Date, "")).Mono().FontSize(scaled(11)).Muted().Shrink(0)
+				})
+				ui.Text(c.Email).FontSize(scaled(11.5)).Muted().Ellipsis()
 			})
 		})
-		ui.Text(w.formatDate(c.Date, "")).FontSize(scaled(12)).Muted()
-		ui.Text(c.ID).Mono().FontSize(scaled(10)).Color(paintColors().secondary).Ellipsis().OverflowTooltip(c.ID)
-		if len(c.Parents) > 0 {
-			ui.Row().Gap(4).Items(ui.Center).Children(func() {
-				ui.Text(w.tr("父提交")).FontSize(scaled(12)).Muted()
-				for _, id := range c.Parents[:min(2, len(c.Parents))] {
-					if ui.Button(id[:min(8, len(id))]).Ghost().PadX(5).Height(23).FontSize(scaled(12)).Color(paintColors().blue).Tooltip(id).Clicked() {
-						h.locate(id, w)
+		ui.Column().FillWidth().Gap(4).Children(func() {
+			ui.Text(c.ID).Mono().FontSize(scaled(10)).Color(colors.secondary).Ellipsis().OverflowTooltip(c.ID)
+			if len(c.Parents) > 0 {
+				ui.Row().FillWidth().Gap(6).Items(ui.Center).Children(func() {
+					ui.Text(w.tr("父提交")).FontSize(scaled(11.5)).Muted()
+					for _, id := range c.Parents[:min(2, len(c.Parents))] {
+						if ui.Button(id[:min(8, len(id))]).Ghost().PadX(4).Height(20).Radius(5).FontSize(scaled(11.5)).Color(colors.blue).Tooltip(id).Clicked() {
+							h.locate(id, w)
+						}
 					}
-				}
-				if len(c.Parents) > 2 {
-					ui.Text(fmt.Sprintf("+%d", len(c.Parents)-2)).OverflowTooltip(strings.Join(c.Parents, ", ")).Muted()
-				}
-			})
-		}
+					if len(c.Parents) > 2 {
+						ui.Text(fmt.Sprintf("+%d", len(c.Parents)-2)).OverflowTooltip(strings.Join(c.Parents, ", ")).Muted()
+					}
+				})
+			}
+		})
 	})
 }
 
@@ -245,7 +288,8 @@ func (p *detailPanel) measurePreview(d *ui.DrawContext) {
 }
 
 func (p *detailPanel) description(w *workspace) {
-	ui.Column().FillWidth().Background(paintColors().canvasBG).Radius(5).PadX(12).Children(func() {
+	c := paintColors()
+	ui.Column().FillWidth().Background(c.codeBG).Border(1, c.rule).Radius(8).PadX(12).Children(func() {
 		ui.Column().FillWidth().PadY(9).Children(func() {
 			text := ui.Wrap(p.data.Body).FillWidth().FontSize(scaled(bodyFontSize)).LineHeight(20).Color(paintColors().secondary).Draw(p.measurePreview)
 			if !p.expanded {
@@ -292,8 +336,8 @@ var fileIcons = map[string]changeIcon{
 		gfx.MoveTo(8.5, 2.5), gfx.LineTo(9.5, 1.5), gfx.QuadTo(10, 1, 10.5, 1.5), gfx.LineTo(12.5, 3.5),
 		gfx.QuadTo(13, 4, 12.5, 4.5), gfx.LineTo(11.5, 5.5), gfx.ClosePath(),
 	}}, func() gfx.Color { return paintColors().amber }},
-	"R": {"重命名", statusGlyph(gfx.MoveTo(1.5, 7), gfx.LineTo(12, 7), gfx.MoveTo(7.5, 2.5), gfx.LineTo(12, 7), gfx.LineTo(7.5, 11.5)), func() gfx.Color { return paintColors().blue }},
-	"C": {"复制", copyIcon, func() gfx.Color { return paintColors().blue }},
+	"R": {"重命名", statusGlyph(gfx.MoveTo(1.5, 7), gfx.LineTo(12, 7), gfx.MoveTo(7.5, 2.5), gfx.LineTo(12, 7), gfx.LineTo(7.5, 11.5)), func() gfx.Color { return paintColors().renamed }},
+	"C": {"复制", copyIcon, func() gfx.Color { return paintColors().renamed }},
 }
 
 func changeStatus(file history.Change) string {
@@ -303,12 +347,22 @@ func changeStatus(file history.Change) string {
 	return "M"
 }
 
+func drawStatusBadge(key string, color gfx.Color) {
+	ui.Row().Size(16, 16).Shrink(0).Draw(func(d *ui.DrawContext) {
+		d.Canvas.Rounded(d.Rect, 4, color.WithAlpha(0.16))
+		d.Canvas.LabelCenter(key, d.Rect, gfx.TextStyle{Size: 10, Weight: 700, Mono: true, Color: color})
+	})
+}
+
 func (w *workspace) fileRow(file history.Change, flat bool, row ui.Box) {
-	status := fileIcons[changeStatus(file)]
+	key := changeStatus(file)
+	status := fileIcons[key]
 	if file.ObjectID != "" {
 		status = changeIcon{"未修改", documentIcon, func() gfx.Color { return paintColors().subtle }}
+		uiIcon(status.icon, changeIconSize, status.color()).Shrink(0)
+	} else {
+		drawStatusBadge(key, status.color())
 	}
-	uiIcon(status.icon, changeIconSize, status.color()).Shrink(0)
 	name := path.Base(file.Path)
 	tooltip := file.Path
 	if file.OldPath != "" {

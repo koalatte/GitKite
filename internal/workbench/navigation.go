@@ -433,16 +433,19 @@ func (w *workspace) refList(h *historyPage, width float32, i int) ui.Box {
 	}
 	box := ui.List(&g.list, len(g.rows), func(row ui.ListRow) {
 		ref := g.rows[row.Index]
-		row.Element.Height(29).Items(ui.Center).PadX(14).Gap(7)
+		c := paintColors()
+		row.Element.Height(29).Items(ui.Center).PadX(6)
 		if ref.count > 0 {
-			arrow := nextIcon
-			if g.expanded[ref.Name] {
-				arrow = downIcon
-			}
-			uiIcon(arrow, 13, paintColors().subtle)
-			ui.Row().Size(15, 13).Shrink(0).Draw(folder)
-			ui.Text(ref.label).FontSize(scaled(13)).Width(0).Grow(1).Ellipsis()
-			ui.Text(strconv.Itoa(ref.count)).FontSize(scaled(11)).Muted()
+			ui.Row().Width(0).Grow(1).Height(25).PadX(8).Gap(7).Radius(7).Items(ui.Center).Children(func() {
+				arrow := nextIcon
+				if g.expanded[ref.Name] {
+					arrow = downIcon
+				}
+				uiIcon(arrow, 13, c.subtle)
+				ui.Row().Size(15, 13).Shrink(0).Draw(folder)
+				ui.Text(ref.label).FontSize(scaled(13)).Width(0).Grow(1).Ellipsis()
+				ui.Text(strconv.Itoa(ref.count)).FontSize(scaled(11)).Muted()
+			})
 			if row.Element.Clicked() {
 				ui.After(func() {
 					g.expanded[ref.Name] = !g.expanded[ref.Name]
@@ -452,33 +455,51 @@ func (w *workspace) refList(h *historyPage, width float32, i int) ui.Box {
 			}
 			return
 		}
-		if ref.nested {
-			row.Element.PadLeft(30)
-		}
 		if i == stashGroup {
 			w.stashRow(h, row, ref, g)
 			return
 		}
-		if ref.ID == selectedID && n.browsing == g.title+ref.Name && (h.comparison == nil || !h.comparison.stash) {
-			row.Element.Background(paintColors().selectedBG)
-		}
+		selected := ref.ID == selectedID && n.browsing == g.title+ref.Name && (h.comparison == nil || !h.comparison.stash)
 		active := i == localGroup && ref.Name == n.data.checkout.Branch
 		draft := h.action.draft
 		switching := h.action.background && draft.Kind == "Switch" &&
 			(i == localGroup && draft.Upstream == "" && draft.Name == ref.Name || i == remoteGroup && draft.Upstream == ref.Name)
-		if switching {
-			ui.Spinner().Size(13, 13).Shrink(0)
-		} else if active {
-			ui.Text("✓").Width(12).Color(paintColors().mint)
-		} else {
-			icon := g.icon
-			if i == remoteGroup {
-				icon = branchIcon
-			}
-			uiIcon(icon, 13, paintColors().subtle)
+		padLeft := float32(8)
+		if ref.nested {
+			padLeft = 22
 		}
-		name := ui.Text(ref.label).Width(0).Grow(1).FontSize(scaled(13)).Ellipsis().Color(paintColors().secondary).OverflowTooltip(ref.Name)
+		pill := ui.Row().Width(0).Grow(1).Height(25).Radius(7).PadLeft(padLeft).PadRight(6).Gap(7).Items(ui.Center)
+		if selected {
+			pill.Background(c.selectedBG).Border(1, c.blue.WithAlpha(0.38))
+		} else if active {
+			pill.Background(c.blue.WithAlpha(0.08)).Border(1, c.blue.WithAlpha(0.24))
+		}
 		locate := func() { w.locateRef(h, g, ref.Reference) }
+		pill.Children(func() {
+			if switching {
+				ui.Spinner().Size(13, 13).Shrink(0)
+			} else if active {
+				ui.Text("✓").Width(12).Bold().Color(c.blue)
+			} else {
+				icon := g.icon
+				if i == remoteGroup {
+					icon = branchIcon
+				}
+				uiIcon(icon, 13, c.subtle)
+			}
+			name := ui.Text(ref.label).Width(0).Grow(1).FontSize(scaled(13)).Ellipsis().Color(c.secondary).OverflowTooltip(ref.Name)
+			if active {
+				name.Color(c.ink).Bold()
+				ui.Row().Height(16).PadX(5).Radius(8).Center().Shrink(0).Background(c.blue.WithAlpha(0.18)).Children(func() {
+					ui.Text("HEAD").Mono().Color(c.blue).FontSize(scaled(9.5)).Bold()
+				})
+			} else if switching {
+				name.Color(c.blue)
+				ui.Text(w.tr("正在切换…")).FontSize(scaled(11)).Color(c.blue).Shrink(0)
+			} else if selected {
+				name.Color(c.ink)
+			}
+		})
 		ui.ContextMenu(row.Element, func(menu *ui.MenuItems) {
 			if i == localGroup || i == remoteGroup {
 				if menu.Item(w.tr("切换分支")).Icon(branchIcon).Disabled(active || w.writing).Clicked() {
@@ -499,13 +520,6 @@ func (w *workspace) refList(h *historyPage, width float32, i int) ui.Box {
 			}
 			w.copyIDs(menu, ref.ID)
 		})
-		if active {
-			name.Color(paintColors().mint)
-			ui.Text("HEAD").Color(paintColors().mint).FontSize(scaled(10)).Bold()
-		} else if switching {
-			name.Color(paintColors().blue)
-			ui.Text(w.tr("正在切换…")).FontSize(scaled(11)).Color(paintColors().blue).Shrink(0)
-		}
 		if row.Element.DoubleClicked() && !active && !w.writing && (i == localGroup || i == remoteGroup) {
 			h.switchBranch(ref.Reference, i == remoteGroup)
 			h.action.direct(w)
@@ -529,11 +543,15 @@ func (w *workspace) refList(h *historyPage, width float32, i int) ui.Box {
 }
 
 func (w *workspace) stashRow(h *historyPage, row ui.ListRow, ref refRow, g *refGroup) {
+	c := paintColors()
+	pill := ui.Row().Width(0).Grow(1).Height(25).Radius(7).PadX(8).Gap(7).Items(ui.Center)
 	if cmp := h.comparison; cmp != nil && cmp.stash && cmp.name == ref.Name && cmp.target == ref.ID {
-		row.Element.Background(paintColors().selectedBG)
+		pill.Background(c.selectedBG).Border(1, c.blue.WithAlpha(0.35))
 	}
-	uiIcon(g.icon, 13, paintColors().subtle)
-	ui.Text(ref.Name).FontSize(scaled(13)).Color(paintColors().secondary).Ellipsis().OverflowTooltip(ref.Name)
+	pill.Children(func() {
+		uiIcon(g.icon, 13, c.subtle)
+		ui.Text(ref.Name).FontSize(scaled(13)).Color(c.secondary).Ellipsis().OverflowTooltip(ref.Name)
+	})
 	preview := func() {
 		w.commit.active = false
 		h.paging.stopJump()

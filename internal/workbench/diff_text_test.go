@@ -237,7 +237,7 @@ func TestDiffSplitDragActiveLineAndSyncScroll(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, p := range s.Snapshot().Primitives {
-			if p.Bounds.X == m.Bounds.X+1 && p.Bounds.Width == m.Bounds.Width-1 && p.Bounds.Height == 2 && p.Color == darkColors.blue {
+			if p.Bounds.X == m.Bounds.X+1 && p.Bounds.Width == m.Bounds.Width-1 && p.Bounds.Height == 2 && p.Color == minimapCursorColor(false) {
 				return p.Bounds.Y
 			}
 		}

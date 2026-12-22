@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -44,7 +45,7 @@ type quickBar struct {
 var defaultTools = []quickItem{
 	{"Undo", true}, {"Redo", true}, {"Pull", true}, {"Push", true},
 	{"提交", true}, {"Branch", true}, {"Stash", true}, {"Pop", true},
-	{"刷新", true}, {"定位 HEAD", true}, {"复制提交 ID", false}, {"打开仓库", false},
+	{"刷新", true}, {"定位 HEAD", true}, {"复制提交 ID", false},
 }
 var actions = map[string]struct {
 	icon        gfx.Icon
@@ -65,7 +66,6 @@ var actions = map[string]struct {
 	"刷新":           {refreshIcon, "刷新", "刷新仓库  F5"},
 	"定位 HEAD":      {locateIcon, "定位", "定位当前检出点"},
 	"复制提交 ID":      {copyIcon, "复制编号", "复制完整提交编号"},
-	"打开仓库":         {openIcon, "打开仓库", "打开仓库  Ctrl+O"},
 }
 
 func (q *quickBar) load(file string) {
@@ -133,8 +133,22 @@ func (q *quickBar) settings(w *workspace) {
 	})
 }
 
-func (q *quickBar) layout(width float32) (side, button float32, compact bool) {
+func commitBadgeExtra(pendingCount int) float32 {
+	if pendingCount <= 0 {
+		return 0
+	}
+	if pendingCount > 99 {
+		return 30
+	}
+	if pendingCount >= 10 {
+		return 24
+	}
+	return 20
+}
+
+func (q *quickBar) layout(width float32, pendingCount int) (side, button float32, compact bool) {
 	count, dividers := 0, 0
+	commitVisible := false
 	for _, item := range q.items {
 		if !item.Visible {
 			continue
@@ -142,18 +156,25 @@ func (q *quickBar) layout(width float32) (side, button float32, compact bool) {
 		if count > 0 && startsGroup(item.Name) {
 			dividers++
 		}
+		if item.Name == "提交" {
+			commitVisible = true
+		}
 		count++
 	}
-	// Reserve equal side panels, including the gap on each side of the group.
-	const minSide, preferredSide = 130, 292
-	space := width - 2*toolbarPadding - float32(count+1)*toolbarGap
+	// Reserve equal side panels, including the gap and pill container padding.
+	const minSide, preferredSide, dockChrome = 130, 292, 10
+	extra := float32(0)
+	if commitVisible {
+		extra = commitBadgeExtra(pendingCount)
+	}
+	space := width - 2*toolbarPadding - dockChrome - float32(count+1)*toolbarGap
 	lines := float32(dividers) * (1 + toolbarGap)
 	buttons := float32(max(count, 1))
-	compact = width < 880 || space-lines < 2*minSide+buttons*50
+	compact = width < 880 || space-lines-extra < 2*minSide+buttons*50
 	if compact {
 		button = min(31, (space-2*minSide)/buttons)
 	} else {
-		space -= lines
+		space -= lines + extra
 		button = min(60, max(50, (space-2*preferredSide)/buttons))
 	}
 	side = (space - float32(count)*button) / 2
@@ -182,20 +203,39 @@ func (q *quickBar) buttons(w *workspace, h *historyPage, buttonWidth float32, co
 			labelColor, iconColor = paintColors().subtle.WithAlpha(0.48), paintColors().subtle.WithAlpha(0.48)
 		}
 		ui.Key(name)
-		button := ui.Button(w.tr(a.label)).Ghost().Disabled(blocked).Tooltip(w.tr(a.hint)).Pad(0).Height(44).Width(buttonWidth)
+		c := paintColors()
+		pendingCount := 0
+		if name == "提交" && w.commit.state != nil && w.commit.state.Count > 0 {
+			pendingCount = w.commit.state.Count
+		}
+		wBtn := buttonWidth
+		if !compact && pendingCount > 0 {
+			wBtn += commitBadgeExtra(pendingCount)
+		}
+		button := ui.Button(w.tr(a.label)).Ghost().Radius(7).Disabled(blocked).Tooltip(w.tr(a.hint)).Pad(0).Height(26).Width(wBtn)
 		if name == "提交" && w.commit.active {
-			button.Background(paintColors().selectedBG)
-			labelColor, iconColor = paintColors().blue, paintColors().blue
+			button.Background(c.selectedBG)
+			labelColor, iconColor = c.blue, c.blue
 		}
 		button.Children(func() {
-			ui.Column().Fill().Center().Gap(3).Children(func() {
+			ui.Row().Fill().Center().Gap(4).Children(func() {
+				if name == "Pull" && h.action.background && h.action.draft.Kind == "Pull" {
+					ui.Spinner().Size(14, 14)
+				} else {
+					uiIcon(a.icon, 14, iconColor).Shrink(0)
+				}
 				if !compact {
 					ui.Text(w.tr(a.label)).FontSize(scaled(12)).Color(labelColor).Ellipsis()
-				}
-				if name == "Pull" && h.action.background && h.action.draft.Kind == "Pull" {
-					ui.Spinner().Size(17, 17)
-				} else {
-					uiIcon(a.icon, 17, iconColor)
+					if pendingCount > 0 {
+						badge := fmt.Sprintf("%d", pendingCount)
+						if pendingCount > 99 {
+							badge = "99+"
+						}
+						badgeBG := c.blue
+						ui.Row().Height(15).MinWidth(15).PadX(4).Radius(7.5).Center().Background(badgeBG).Shrink(0).Children(func() {
+							ui.Text(badge).FontSize(scaled(9.5)).Bold().Color(gfx.RGB24(0xffffff))
+						})
+					}
 				}
 			})
 		})
@@ -224,8 +264,6 @@ func (q *quickBar) buttons(w *workspace, h *historyPage, buttonWidth float32, co
 			w.locateHead(h)
 		case "复制提交 ID":
 			w.copyText(h.selected().ID)
-		case "打开仓库":
-			ui.After(w.choose)
 		default:
 			h.action.start(name, h.repo, h.selected().ID)
 		}

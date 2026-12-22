@@ -200,8 +200,13 @@ func (s *commitSearch) addMatch(index int) {
 
 func (h *historyPage) toolbar(w *workspace, width float32) {
 	refresh := !w.writing && ui.Shortcut(0, "f5")
-	side, button, compact := w.quick.layout(width)
-	ui.Row().Height(50).Shrink(0).PadX(toolbarPadding).Gap(toolbarGap).Background(paintColors().panelBG).Items(ui.Center).Children(func() {
+	pendingCount := 0
+	if w.commit.state != nil {
+		pendingCount = w.commit.state.Count
+	}
+	side, button, compact := w.quick.layout(width, pendingCount)
+	c := paintColors()
+	ui.Row().Height(44).Shrink(0).PadX(toolbarPadding).Gap(toolbarGap).Background(c.caption).Items(ui.Center).Children(func() {
 		ui.Row().Width(0).Grow(1).Gap(4).Items(ui.Center).Children(func() {
 			left := w.tr("展开左栏")
 			if w.nav.visible(width) {
@@ -213,7 +218,9 @@ func (h *historyPage) toolbar(w *workspace, width float32) {
 			}
 			w.selectors(h, side-36)
 		})
-		w.quick.buttons(w, h, button, compact)
+		ui.Row().Height(34).Shrink(0).Radius(10).PadX(4).Gap(toolbarGap).Background(c.canvasBG).Border(1, c.rule).Items(ui.Center).Children(func() {
+			w.quick.buttons(w, h, button, compact)
+		})
 		ui.Row().Width(0).Grow(1).Gap(4).Items(ui.Center).Justify(ui.End).Children(func() {
 			if tool(w.tr("自定义快捷栏"), settingsIcon, true).Clicked() {
 				w.quick.edit()
@@ -236,8 +243,9 @@ func (h *historyPage) toolbar(w *workspace, width float32) {
 	}
 }
 
-func selector(label, value, hint string, icon gfx.Icon, color gfx.Color, width float32, open *bool) ui.Box {
-	button := ui.Button(label).Ghost().Size(width, 32).Shrink(0).PadX(6).Gap(5).Items(ui.Center).Tooltip(hint)
+func selector(label, value, hint string, icon gfx.Icon, color gfx.Color, width float32, open *bool, dot bool) ui.Box {
+	c := paintColors()
+	button := ui.Button(label).Ghost().Size(width, 30).Shrink(0).Radius(8).PadX(6).Gap(5).Items(ui.Center).Tooltip(hint)
 	if width < 66 {
 		button.PadX(1).Gap(1).Justify(ui.Center)
 	}
@@ -247,15 +255,23 @@ func selector(label, value, hint string, icon gfx.Icon, color gfx.Color, width f
 	arrow := downIcon
 	if *open {
 		arrow = upIcon
-		button.Background(paintColors().selectedBG)
+		button.Background(c.selectedBG)
 	}
 	return button.Children(func() {
 		if width < 44 || width >= 80 {
-			uiIcon(icon, 16, color).Shrink(0)
+			if dot {
+				dotColor := color
+				ui.Row().Size(12, 12).Shrink(0).Draw(func(d *ui.DrawContext) {
+					d.Canvas.Rounded(d.Rect.Centered(11, 11), 5.5, dotColor.WithAlpha(0.22))
+					d.Canvas.Rounded(d.Rect.Centered(6, 6), 3, dotColor)
+				})
+			} else {
+				uiIcon(icon, 15, color).Shrink(0)
+			}
 		}
 		if width >= 44 {
-			ui.Text(value).Width(0).Grow(1).FontSize(scaled(13)).Color(paintColors().ink).Ellipsis()
-			uiIcon(arrow, 12, paintColors().subtle).Shrink(0)
+			ui.Text(value).Width(0).Grow(1).FontSize(scaled(13)).Color(c.ink).Ellipsis()
+			uiIcon(arrow, 12, c.subtle).Shrink(0)
 		}
 	})
 }
@@ -266,14 +282,14 @@ func (w *workspace) selectors(h *historyPage, width float32) {
 	// Allow for padding, two icons and their gaps. Short names keep the arrow close.
 	surface := ui.CurrentFrame().Surface
 	repoWidth := min(154, max(80, surface.TextWidth(name, scaled(13))+56))
-	branchWidth := min(204, max(80, surface.TextWidth(head, scaled(13))+56))
+	branchWidth := min(208, max(80, surface.TextWidth(head, scaled(13))+60))
 	const divider = 4 + 1 + 4
 	if width < 172 || (n.data.headErr != nil || n.data.checkout.DetachedID != "") && width < branchWidth+divider+80 {
 		repoWidth = 28
 	} else {
 		repoWidth = min(repoWidth, max(80, width-divider-branchWidth))
 	}
-	repo := selector(w.tr("选择仓库"), name, w.current.path, openIcon, paintColors().secondary, repoWidth, &n.repoMenu)
+	repo := selector(w.tr("选择仓库"), name, w.current.path, openIcon, paintColors().secondary, repoWidth, &n.repoMenu, false)
 	ui.Menu(repo, &n.repoMenu, func(m *ui.MenuItems) {
 		w.tabItems(m)
 		m.Separator()
@@ -286,9 +302,11 @@ func (w *workspace) selectors(h *historyPage, width float32) {
 		}
 		w.recentRepositories(m, closed)
 	})
-	separator()
 	branchWidth = min(branchWidth, width-repoWidth-divider)
-	branch := selector(w.tr("选择分支"), head, head, branchIcon, paintColors().mint, branchWidth, &n.branchMenu)
+	branch := selector(w.tr("选择分支"), head, head, branchIcon, paintColors().blue, branchWidth, &n.branchMenu, true)
+	if !n.branchMenu {
+		branch.Background(paintColors().canvasBG).Border(1, paintColors().rule)
+	}
 	ui.Menu(branch, &n.branchMenu, func(m *ui.MenuItems) {
 		m.WidthRange(224, 380)
 		m.RowHeight(30)

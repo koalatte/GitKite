@@ -114,20 +114,24 @@ func (w *workspace) settingsNavigation() {
 	if ui.PageBounds().Height < 600 {
 		top, height = 10, 32
 	}
-	ui.Column().FillWidth().PadY(4).Children(func() {
+	ui.Column().FillWidth().PadX(8).PadY(6).Gap(2).Children(func() {
 		for _, section := range settingsSections {
 			if section.group != "" {
-				ui.Text(w.tr(section.group)).FontSize(scaled(11)).Bold().Muted().PadLeft(pad).PadTop(top).PadBottom(7)
+				ui.Text(w.tr(section.group)).FontSize(scaled(11)).Bold().Muted().PadLeft(pad - 6).PadTop(top).PadBottom(6)
 			}
 			ui.Key(section.label)
-			button := ui.Button(w.tr(section.label)).Ghost().Radius(0).FillWidth().Height(height).PadLeft(pad).PadRight(4).Gap(gap).Items(ui.Center).Justify(ui.Start)
+			button := ui.Button(w.tr(section.label)).Ghost().Radius(7).FillWidth().Height(height).PadLeft(pad - 6).PadRight(6).Gap(gap).Items(ui.Center).Justify(ui.Start)
 			foreground := c.secondary
 			if section.label == w.section {
 				button.Background(c.selectedBG)
 				foreground = c.ink
 			}
 			button.Children(func() {
-				uiIcon(section.icon, 18, foreground).Shrink(0)
+				iconColor := foreground
+				if section.label == w.section {
+					iconColor = c.blue
+				}
+				uiIcon(section.icon, 18, iconColor).Shrink(0)
 				ui.Text(w.tr(section.label)).FontSize(scaled(13)).Color(foreground).Ellipsis().OverflowTooltip(w.tr(section.label))
 			})
 			if button.Clicked() {
@@ -178,7 +182,13 @@ func (w *workspace) settingsContent() {
 	p := w.prefs
 	switch w.section {
 	case "外观":
-		settingSelect(w, "主题", "选择工作台的深色或浅色外观。", &p.Light, []bool{false, true}, "深色", "浅色")
+		theme := p.themeID()
+		settingSelect(w, "主题", "选择工作台的深色或浅色主题。", &theme, allThemes,
+			themeFrosted.label(), themeSculptural.label(), themePorcelain.label(), themePaper.label())
+		if theme != p.themeID() {
+			p.Theme = theme
+			p.Light = theme.isLight()
+		}
 		settingSelect(w, "列表间距", "调整提交历史和文件列表的行高。", &p.Spacing, []int{0, 4, 10}, "紧凑", "标准", "宽松")
 		settingSelect(w, "文字缩放", "调整界面文字大小。", &p.Scale, []int{90, 100, 110, 120}, "90%", "100%", "110%", "120%")
 		w.languageSetting()

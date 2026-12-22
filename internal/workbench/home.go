@@ -56,21 +56,19 @@ func (w *workspace) view() {
 		ui.Toasts(&w.messages)
 		return
 	}
-	ui.Column().Fill().Children(func() {
+	ui.Column().Fill().Background(paintColors().caption).Children(func() {
 		w.titlebar()
-		ui.Divider()
 		if w.notice != "" {
-			ui.Row().PadX(24).PadY(8).Children(func() {
+			ui.Row().PadX(24).PadY(6).Children(func() {
 				ui.Text(w.notice).Color(paintColors().red).Ellipsis()
 			})
 		}
 		ui.KeyInt(w.id)
 		ui.Column().Height(0).Grow(1).FillWidth().Children(func() {
 			if w.current.path != "" && w.history == nil && w.problem == "" {
-				ui.Row().Height(50).Shrink(0).PadX(toolbarPadding).Gap(4).Background(paintColors().panelBG).Items(ui.Center).Children(func() {
+				ui.Row().Height(44).Shrink(0).PadX(toolbarPadding).Gap(4).Background(paintColors().caption).Items(ui.Center).Children(func() {
 					w.selectors(nil, 286)
 				})
-				ui.Divider()
 			}
 			switch {
 			case w.current.path == "":
@@ -92,7 +90,10 @@ func (w *workspace) home() {
 	wide := ui.PageBounds().Width >= 840
 	ui.Row().Grow(1).FillWidth().Children(func() {
 		if wide {
-			ui.Column().Width(min(410, ui.PageBounds().Width*0.34)).FillHeight().Background(paintColors().panelBG).Justify(ui.Center).Items(ui.Center).Gap(18).Children(func() {
+			c := paintColors()
+			ui.Column().Width(min(410, ui.PageBounds().Width*0.34)).FillHeight().Background(c.panelBG).Draw(func(d *ui.DrawContext) {
+				drawAmbientGlow(d, c)
+			}).Justify(ui.Center).Items(ui.Center).Gap(18).Children(func() {
 				ui.Row().Size(144, 144).Draw(logo)
 				ui.Text("GitKite").FontSize(scaled(30)).Bold()
 				version, _, _ := strings.Cut(w.version, "+")
