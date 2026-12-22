@@ -311,9 +311,40 @@ func (p *detailPanel) description(w *workspace) {
 	})
 }
 
+const diffBarWidth = 39
+
+func diffBlocks(added, deleted int) (green, red int) {
+	total := added + deleted
+	if total <= 5 {
+		return added, deleted
+	}
+	green = (added*5 + total/2) / total
+	// Keep both kinds of changes visible even when one rounds down to zero.
+	if added > 0 && deleted > 0 {
+		green = max(1, min(4, green))
+	}
+	return green, 5 - green
+}
+
 func counts(added, deleted int) {
-	ui.Text(fmt.Sprintf("+%d", added)).FontSize(scaled(12)).Shrink(0).Color(paintColors().mint)
-	ui.Text(fmt.Sprintf("−%d", deleted)).FontSize(scaled(12)).Shrink(0).Color(paintColors().red)
+	c := paintColors()
+	ui.Text(fmt.Sprintf("+%d", added)).FontSize(scaled(12)).Shrink(0).Color(c.mint)
+	ui.Text(fmt.Sprintf("−%d", deleted)).FontSize(scaled(12)).Shrink(0).Color(c.red)
+	green, red := diffBlocks(added, deleted)
+	ui.Row().Size(diffBarWidth, 9).Shrink(0).Draw(func(dc *ui.DrawContext) {
+		block := dc.Rect
+		block.Width = 7
+		for i := range 5 {
+			color := c.rule
+			if i < green {
+				color = c.mint
+			} else if i < green+red {
+				color = c.red
+			}
+			dc.Canvas.Fill(block, color)
+			block.X += block.Width + 1
+		}
+	})
 }
 
 type changeIcon struct {

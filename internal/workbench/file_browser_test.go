@@ -13,6 +13,24 @@ import (
 	"gitkite/internal/history"
 )
 
+func TestDiffBlocks(t *testing.T) {
+	for _, tc := range []struct{ added, deleted, green, red int }{
+		{0, 0, 0, 0},
+		{2, 2, 2, 2},
+		{2, 3, 2, 3},
+		{80, 0, 5, 0},
+		{0, 80, 0, 5},
+		{7, 11, 2, 3},
+		{1, 900, 1, 4},
+		{900, 1, 4, 1},
+	} {
+		green, red := diffBlocks(tc.added, tc.deleted)
+		if green != tc.green || red != tc.red {
+			t.Errorf("+%d −%d: got %d green, %d red, want %d green, %d red", tc.added, tc.deleted, green, red, tc.green, tc.red)
+		}
+	}
+}
+
 func TestFolderChangeCounts(t *testing.T) {
 	tree := newChangeTree([]history.Change{
 		{Path: "src/tests/test.go", Status: "M"},

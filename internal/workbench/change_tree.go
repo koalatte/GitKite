@@ -218,6 +218,9 @@ func (t *changeTree) view(w *workspace, open func(history.Change)) {
 				dir, _ := path.Split(node.file.Path)
 				padding = 97 + changeIconSize + min(88, ui.CurrentFrame().Surface.TextWidth(dir, scaled(12)))
 			}
+			if file := node.file; file != nil && file.ObjectID == "" && !file.Binary {
+				padding += diffBarWidth + 5
+			}
 			t.width = max(t.width, padding+ui.CurrentFrame().Surface.TextWidth(node.name, scaled(13)))
 		}
 	}
