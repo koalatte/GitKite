@@ -1,6 +1,7 @@
 package workbench
 
 import (
+	"math"
 	"strings"
 	"unicode/utf8"
 
@@ -8,6 +9,62 @@ import (
 	"github.com/vivaui/viva/ui"
 	"github.com/vivaui/viva/ui/textview"
 )
+
+const maxCachedSpanLines = 4096
+
+type diffSpanCache struct {
+	syntax     syntaxKind
+	whitespace bool
+	theme      *colors
+	entries    map[*patchLine][]textview.Span
+}
+
+func (c *diffSpanCache) ensure(syntax syntaxKind, whitespace bool, theme *colors) {
+	if c.entries != nil && c.syntax == syntax && c.whitespace == whitespace && c.theme == theme {
+		return
+	}
+	c.syntax = syntax
+	c.whitespace = whitespace
+	c.theme = theme
+	c.entries = make(map[*patchLine][]textview.Span)
+}
+
+func (c *diffSpanCache) spansFor(line *patchLine, text string, start int, palette syntaxPalette) []textview.Span {
+	if line == nil || c.syntax == syntaxNone || start >= len(text) {
+		return nil
+	}
+	if cached, ok := c.entries[line]; ok {
+		return cached
+	}
+	computed := appendSyntaxSpans(nil, text, start, c.syntax, palette)
+	if len(c.entries) < maxCachedSpanLines {
+		c.entries[line] = computed
+	}
+	return computed
+}
+
+type hatchCache struct {
+	width, height float32
+	path          gfx.Path
+}
+
+func (h *hatchCache) get(width, height float32) gfx.Path {
+	const pitch = float32(10)
+	cw := float32(math.Ceil(float64(width/pitch))) * pitch
+	ch := float32(math.Ceil(float64(height/pitch))) * pitch
+	if h.width >= cw && h.height >= ch && h.width > 0 && h.height > 0 {
+		return h.path
+	}
+	cw = max(cw, h.width)
+	ch = max(ch, h.height)
+	cmds := make([]gfx.PathCommand, 0, int((cw+ch)/pitch+2)*2)
+	for x := -ch; x < cw+ch; x += pitch {
+		cmds = append(cmds, gfx.MoveTo(x, ch), gfx.LineTo(x+ch, 0))
+	}
+	h.width, h.height = cw, ch
+	h.path = gfx.NewPath(cw, ch, cmds...)
+	return h.path
+}
 
 const (
 	diffRowHeight    = float32(24)
@@ -355,6 +412,7 @@ func (d *diffView) codePane(w *workspace, view *textview.View, side diffSide, la
 		syntax = syntaxNone
 	}
 	palette := syntaxColors(c)
+	d.spans.ensure(syntax, d.whitespace, c)
 	font := gfx.TextStyle{Size: scaled(12), Mono: true, Color: c.ink}
 	clipboard := ui.CurrentPage().Clipboard()
 	copiedMsg := w.tr("已复制到剪贴板")
@@ -382,7 +440,7 @@ func (d *diffView) codePane(w *workspace, view *textview.View, side diffSide, la
 	pane := ui.Row().Width(0).Grow(1).FillHeight().Clip()
 	if side == diffLeft || side == diffRight {
 		pane.Draw(func(dc *ui.DrawContext) {
-			drawPlaceholderHatches(dc.Canvas, dc.Rect, src, first, last, hatchColor, c.panelBG.Mix(c.canvasBG, 0.25))
+			drawPlaceholderHatches(dc.Canvas, dc.Rect, &d.hatch, src, first, last, hatchColor, c.panelBG.Mix(c.canvasBG, 0.25))
 		})
 	}
 	pane.Children(func() {
@@ -403,10 +461,13 @@ func (d *diffView) codePane(w *workspace, view *textview.View, side diffSide, la
 					return diffRowBackground(line, side == diffSnapshot, n == activeLine, c)
 				},
 				Spans: func(n int, text string, dst []textview.Span) []textview.Span {
-					if side == diffSnapshot {
-						return appendSyntaxSpans(dst, text, 0, syntax, palette)
-					}
 					line := src.patchLine(n)
+					if side == diffSnapshot {
+						if cached := d.spans.spansFor(line, text, 0, palette); len(cached) > 0 {
+							return append(dst, cached...)
+						}
+						return dst
+					}
 					if syntax == syntaxNone {
 						if fg, ok := lineForeground(line, c); ok {
 							return append(dst, textview.Span{From: 0, To: len(text), Color: fg})
@@ -419,7 +480,9 @@ func (d *diffView) codePane(w *workspace, view *textview.View, side diffSide, la
 							prefixColor = fg.WithAlpha(0.85)
 						}
 						dst = append(dst, textview.Span{From: 0, To: 1, Color: prefixColor})
-						dst = appendSyntaxSpans(dst, text, 1, syntax, palette)
+						if cached := d.spans.spansFor(line, text, 1, palette); len(cached) > 0 {
+							dst = append(dst, cached...)
+						}
 					}
 					return dst
 				},
@@ -453,12 +516,11 @@ func (d *diffView) codePane(w *workspace, view *textview.View, side diffSide, la
 }
 
 // drawPlaceholderHatches paints VS Code-style 45-degree diagonal hatching over
-// contiguous nil placeholder runs in the visible range with one path per run.
-func drawPlaceholderHatches(canvas *gfx.Canvas, rect gfx.Rect, src diffCodeSource, first, last int, stripe, base gfx.Color) {
+// contiguous nil placeholder runs in the visible range using a cached path.
+func drawPlaceholderHatches(canvas *gfx.Canvas, rect gfx.Rect, cache *hatchCache, src diffCodeSource, first, last int, stripe, base gfx.Color) {
 	if first > last || rect.Width <= 0 {
 		return
 	}
-	const pitch = float32(10)
 	for i := first; i <= last; {
 		if src.patchLine(i) != nil {
 			i++
@@ -473,11 +535,9 @@ func drawPlaceholderHatches(canvas *gfx.Canvas, rect gfx.Rect, src diffCodeSourc
 		band := gfx.Rect{X: rect.X, Y: y0, Width: rect.Width, Height: h}
 		canvas.Fill(band, base)
 		canvas.Clip(band)
-		cmds := make([]gfx.PathCommand, 0, int((band.Width+band.Height)/pitch+2)*2)
-		for x := -band.Height; x < band.Width+band.Height; x += pitch {
-			cmds = append(cmds, gfx.MoveTo(x, band.Height), gfx.LineTo(x+band.Height, 0))
-		}
-		canvas.DrawPath(gfx.NewPath(band.Width, band.Height, cmds...), band, gfx.PathStyle{Stroke: stripe, StrokeWidth: 1})
+		path := cache.get(band.Width, band.Height)
+		drawBounds := gfx.Rect{X: band.X, Y: band.Y, Width: cache.width, Height: cache.height}
+		canvas.DrawPath(path, drawBounds, gfx.PathStyle{Stroke: stripe, StrokeWidth: 1})
 		canvas.Unclip()
 	}
 }

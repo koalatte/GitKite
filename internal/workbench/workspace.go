@@ -40,6 +40,8 @@ type workspace struct {
 	theme        gfx.Theme
 	english      bool
 	wheel        historyWheel
+	diffWheelID  string
+	diffWheelSeq uint64
 	clone        *cloneDialog
 	writing      bool
 	quick        quickBar

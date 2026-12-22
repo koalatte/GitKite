@@ -311,8 +311,12 @@ func (h *historyPage) content(w *workspace, width float32, stacked bool) {
 				h.closeDiff()
 				h.scroll = scrollPosition{activation: w.activation}
 			}
-			if h.diff.key.id != "" {
-				w.wheel = historyWheel{}
+			diffID, diffSeq := h.diff.key.id, h.diff.key.seq
+			if diffID != w.diffWheelID || diffSeq != w.diffWheelSeq {
+				w.diffWheelID, w.diffWheelSeq = diffID, diffSeq
+				w.wheel.stop()
+			}
+			if diffID != "" {
 				h.diffContent(w, listWidth)
 			} else if len(h.commits) == 0 {
 				ui.Column().Grow(1).Center().Children(func() { ui.Text(w.tr("仓库还没有提交")).Muted() })

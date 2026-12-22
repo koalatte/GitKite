@@ -2,7 +2,6 @@ package workbench
 
 import (
 	"math"
-	"slices"
 	"time"
 
 	"github.com/vivaui/viva/gfx"
@@ -15,25 +14,54 @@ const (
 	// (~3.4 history rows / 4 code lines), matching VS Code and Gitnuro.
 	wheelStepScale = float32(2.0)
 	wheelDuration  = 160 * time.Millisecond
+	// Adaptive scroll areas (code diff/snapshot) scale notches to ~22.5% of the
+	// viewport (~8-10 code lines on large monitors) with mild burst acceleration.
+	wheelAdaptiveRatio = float32(0.225)
+	wheelBurstWindow   = 180 * time.Millisecond
+	wheelBurstStep     = float32(0.20)
+	wheelMaxStreak     = 4
 )
+
+type wheelArea struct {
+	id       gfx.ID
+	adaptive bool
+}
 
 // Keep only scroll area IDs. Viva recycles ScrollState when a list disappears.
 type historyWheel struct {
 	area       gfx.ID
-	areas      []gfx.ID
+	areas      []wheelArea
 	before     []float32
 	start, end float32
 	started    time.Duration
+	lastWheel  time.Duration
+	lastDir    float32
+	streak     int
+	hasWheel   bool
 }
 
-func (w *historyWheel) register(id gfx.ID) {
-	if id.IsZero() || slices.Contains(w.areas, id) {
+func (w *historyWheel) registerArea(id gfx.ID, adaptive bool) {
+	if id.IsZero() {
 		return
+	}
+	for i := range w.areas {
+		if w.areas[i].id == id {
+			w.areas[i].adaptive = adaptive
+			return
+		}
 	}
 	if len(w.areas) >= 32 {
 		w.areas = w.areas[1:]
 	}
-	w.areas = append(w.areas, id)
+	w.areas = append(w.areas, wheelArea{id: id, adaptive: adaptive})
+}
+
+func (w *historyWheel) register(id gfx.ID) {
+	w.registerArea(id, false)
+}
+
+func (w *historyWheel) registerAdaptive(id gfx.ID) {
+	w.registerArea(id, true)
 }
 
 func (w *historyWheel) stop() {
@@ -42,16 +70,17 @@ func (w *historyWheel) stop() {
 
 func (w *historyWheel) scroll(page *ui.Page, event gfx.ScrollEvent) gfx.EventResult {
 	w.before = w.before[:0]
-	for _, id := range w.areas {
-		w.before = append(w.before, page.View.ScrollState(id).Offset)
+	for _, entry := range w.areas {
+		w.before = append(w.before, page.View.ScrollState(entry.id).Offset)
 	}
 	// Let Viva handle hit testing, popovers, the OS wheel step and bounds.
 	result := page.Wheel(event)
 	var target gfx.ID
+	var adaptive bool
 	var prev float32
-	for i, id := range w.areas {
-		if page.View.ScrollState(id).Offset != w.before[i] {
-			target, prev = id, w.before[i]
+	for i, entry := range w.areas {
+		if page.View.ScrollState(entry.id).Offset != w.before[i] {
+			target, adaptive, prev = entry.id, entry.adaptive, w.before[i]
 			break
 		}
 	}
@@ -70,7 +99,32 @@ func (w *historyWheel) scroll(page *ui.Page, event gfx.ScrollEvent) gfx.EventRes
 		return result
 	}
 	now := canvas.Now()
-	delta := (state.Offset - prev) * wheelStepScale
+	raw := state.Offset - prev
+	delta := raw * wheelStepScale
+	if adaptive {
+		if target == w.area && w.hasWheel && now-w.lastWheel < wheelBurstWindow && raw*w.lastDir > 0 {
+			w.streak = min(w.streak+1, wheelMaxStreak)
+		} else {
+			w.streak = 0
+		}
+		w.hasWheel = true
+		w.lastWheel = now
+		w.lastDir = raw
+		mag := float32(math.Abs(float64(raw)))
+		step := mag * wheelStepScale
+		if state.Viewport > 0 {
+			step = max(step, state.Viewport*wheelAdaptiveRatio)
+		}
+		// Apply mild burst boost only to regular wheel notches so large jumps stay exact.
+		if mag <= 192 {
+			step *= 1 + float32(w.streak)*wheelBurstStep
+		}
+		if raw < 0 {
+			delta = -step
+		} else {
+			delta = step
+		}
+	}
 	if target == w.area && w.start != w.end && delta*(w.end-prev) > 0 {
 		// Continue smoothly from the current animated position and stack target.
 		prev = w.sample(now)
@@ -116,6 +170,11 @@ func (w *historyWheel) advance(page *ui.Page) {
 
 func (w *workspace) scrollbars(area ui.Box, label string) ui.Box {
 	w.wheel.register(area.ScrollState().ID)
+	return area.AlwaysScrollbars().ScrollbarSize(10).ScrollbarLabels(label+w.tr("垂直滚动条"), label+w.tr("水平滚动条"))
+}
+
+func (w *workspace) diffScrollbars(area ui.Box, label string) ui.Box {
+	w.wheel.registerAdaptive(area.ScrollState().ID)
 	return area.AlwaysScrollbars().ScrollbarSize(10).ScrollbarLabels(label+w.tr("垂直滚动条"), label+w.tr("水平滚动条"))
 }
 

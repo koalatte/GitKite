@@ -67,6 +67,8 @@ type diffView struct {
 	hBar               diffHScrollbar
 	leftHBar           diffHScrollbar
 	rightHBar          diffHScrollbar
+	hatch              hatchCache
+	spans              diffSpanCache
 }
 
 func newDiffView() *diffView {
@@ -116,6 +118,8 @@ func (d *diffView) resetContent() {
 	d.leftScrollX, d.rightScrollX = 0, 0
 	d.scrollOffset, d.viewportHeight, d.scrollTarget, d.rowCount = 0, 0, -1, 0
 	d.hBar, d.leftHBar, d.rightHBar = diffHScrollbar{}, diffHScrollbar{}, diffHScrollbar{}
+	d.hatch = hatchCache{}
+	d.spans = diffSpanCache{}
 	d.scroll = scrollPosition{}
 	d.lineWidth, d.measuredScale, d.measuredWhitespace = 0, 0, false
 	ui.CurrentFrame().RequestRelayout()
@@ -553,7 +557,7 @@ func (d *diffView) renderRows(w *workspace, n int, width float32, split, snapsho
 		}
 	}
 	area := ui.Scroll().Label(w.tr("文件差异")).Grow(1)
-	w.scrollbars(area, w.tr("文件差异"))
+	w.diffScrollbars(area, w.tr("文件差异"))
 	state := area.ScrollState()
 	totalHeight := float32(n) * diffRowHeight
 	if d.scroll.activation != w.activation {
@@ -586,8 +590,8 @@ func (d *diffView) renderRows(w *workspace, n int, width float32, split, snapsho
 	if viewport <= 0 {
 		viewport = max(diffRowHeight, ui.PageBounds().Height)
 	}
-	first := max(0, int(d.scrollOffset/diffRowHeight))
-	last := min(n-1, int((d.scrollOffset+viewport)/diffRowHeight))
+	first := max(0, int(d.scrollOffset/diffRowHeight)-2)
+	last := min(n-1, int((d.scrollOffset+viewport)/diffRowHeight)+2)
 	d.syncSplitSelection(split)
 	gutterExtra := diffGutterPadL + diffGutterPadR + 1
 	contentWidth := d.lineWidth + 2*diffCodePadX
