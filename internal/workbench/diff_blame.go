@@ -19,7 +19,7 @@ type diffBlame struct {
 	result  blameResult
 }
 
-func readDiffBlame(ctx context.Context, key diffRequest, source []patchLine) (blameResult, error) {
+func readDiffBlame(ctx context.Context, key diffRequest, source []patchLine, overflow *diffOverflow) (blameResult, error) {
 	base, oldPath := key.base, key.file.OldPath
 	if key.work != nil {
 		base = key.work.Head
@@ -31,7 +31,7 @@ func readDiffBlame(ctx context.Context, key diffRequest, source []patchLine) (bl
 	}
 	var result blameResult
 	var err error
-	if ranges := blameRanges(source, true); len(ranges) > 0 {
+	if ranges := blameRanges(source, overflow, true); len(ranges) > 0 {
 		result.old, err = history.ReadBlame(ctx, key.repo, base, oldPath, ranges)
 		if err != nil {
 			return blameResult{}, err
@@ -40,18 +40,28 @@ func readDiffBlame(ctx context.Context, key diffRequest, source []patchLine) (bl
 	if key.work != nil {
 		return result, nil
 	}
-	if ranges := blameRanges(source, false); len(ranges) > 0 {
+	if ranges := blameRanges(source, overflow, false); len(ranges) > 0 {
 		result.new, err = history.ReadBlame(ctx, key.repo, key.id, key.file.Path, ranges)
 	}
 	return result, err
 }
 
-func blameRanges(source []patchLine, old bool) []history.LineRange {
+func blameRanges(source []patchLine, overflow *diffOverflow, old bool) []history.LineRange {
 	var ranges []history.LineRange
-	for _, line := range source {
-		n := line.new
+	for i, line := range source {
+		var n int
 		if old {
-			n = line.old
+			if line.old == lineOverflowSentinel && overflow != nil {
+				n = overflow.old[i]
+			} else {
+				n = int(line.old)
+			}
+		} else {
+			if line.new == lineOverflowSentinel && overflow != nil {
+				n = overflow.new[i]
+			} else {
+				n = int(line.new)
+			}
 		}
 		if n == 0 {
 			continue
@@ -81,10 +91,11 @@ func (b *diffBlame) update(w *workspace, d *diffView, width float32, split bool)
 	}
 	if b.load == nil {
 		source := d.source
+		overflow := d.overflow
 		b.load = ui.NewEffectKeyed(func(ctx context.Context, key diffRequest) (blameResult, error) {
 			ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 			defer cancel()
-			return readDiffBlame(ctx, key, source)
+			return readDiffBlame(ctx, key, source, overflow)
 		})
 	}
 	ui.Effect(b.load, d.key)

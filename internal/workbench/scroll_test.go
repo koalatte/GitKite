@@ -426,9 +426,10 @@ func TestDiffHatchAndSpanCache(t *testing.T) {
 
 	var sc diffSpanCache
 	palette := syntaxColors(&darkColors)
-	line := &patchLine{text: "+const foo = 42", new: 1}
+	text := "+const foo = 42"
+	line := &patchLine{start: 0, end: uint32(len(text)), new: 1}
 	sc.ensure(syntaxSlashComment, false, &darkColors)
-	s1 := sc.spansFor(line, line.text, 1, palette)
+	s1 := sc.spansFor(line, text, 1, palette)
 	if len(s1) == 0 || len(sc.entries) != 1 {
 		t.Fatalf("expected cached syntax spans, got %d entries", len(sc.entries))
 	}
@@ -436,7 +437,7 @@ func TestDiffHatchAndSpanCache(t *testing.T) {
 	if len(sc.entries) != 0 {
 		t.Fatal("toggling whitespace should invalidate span cache")
 	}
-	sc.spansFor(line, line.text, 1, palette)
+	sc.spansFor(line, text, 1, palette)
 	sc.ensure(syntaxSlashComment, true, &lightColors)
 	if len(sc.entries) != 0 {
 		t.Fatal("switching theme should invalidate span cache")

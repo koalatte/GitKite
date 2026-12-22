@@ -39,16 +39,12 @@ func TestSliceOriginalAndExtractSelection(t *testing.T) {
 		}
 	})
 	t.Run("split skips nil placeholders and triple-click keeps newline", func(t *testing.T) {
-		d := &diffView{
-			pairs: []patchPair{
-				{left: &patchLine{text: " keep", old: 1, new: 1}, right: &patchLine{text: " keep", old: 1, new: 1}},
-				{left: nil, right: &patchLine{text: "+added", old: 0, new: 2}},
-				{left: &patchLine{text: "-old\t中文", old: 2, new: 0}, right: nil},
-				{left: &patchLine{text: " end", old: 3, new: 3}, right: &patchLine{text: " end", old: 3, new: 3}},
-			},
-		}
+		raw := " keep\n-old\t中文\n+added\n end\n"
+		src, overflow := parsePatch("@@ -1,3 +1,3 @@\n" + raw)
+		d := &diffView{raw: "@@ -1,3 +1,3 @@\n" + raw, source: src, overflow: overflow}
+		d.pairRuns, _ = buildSplitRuns(src)
 		leftSrc := diffCodeSource{d: d, side: diffLeft}
-		if got := leftSrc.extractSelection(textview.Point{Line: 0, Byte: 0}, textview.Point{Line: 3, Byte: len(" end")}); got != "keep\nold\t中文\nend" {
+		if got := leftSrc.extractSelection(textview.Point{Line: 0, Byte: 0}, textview.Point{Line: 2, Byte: len(" end")}); got != "keep\nold\t中文\nend" {
 			t.Fatalf("left multi-line got %q", got)
 		}
 		if got := leftSrc.extractSelection(textview.Point{Line: 0, Byte: 0}, textview.Point{Line: 1, Byte: 0}); got != "keep\n" {
@@ -60,7 +56,8 @@ func TestSliceOriginalAndExtractSelection(t *testing.T) {
 		}
 	})
 	t.Run("snapshot keeps first char and tab", func(t *testing.T) {
-		d := &diffView{source: []patchLine{{text: "\talpha", new: 1}, {text: "+beta", new: 2}}}
+		raw := "\talpha\n+beta"
+		d := &diffView{raw: raw, source: parseSnapshot(raw)}
 		src := diffCodeSource{d: d, side: diffSnapshot}
 		disp := src.Line(0)
 		if got := src.extractSelection(textview.Point{Line: 0, Byte: 0}, textview.Point{Line: 0, Byte: len(disp)}); got != "\talpha" {

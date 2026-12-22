@@ -186,13 +186,13 @@ func (m *diffMinimap) prepare() {
 	}
 }
 
-func (m *miniStrip) include(line *patchLine) {
+func (m *miniStrip) include(d *diffView, line *patchLine) {
 	if line == nil {
 		return
 	}
 	m.added = m.added || line.old == 0
 	m.removed = m.removed || line.new == 0
-	text := line.text
+	text := d.lineText(line)
 	if len(text) > 0 {
 		text = text[1:]
 	}
@@ -224,11 +224,12 @@ func (d *diffView) minimap(w *workspace, rows int, width float32) {
 			m.stripRows = rows
 			for i := range rows {
 				strip := &m.strips[i*size/rows]
-				if len(d.pairs) > 0 {
-					strip.include(d.pairs[i].left)
-					strip.include(d.pairs[i].right)
+				if d.displayed == splitDiff {
+					left, right := d.pairAt(i)
+					strip.include(d, left)
+					strip.include(d, right)
 				} else {
-					strip.include(d.lines[i])
+					strip.include(d, d.unifiedLineAt(i))
 				}
 			}
 			rebuilt = true

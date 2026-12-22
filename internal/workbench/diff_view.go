@@ -34,15 +34,17 @@ type diffView struct {
 	mode, displayed    diffMode
 	changes            []int
 	current            int
+	raw                string
 	source             []patchLine
+	overflow           *diffOverflow
 	scroll             scrollPosition
 	lineWidth          float32
 	measuredScale      int
 	measuredWhitespace bool
 	key                diffRequest
 	load               *ui.EffectState[history.Patch, diffRequest]
-	lines              []*patchLine
-	pairs              []patchPair
+	lineRuns           []lineRun
+	pairRuns           []pairRun
 	truncated          bool
 	binary             bool
 	err                error
@@ -99,18 +101,17 @@ func (h *historyPage) openDiff(id string, file history.Change) {
 	d.resetContent()
 }
 
-func (d *diffView) resetContent() {
+func (d *diffView) clearContent() bool {
 	// Small previews can wait for normal GC. Large layouts also warrant
 	// returning idle heap pages after a file switch or close.
-	if d.reclaim != nil && len(d.source) >= 8192 {
-		d.reclaim()
-	}
+	reclaim := len(d.source) >= 8192
 	d.recenter, d.recenterWait = false, false
-	d.lines, d.err, d.truncated, d.binary = nil, nil, false, false
-	d.source, d.changes = nil, nil
+	d.raw = ""
+	d.lineRuns, d.err, d.truncated, d.binary = nil, nil, false, false
+	d.source, d.changes, d.overflow = nil, nil, nil
 	d.mini = diffMinimap{}
 	d.blame = diffBlame{}
-	d.pairs = nil
+	d.pairRuns = nil
 	d.leftView, d.rightView, d.unifiedView = textview.View{}, textview.View{}, textview.View{}
 	d.leftGutter, d.rightGutter, d.unifiedGutter = diffGutter{}, diffGutter{}, diffGutter{}
 	d.leftSel, d.rightSel, d.unifiedSel = textview.Selection{}, textview.Selection{}, textview.Selection{}
@@ -122,7 +123,26 @@ func (d *diffView) resetContent() {
 	d.spans = diffSpanCache{}
 	d.scroll = scrollPosition{}
 	d.lineWidth, d.measuredScale, d.measuredWhitespace = 0, 0, false
+	return reclaim
+}
+
+func (d *diffView) resetContent() {
+	if d.clearContent() && d.reclaim != nil {
+		d.reclaim()
+	}
 	ui.CurrentFrame().RequestRelayout()
+}
+
+func (d *diffView) release() {
+	if d == nil {
+		return
+	}
+	reclaim := d.reclaim
+	large := d.clearContent()
+	*d = diffView{}
+	if large && reclaim != nil {
+		reclaim()
+	}
 }
 
 func (h *historyPage) closeDiff() {
@@ -138,11 +158,6 @@ func (h *historyPage) closeDiff() {
 	h.scroll.activation = 0
 }
 
-type patchLine struct {
-	text     string
-	old, new int
-}
-
 type diffMode int
 
 const (
@@ -156,38 +171,13 @@ const (
 func (d *diffView) display(mode diffMode) {
 	d.mini = diffMinimap{}
 	d.displayed = mode
-	d.lines = nil
-	d.pairs = nil
+	d.lineRuns = nil
+	d.pairRuns = nil
 	d.changes = nil
-	changed := false
 	if mode == splitDiff {
-		pairs := alignPatch(d.source)
-		d.pairs = pairs[:0]
-		for _, pair := range pairs {
-			if pair.left == pair.right && pair.left.old == 0 {
-				changed = false
-				continue
-			}
-			edit := pair.left != pair.right
-			if edit && !changed {
-				d.changes = append(d.changes, len(d.pairs))
-			}
-			d.pairs = append(d.pairs, pair)
-			changed = edit
-		}
+		d.pairRuns, d.changes = buildSplitRuns(d.source)
 	} else {
-		d.lines = make([]*patchLine, 0, len(d.source))
-		for i := range d.source {
-			line := &d.source[i]
-			edit := (line.old == 0) != (line.new == 0)
-			if edit && !changed {
-				d.changes = append(d.changes, len(d.lines))
-			}
-			if edit || line.old > 0 {
-				d.lines = append(d.lines, line)
-			}
-			changed = edit
-		}
+		d.lineRuns, d.changes = buildUnifiedRuns(d.source)
 	}
 	d.leftView.Selection.Clear()
 	d.rightView.Selection.Clear()
@@ -307,78 +297,6 @@ func (d *diffView) controls(w *workspace, width float32, mode diffMode) {
 	}
 }
 
-func patchLines(text string) []patchLine {
-	lines := make([]patchLine, 0, strings.Count(text, "\n")+1)
-	var oldLine, newLine int
-	inHunk := false
-	for raw := range strings.Lines(text) {
-		raw = strings.TrimRight(raw, "\r\n")
-		line := patchLine{text: raw}
-		if strings.HasPrefix(raw, "diff ") {
-			inHunk = false
-		}
-		if strings.HasPrefix(raw, "\\ ") {
-			continue
-		}
-		if strings.HasPrefix(raw, "@@ ") {
-			fields := strings.Fields(raw)
-			if len(fields) >= 3 {
-				oldStart, _, _ := strings.Cut(fields[1][1:], ",")
-				newStart, _, _ := strings.Cut(fields[2][1:], ",")
-				oldLine, _ = strconv.Atoi(oldStart)
-				newLine, _ = strconv.Atoi(newStart)
-				inHunk = true
-			}
-		} else if inHunk && len(raw) > 0 {
-			if raw[0] == '-' || raw[0] == ' ' {
-				line.old = oldLine
-				oldLine++
-			}
-			if raw[0] == '+' || raw[0] == ' ' {
-				line.new = newLine
-				newLine++
-			}
-		}
-		lines = append(lines, line)
-	}
-	return lines
-}
-
-// Pair adjacent deletions and insertions within a hunk. The unified view
-// keeps the original Git order. Each pair points into the same parsed slice.
-type patchPair struct{ left, right *patchLine }
-
-func alignPatch(lines []patchLine) []patchPair {
-	pairs := make([]patchPair, 0, len(lines))
-	for i := 0; i < len(lines); {
-		line := &lines[i]
-		if (line.old == 0) == (line.new == 0) {
-			pairs = append(pairs, patchPair{line, line})
-			i++
-			continue
-		}
-		start := i
-		for i < len(lines) && lines[i].old != 0 && lines[i].new == 0 {
-			i++
-		}
-		pivot := i
-		for i < len(lines) && lines[i].old == 0 && lines[i].new != 0 {
-			i++
-		}
-		for j := 0; j < max(pivot-start, i-pivot); j++ {
-			var pair patchPair
-			if start+j < pivot {
-				pair.left = &lines[start+j]
-			}
-			if pivot+j < i {
-				pair.right = &lines[pivot+j]
-			}
-			pairs = append(pairs, pair)
-		}
-	}
-	return pairs
-}
-
 func lineNumber(n int) string {
 	if n == 0 {
 		return ""
@@ -455,16 +373,15 @@ func (h *historyPage) diffContent(w *workspace, width float32) {
 			d.err = err
 			d.binary = patch.Binary
 			if err == nil && !d.binary {
+				d.raw = patch.Text
 				if snapshot {
-					d.source = make([]patchLine, 0, strings.Count(patch.Text, "\n")+1)
-					for line := range strings.Lines(patch.Text) {
-						d.source = append(d.source, patchLine{text: strings.TrimRight(line, "\r\n"), new: len(d.source) + 1})
-					}
+					d.source = parseSnapshot(patch.Text)
+					d.overflow = nil
 				} else {
-					d.source = patchLines(patch.Text)
+					d.source, d.overflow = parsePatch(patch.Text)
 					if !strings.HasPrefix(patch.Text, "diff ") && !strings.Contains(patch.Text, "@@ ") {
 						for i := range d.source {
-							d.source[i].old, d.source[i].new = i+1, i+1
+							d.source[i].old, d.source[i].new = int32(i+1), int32(i+1)
 						}
 					}
 					d.display(mode)
@@ -501,13 +418,15 @@ func (h *historyPage) diffContent(w *workspace, width float32) {
 		d.measuredWhitespace = d.whitespace
 		d.lineWidth = 0
 		cellW, _ := ui.Canvas().MonoCellSize(scaled(12), 0)
-		for _, line := range d.source {
+		for i := range d.source {
+			line := &d.source[i]
 			if !snapshot && line.old == 0 && line.new == 0 {
 				continue
 			}
-			text := formatPatchLine(line.text, d.whitespace && !snapshot)
+			raw := d.lineText(line)
+			text := formatPatchLine(raw, d.whitespace && !snapshot)
 			if snapshot {
-				text = strings.ReplaceAll(line.text, "\t", "    ")
+				text = strings.ReplaceAll(raw, "\t", "    ")
 			}
 			gridWidth := float32(textColumns(text))*cellW + 16
 			measured := ui.CurrentFrame().Surface.TextWidthStyle(text, gfx.TextStyle{Size: scaled(12), Mono: true}) + 16
@@ -515,11 +434,11 @@ func (h *historyPage) diffContent(w *workspace, width float32) {
 		}
 	}
 	split := !snapshot && mode == splitDiff
-	n := len(d.lines)
+	n := d.unifiedCount()
 	if snapshot {
 		n = len(d.source)
 	} else if split {
-		n = len(d.pairs)
+		n = d.pairCount()
 	}
 	if n == 0 {
 		text := w.tr("空文件")

@@ -160,7 +160,7 @@ func TestFileDiffReturnsToHistory(t *testing.T) {
 	waitLabel(t, s, "+real change")
 	clickLabel(t, s, "返回历史")
 	waitLabel(t, s, "row 41")
-	if d := w.diff; d.source != nil || d.lines != nil || d.pairs != nil || d.changes != nil || d.mini.strips != nil || d.key.file.Path != "" {
+	if d := w.diff; d.raw != "" || d.source != nil || d.lineRuns != nil || d.pairRuns != nil || d.changes != nil || d.mini.strips != nil || d.key.file.Path != "" {
 		t.Fatal("closed diff still retains file content or layout")
 	}
 	restored, err := s.Locate("row 41")
@@ -240,11 +240,21 @@ func TestDiffRejectsStaleResults(t *testing.T) {
 }
 
 func TestPatchComparison(t *testing.T) {
-	lines := patchLines("@@ -10,3 +8,2 @@\n-old\n-extra\n+new\n same\n@@ -12,0 +11 @@\n+end\n")
-	pairs := alignPatch(lines)
-	if len(pairs) != 6 || pairs[1].left.text != "-old" || pairs[1].right.text != "+new" ||
-		pairs[2].right != nil || pairs[3].left.old != 12 || pairs[3].right.new != 9 ||
-		pairs[5].left != nil || pairs[5].right.new != 11 {
-		t.Fatalf("unexpected split rows for %+v", lines)
+	raw := "@@ -10,3 +8,2 @@\n-old\n-extra\n+new\n same\n@@ -12,0 +11 @@\n+end\n"
+	src, overflow := parsePatch(raw)
+	d := &diffView{raw: raw, source: src, overflow: overflow}
+	d.pairRuns, _ = buildSplitRuns(src)
+	if d.pairCount() != 4 {
+		t.Fatalf("pairCount = %d, want 4", d.pairCount())
+	}
+	l0, r0 := d.pairAt(0)
+	l1, r1 := d.pairAt(1)
+	l2, r2 := d.pairAt(2)
+	l3, r3 := d.pairAt(3)
+	if d.lineText(l0) != "-old" || d.lineText(r0) != "+new" ||
+		d.lineText(l1) != "-extra" || r1 != nil ||
+		l2.old != 12 || r2.new != 9 ||
+		l3 != nil || r3.new != 11 {
+		t.Fatalf("unexpected split rows: (%v,%v) (%v,%v) (%v,%v) (%v,%v)", l0, r0, l1, r1, l2, r2, l3, r3)
 	}
 }

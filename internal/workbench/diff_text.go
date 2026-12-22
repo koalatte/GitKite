@@ -182,26 +182,36 @@ func (s diffCodeSource) Count() int {
 	case diffSnapshot:
 		return len(s.d.source)
 	case diffLeft, diffRight:
-		return len(s.d.pairs)
+		return s.d.pairCount()
 	default:
-		return len(s.d.lines)
+		return s.d.unifiedCount()
+	}
+}
+
+func (s diffCodeSource) sourceIndex(n int) int {
+	if n < 0 || n >= s.Count() {
+		return -1
+	}
+	switch s.side {
+	case diffSnapshot:
+		return n
+	case diffLeft:
+		l, _ := s.d.pairIndicesAt(n)
+		return l
+	case diffRight:
+		_, r := s.d.pairIndicesAt(n)
+		return r
+	default:
+		return s.d.unifiedIndexAt(n)
 	}
 }
 
 func (s diffCodeSource) patchLine(n int) *patchLine {
-	if n < 0 || n >= s.Count() {
+	idx := s.sourceIndex(n)
+	if idx < 0 || idx >= len(s.d.source) {
 		return nil
 	}
-	switch s.side {
-	case diffSnapshot:
-		return &s.d.source[n]
-	case diffLeft:
-		return s.d.pairs[n].left
-	case diffRight:
-		return s.d.pairs[n].right
-	default:
-		return s.d.lines[n]
-	}
+	return &s.d.source[idx]
 }
 
 func (s diffCodeSource) Line(n int) string {
@@ -212,10 +222,11 @@ func (s diffCodeSource) Line(n int) string {
 	if line == nil {
 		return ""
 	}
+	raw := s.d.lineText(line)
 	if s.side == diffSnapshot {
-		return strings.ReplaceAll(line.text, "\t", "    ")
+		return strings.ReplaceAll(raw, "\t", "    ")
 	}
-	return formatPatchLine(line.text, s.whitespace)
+	return formatPatchLine(raw, s.whitespace)
 }
 
 func formatPatchLine(raw string, whitespace bool) string {
@@ -233,13 +244,14 @@ func (s diffCodeSource) rawCode(n int) (string, bool) {
 	if line == nil {
 		return "", false
 	}
+	raw := s.d.lineText(line)
 	if s.side == diffSnapshot {
-		return line.text, true
+		return raw, true
 	}
-	if len(line.text) == 0 {
+	if len(raw) == 0 {
 		return "", true
 	}
-	return line.text[1:], true
+	return raw[1:], true
 }
 
 func (s diffCodeSource) extractSelection(from, to textview.Point) string {
@@ -252,7 +264,7 @@ func (s diffCodeSource) extractSelection(from, to textview.Point) string {
 		if line == nil {
 			return ""
 		}
-		return sliceOriginal(line.text, hasPrefix, s.whitespace, from.Byte, to.Byte, false)
+		return sliceOriginal(s.d.lineText(line), hasPrefix, s.whitespace, from.Byte, to.Byte, false)
 	}
 	var out []string
 	for n := from.Line; n < to.Line; n++ {
@@ -261,7 +273,7 @@ func (s diffCodeSource) extractSelection(from, to textview.Point) string {
 			continue
 		}
 		if n == from.Line {
-			out = append(out, sliceOriginal(line.text, hasPrefix, s.whitespace, from.Byte, 0, true))
+			out = append(out, sliceOriginal(s.d.lineText(line), hasPrefix, s.whitespace, from.Byte, 0, true))
 		} else {
 			code, _ := s.rawCode(n)
 			out = append(out, code)
@@ -274,7 +286,7 @@ func (s diffCodeSource) extractSelection(from, to textview.Point) string {
 		return strings.Join(out, "\n") + "\n"
 	}
 	if line := s.patchLine(to.Line); line != nil {
-		out = append(out, sliceOriginal(line.text, hasPrefix, s.whitespace, 0, to.Byte, false))
+		out = append(out, sliceOriginal(s.d.lineText(line), hasPrefix, s.whitespace, 0, to.Byte, false))
 	}
 	return strings.Join(out, "\n")
 }
@@ -563,9 +575,9 @@ func lineTint(line *patchLine, snapshot bool, c *colors) gfx.Color {
 		return gfx.Color{}
 	}
 	switch {
-	case line.old == 0 && line.new > 0:
+	case line.old == 0 && line.new != 0:
 		return c.mint.WithAlpha(0.12)
-	case line.new == 0 && line.old > 0:
+	case line.new == 0 && line.old != 0:
 		return c.red.WithAlpha(0.12)
 	}
 	return gfx.Color{}
@@ -576,9 +588,9 @@ func lineForeground(line *patchLine, c *colors) (gfx.Color, bool) {
 		return gfx.Color{}, false
 	}
 	switch {
-	case line.old == 0 && line.new > 0:
+	case line.old == 0 && line.new != 0:
 		return c.mint, true
-	case line.new == 0 && line.old > 0:
+	case line.new == 0 && line.old != 0:
 		return c.red, true
 	}
 	return gfx.Color{}, false
@@ -668,13 +680,17 @@ func (d *diffView) gutterColumn(w *workspace, g *diffGutter, first, last int, si
 		for i := first; i <= last; i++ {
 			y := dc.Rect.Y + float32(i)*diffRowHeight
 			rowRect := gfx.Rect{X: dc.Rect.X, Y: y, Width: dc.Rect.Width - 1, Height: diffRowHeight}
-			line := src.patchLine(i)
+			lineIdx := src.sourceIndex(i)
+			var line *patchLine
+			if lineIdx >= 0 && lineIdx < len(d.source) {
+				line = &d.source[lineIdx]
+			}
 			active := i == activeLine
 			if bg := diffRowBackground(line, snapshot, active, c); bg.Alpha > 0 {
 				dc.Canvas.Fill(rowRect, bg)
 			}
-			isAdded := !snapshot && line != nil && line.old == 0 && line.new > 0
-			isRemoved := !snapshot && line != nil && line.new == 0 && line.old > 0
+			isAdded := !snapshot && line != nil && line.old == 0 && line.new != 0
+			isRemoved := !snapshot && line != nil && line.new == 0 && line.old != 0
 			if active || isAdded || isRemoved {
 				barColor, barWidth := c.blue, float32(3)
 				if !active {
@@ -692,7 +708,7 @@ func (d *diffView) gutterColumn(w *workspace, g *diffGutter, first, last int, si
 			}
 			oldNum, newNum := 0, i+1
 			if !snapshot {
-				oldNum, newNum = line.old, line.new
+				oldNum, newNum = d.oldLineNumber(lineIdx), d.newLineNumber(lineIdx)
 				if split && left {
 					newNum = 0
 				} else if split {
