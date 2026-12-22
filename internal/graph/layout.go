@@ -1,63 +1,160 @@
 // Package graph converts topologically ordered commits to independent row segments.
 package graph
 
-import "slices"
+import (
+	"math"
+	"math/bits"
+	"slices"
+)
 
 type Link struct {
 	Lane   int
 	Shared bool // The parent already has a vertical line through this row.
 }
 
+const (
+	linkSharedBit uint32 = 1 << 31
+	linkLaneMask  uint32 = linkSharedBit - 1
+)
+
+type packedLink uint32
+
+func packLink(link Link) packedLink {
+	v := uint32(link.Lane) & linkLaneMask
+	if link.Shared {
+		v |= linkSharedBit
+	}
+	return packedLink(v)
+}
+
+func (p packedLink) unpack() Link {
+	return Link{
+		Lane:   int(uint32(p) & linkLaneMask),
+		Shared: uint32(p)&linkSharedBit != 0,
+	}
+}
+
+type throughRun struct {
+	u16Start  uint32
+	u16Len    uint32
+	wideStart uint32
+	wideLen   uint32
+}
+
+// Row stores commit graph geometry without slice pointers so large histories
+// remain compact and avoid GC scanning overhead. Tracks 0..63 are inlined in
+// throughMask; higher tracks spill losslessly into Layout's compact pools.
 type Row struct {
-	Lane                      int
-	Incoming, Outgoing, Merge bool
-	Through                   []int
-	Links                     []Link
+	throughMask   uint64
+	Lane          int
+	overflowIndex uint32 // 0 when no lane >= 64 passes through; else index+1 in Layout.throughOverflow.
+	linkStart     uint32
+	linkCount     uint32
+	Incoming      bool
+	Outgoing      bool
+	Merge         bool
 }
 
 // Layout reserves at most one active column per pending parent, across pages.
 type Layout struct {
-	lanes       []string
-	throughSlab []int
-	linkSlab    []Link
+	lanes           []string
+	throughU16      []uint16
+	throughWide     []int
+	throughOverflow []throughRun
+	linkPool        []packedLink
 }
 
 func (g *Layout) appendThrough(row *Row, lane int) {
-	if len(row.Through) == 0 {
-		if cap(g.throughSlab)-len(g.throughSlab) < len(g.lanes) {
-			g.throughSlab = make([]int, 0, max(len(g.lanes)*2, 4096))
-		}
-		start := len(g.throughSlab)
-		g.throughSlab = append(g.throughSlab, lane)
-		row.Through = g.throughSlab[start:len(g.throughSlab):len(g.throughSlab)]
+	if lane >= 0 && lane < 64 {
+		row.throughMask |= 1 << uint(lane)
 		return
 	}
-	if cap(g.throughSlab) > len(g.throughSlab) && &row.Through[len(row.Through)-1] == &g.throughSlab[len(g.throughSlab)-1] {
-		start := len(g.throughSlab) - len(row.Through)
-		g.throughSlab = append(g.throughSlab, lane)
-		row.Through = g.throughSlab[start:len(g.throughSlab):len(g.throughSlab)]
-		return
+	var run *throughRun
+	if row.overflowIndex == 0 {
+		g.throughOverflow = append(g.throughOverflow, throughRun{
+			u16Start:  uint32(len(g.throughU16)),
+			wideStart: uint32(len(g.throughWide)),
+		})
+		row.overflowIndex = uint32(len(g.throughOverflow))
 	}
-	row.Through = append(row.Through, lane)
+	run = &g.throughOverflow[row.overflowIndex-1]
+	if lane >= 0 && lane <= math.MaxUint16 {
+		g.throughU16 = append(g.throughU16, uint16(lane))
+		run.u16Len++
+	} else {
+		g.throughWide = append(g.throughWide, lane)
+		run.wideLen++
+	}
 }
 
 func (g *Layout) appendLink(row *Row, link Link) {
-	if len(row.Links) == 0 {
-		if cap(g.linkSlab)-len(g.linkSlab) < 4 {
-			g.linkSlab = make([]Link, 0, 512)
-		}
-		start := len(g.linkSlab)
-		g.linkSlab = append(g.linkSlab, link)
-		row.Links = g.linkSlab[start:len(g.linkSlab):len(g.linkSlab)]
+	if row.linkCount == 0 {
+		row.linkStart = uint32(len(g.linkPool))
+	}
+	g.linkPool = append(g.linkPool, packLink(link))
+	row.linkCount++
+}
+
+// ForEachThrough calls fn for every straight-through lane in ascending order without allocating.
+func (g *Layout) ForEachThrough(row Row, fn func(lane int)) {
+	mask := row.throughMask
+	for mask != 0 {
+		lane := bits.TrailingZeros64(mask)
+		fn(lane)
+		mask &= mask - 1
+	}
+	if row.overflowIndex == 0 {
 		return
 	}
-	if cap(g.linkSlab) > len(g.linkSlab) && &row.Links[len(row.Links)-1] == &g.linkSlab[len(g.linkSlab)-1] {
-		start := len(g.linkSlab) - len(row.Links)
-		g.linkSlab = append(g.linkSlab, link)
-		row.Links = g.linkSlab[start:len(g.linkSlab):len(g.linkSlab)]
+	run := g.throughOverflow[row.overflowIndex-1]
+	endU16 := run.u16Start + run.u16Len
+	for _, lane := range g.throughU16[run.u16Start:endU16] {
+		fn(int(lane))
+	}
+	endWide := run.wideStart + run.wideLen
+	for _, lane := range g.throughWide[run.wideStart:endWide] {
+		fn(lane)
+	}
+}
+
+// Through returns the straight-through lanes for row in ascending order.
+func (g *Layout) Through(row Row) []int {
+	count := bits.OnesCount64(row.throughMask)
+	if row.overflowIndex != 0 {
+		run := g.throughOverflow[row.overflowIndex-1]
+		count += int(run.u16Len + run.wideLen)
+	}
+	if count == 0 {
+		return nil
+	}
+	out := make([]int, 0, count)
+	g.ForEachThrough(row, func(lane int) {
+		out = append(out, lane)
+	})
+	return out
+}
+
+// ForEachLink calls fn for every secondary parent link of row without allocating.
+func (g *Layout) ForEachLink(row Row, fn func(link Link)) {
+	if row.linkCount == 0 {
 		return
 	}
-	row.Links = append(row.Links, link)
+	end := row.linkStart + row.linkCount
+	for _, packed := range g.linkPool[row.linkStart:end] {
+		fn(packed.unpack())
+	}
+}
+
+// Links returns the secondary parent links for row.
+func (g *Layout) Links(row Row) []Link {
+	if row.linkCount == 0 {
+		return nil
+	}
+	out := make([]Link, 0, row.linkCount)
+	g.ForEachLink(row, func(link Link) {
+		out = append(out, link)
+	})
+	return out
 }
 
 func (g *Layout) reserve(id string) int {

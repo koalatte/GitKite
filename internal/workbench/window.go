@@ -49,7 +49,7 @@ func drawLaneBand(d *ui.DrawContext, accent gfx.Color, lane, count int, hasRef b
 	d.Canvas.Fill(edge, accent)
 }
 
-func drawRow(d *ui.DrawContext, row graph.Row, first, count int, author string, photo gfx.Bitmap, selected bool) {
+func drawRow(d *ui.DrawContext, layout *graph.Layout, row graph.Row, first, count int, author string, photo gfx.Bitmap, selected bool) {
 	h := d.Rect.Height
 	d.Canvas.Clip(d.Rect)
 	defer d.Canvas.Unclip()
@@ -71,11 +71,11 @@ func drawRow(d *ui.DrawContext, row graph.Row, first, count int, author string, 
 	drawVertical := func(lane int, col, y0, y1 float32) {
 		d.Canvas.Fill(gfx.Rect{X: d.Rect.X + col - 1, Y: d.Rect.Y + y0, Width: 2, Height: y1 - y0}, color(lane))
 	}
-	for _, lane := range row.Through {
+	layout.ForEachThrough(row, func(lane int) {
 		if lane >= first && lane < first+count {
 			drawVertical(lane, x(lane-first), 0, h)
 		}
-	}
+	})
 	visible := row.Lane >= first && row.Lane < first+count
 	if visible && row.Incoming {
 		drawVertical(row.Lane, mid, 0, h/2)
@@ -83,7 +83,7 @@ func drawRow(d *ui.DrawContext, row graph.Row, first, count int, author string, 
 	if visible && row.Outgoing {
 		drawVertical(row.Lane, mid, h/2, h)
 	}
-	for _, link := range row.Links {
+	layout.ForEachLink(row, func(link graph.Link) {
 		col := position(link.Lane)
 		offset := float32(8)
 		if col < mid {
@@ -94,7 +94,7 @@ func drawRow(d *ui.DrawContext, row graph.Row, first, count int, author string, 
 		if !link.Shared {
 			drawVertical(link.Lane, col, h/2+8, h)
 		}
-	}
+	})
 	if !visible {
 		// Point to a commit outside the visible lanes without drawing a false node.
 		edge, step := d.Rect.Width-5, float32(-5)

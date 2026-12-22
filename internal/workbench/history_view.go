@@ -121,9 +121,9 @@ func (h *historyPage) appendCommits(commits []history.Commit) {
 		row := h.layout.Next(c.ID, c.Parents)
 		h.rows = append(h.rows, row)
 		h.lanes = max(h.lanes, row.Lane+1)
-		for _, edge := range row.Links {
+		h.layout.ForEachLink(row, func(edge graph.Link) {
 			h.lanes = max(h.lanes, edge.Lane+1)
-		}
+		})
 	}
 }
 
@@ -514,7 +514,7 @@ func (h *historyPage) historyRows(w *workspace, columns columnWidths, width floa
 				}
 				ui.Row().Size(columns.graph, rowHeight).Shrink(0).Draw(func(d *ui.DrawContext) {
 					drawLaneBand(d, accent, row.Lane-h.first, count, columns.refs > 0 && c.Refs != "")
-					drawRow(d, row, h.first, count, c.Author, photo, active)
+					drawRow(d, &h.layout, row, h.first, count, c.Author, photo, active)
 				})
 			})
 		}
