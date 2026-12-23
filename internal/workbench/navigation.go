@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"context"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -12,13 +13,15 @@ import (
 )
 
 type navigationData struct {
-	gitDir, pick     string
-	detachedID       string
-	checkout         history.Checkout
-	refs             history.References
-	stashes          []history.Reference
-	stashErr         error
-	headErr, refsErr error
+	gitDir, pick           string
+	detachedID             string
+	checkout               history.Checkout
+	refs                   history.References
+	stashes                []history.Reference
+	worktrees, modules     []history.RelatedRepo
+	worktreeErr, moduleErr error
+	stashErr               error
+	headErr, refsErr       error
 }
 
 func readNavigation(ctx context.Context, key request) (navigationData, error) {
@@ -33,6 +36,8 @@ func readNavigation(ctx context.Context, key request) (navigationData, error) {
 	data.stashes, data.stashErr = history.ReadStashes(ctx, key.path)
 	data.gitDir, _ = history.GitDir(ctx, key.path)
 	data.pick = history.PickHead(data.gitDir)
+	data.worktrees, data.worktreeErr = history.ReadWorktrees(ctx, key.path)
+	data.modules, data.moduleErr = history.ReadSubmodules(ctx, key.path)
 	return data, nil
 }
 
@@ -64,6 +69,8 @@ type refGroup struct {
 	hasClosedDir   bool
 	resized        bool
 	title          string
+	readErr        error
+	related        map[string]history.RelatedRepo
 	refs, matching []history.Reference
 	list           ui.ListState
 	split          heightSplit
@@ -76,6 +83,8 @@ const (
 	remoteGroup
 	tagGroup
 	stashGroup
+	worktreeGroup
+	moduleGroup
 	groupCount
 )
 
@@ -87,15 +96,55 @@ type navigation struct {
 	query, filtered                 string
 	hidden, narrowOpen, flatRemotes bool
 	browsing, message               string
+	opening                         *ui.EffectState[string, request]
+	openActivation                  int
+	groupScroll                     scrollPosition
+}
+
+// A checkout may disappear between loading its row and clicking it. Validate
+// outside the paint, and discard the intent if the user switches tabs.
+func (w *workspace) updateRelatedOpen() bool {
+	n := &w.nav
+	if n.opening == nil {
+		return false
+	}
+	if w.writing || n.openActivation != w.activation {
+		n.opening = nil
+		return false
+	}
+	ui.Effect(n.opening, w.current)
+	path, err, done := n.opening.Take()
+	if !done {
+		return false
+	}
+	n.opening = nil
+	if err != nil {
+		w.messages.Show(w.tr("无法打开仓库"), w.errorText(err), ui.ToastError)
+		return false
+	}
+	w.open(path)
+	ui.CurrentFrame().RequestRelayout()
+	return true
+}
+
+func relatedGroup(title string, icon gfx.Icon, entries []history.RelatedRepo, err error) refGroup {
+	g := refGroup{title: title, icon: icon, collapsed: true, readErr: err, related: make(map[string]history.RelatedRepo)}
+	for _, entry := range entries {
+		g.refs = append(g.refs, history.Reference{Name: entry.Label, ID: entry.Path})
+		g.related[entry.Path] = entry
+	}
+	return g
 }
 
 func (n *navigation) setData(data navigationData) {
 	n.data, n.ready = data, true
 	n.groups = [groupCount]refGroup{
-		localGroup:  {title: "本地分支", icon: branchIcon, refs: data.refs.Local},
-		remoteGroup: {title: "远端分支", icon: remoteIcon, refs: data.refs.Remote, collapsed: true},
-		tagGroup:    {title: "标签", icon: tagIcon, refs: data.refs.Tags, collapsed: true},
-		stashGroup:  {title: "贮藏", icon: actions["Stash"].icon, refs: data.stashes, collapsed: true},
+		localGroup:    {title: "本地分支", icon: branchIcon, refs: data.refs.Local},
+		remoteGroup:   {title: "远端分支", icon: remoteIcon, refs: data.refs.Remote, collapsed: true},
+		tagGroup:      {title: "标签", icon: tagIcon, refs: data.refs.Tags, collapsed: true},
+		stashGroup:    {title: "贮藏", icon: actions["Stash"].icon, refs: data.stashes, collapsed: true, readErr: data.stashErr},
+		worktreeGroup: relatedGroup("工作树", openIcon, data.worktrees, data.worktreeErr),
+		moduleGroup:   relatedGroup("子模块", treeIcon, data.modules, data.moduleErr),
 	}
 	for i := range n.groups {
 		group := &n.groups[i]
@@ -108,11 +157,13 @@ func (n *navigation) filter() {
 	wasSearching := strings.TrimSpace(n.filtered) != ""
 	n.filtered = n.query
 	query := strings.ToLower(strings.TrimSpace(n.query))
+	pathQuery := filepath.ToSlash(query)
 	for i := range n.groups {
 		group := &n.groups[i]
 		group.matching = group.matching[:0]
 		for _, ref := range group.refs {
-			if query == "" || strings.Contains(strings.ToLower(ref.Name), query) {
+			if query == "" || strings.Contains(strings.ToLower(ref.Name), query) ||
+				group.related != nil && strings.Contains(strings.ToLower(filepath.ToSlash(ref.ID)), pathQuery) {
 				group.matching = append(group.matching, ref)
 			}
 		}
@@ -296,7 +347,7 @@ func (w *workspace) sidebar(h *historyPage, width float32) {
 		if width < 208 {
 			placeholder = w.tr("搜索")
 		}
-		field := ui.TextField(&n.query, w.tr("筛选引用"), placeholder).Width(0).Grow(1).Height(31).Tooltip(w.tr("搜索分支、标签和贮藏"))
+		field := ui.TextField(&n.query, w.tr("筛选引用"), placeholder).Width(0).Grow(1).Height(31).Tooltip(w.tr("搜索分支、标签、贮藏、工作树和子模块"))
 		if width >= 184 {
 			field.Icon(searchIcon)
 		}
@@ -328,7 +379,35 @@ func (w *workspace) sidebar(h *historyPage, width float32) {
 	if n.message != "" {
 		ui.Wrap(w.tr(n.message)).PadX(10).PadY(6).FontSize(scaled(12)).Color(paintColors().amber)
 	}
-	w.sidebarGroups(h, width, 0)
+	// Allow the group stack to scroll when six headers and a usable row
+	// per open list no longer fit. Each list keeps its own virtual scroll.
+	stack := w.scrollbars(ui.Scroll(), w.tr("筛选引用")).Height(0).Grow(1)
+	n.groupScroll.track(stack, w.activation)
+	minimum, _ := n.groupHeights(0)
+	stack.Children(func() {
+		ui.Column().Height(0).Grow(1).MinHeight(minimum).Children(func() {
+			w.sidebarGroups(h, width, 0)
+		})
+	})
+}
+
+func (n *navigation) groupHeights(start int) (minimum, content float32) {
+	for i := start; i < len(n.groups); i++ {
+		g := &n.groups[i]
+		minimum += headerHeight
+		if g.collapsed || len(g.rows) == 0 {
+			continue
+		}
+		minimum += 40 // One row plus room for a horizontal scrollbar.
+		if i+1 < len(n.groups) {
+			minimum += handleWidth
+		}
+		content += float32(len(g.rows)-1) * 29
+		if g.split.manual {
+			content = max(content, g.split.state.Pos)
+		}
+	}
+	return minimum, content
 }
 
 func (w *workspace) sidebarGroups(h *historyPage, width float32, start int) {
@@ -340,17 +419,21 @@ func (w *workspace) sidebarGroups(h *historyPage, width float32, start int) {
 		if g.collapsed {
 			arrow = nextIcon
 		}
-		header := ui.Button(w.tr(g.title)).Ghost().Height(32).FillWidth().PadX(10).Gap(6).Items(ui.Center)
+		header := ui.Button(w.tr(g.title)).Ghost().Height(headerHeight).FillWidth().PadX(10).Gap(6).Items(ui.Center)
 		if i == stashGroup {
 			header.Tooltip(w.tr("贮藏 (Stashes)"))
+		} else if i == worktreeGroup {
+			header.Tooltip("Worktrees")
+		} else if i == moduleGroup {
+			header.Tooltip("Submodules")
 		}
 		if header.Children(func() {
 			uiIcon(arrow, 13, paintColors().subtle)
 			uiIcon(g.icon, 15, paintColors().secondary)
 			ui.Text(w.tr(g.title)).Bold().FontSize(scaled(13)).Ellipsis()
 			ui.Spacer()
-			if i == stashGroup && n.data.stashErr != nil {
-				ui.Text(w.tr("读取失败")).FontSize(scaled(12)).Color(paintColors().amber).OverflowTooltip(w.errorText(n.data.stashErr))
+			if g.readErr != nil {
+				ui.Text(w.tr("读取失败")).FontSize(scaled(12)).Color(paintColors().amber).OverflowTooltip(w.errorText(g.readErr))
 			} else {
 				ui.Text(strconv.Itoa(len(g.matching))).FontSize(scaled(12)).Muted()
 			}
@@ -369,19 +452,7 @@ func (w *workspace) sidebarGroups(h *historyPage, width float32, start int) {
 			if i+1 == len(n.groups) {
 				return
 			}
-			minimum := float32(0)
-			content := float32(0)
-			for j := i + 1; j < len(n.groups); j++ {
-				next := &n.groups[j]
-				minimum += headerHeight
-				if !next.collapsed && len(next.rows) > 0 {
-					minimum += 40 + handleWidth
-					content += float32(len(next.rows)-1) * 29
-					if next.split.manual {
-						content = max(content, next.split.state.Pos)
-					}
-				}
-			}
+			minimum, content := n.groupHeights(i + 1)
 			g.split.divider(box, w.tr("调整")+w.tr(g.title)+w.tr("高度"), 29, minimum)
 			rest := ui.Column().Height(0).Grow(1).MinHeight(minimum)
 			if !g.split.manual {
@@ -435,6 +506,10 @@ func (w *workspace) refList(h *historyPage, width float32, i int) ui.Box {
 		ref := g.rows[row.Index]
 		c := paintColors()
 		row.Element.Height(29).Items(ui.Center).PadX(6)
+		if entry, ok := g.related[ref.ID]; ok {
+			w.relatedRow(row, g, entry)
+			return
+		}
 		if ref.count > 0 {
 			ui.Row().Width(0).Grow(1).Height(25).PadX(8).Gap(7).Radius(7).Items(ui.Center).Children(func() {
 				arrow := nextIcon
@@ -540,6 +615,43 @@ func (w *workspace) refList(h *historyPage, width float32, i int) ui.Box {
 		ui.CurrentFrame().RequestRelayout()
 	}
 	return box
+}
+
+func (w *workspace) relatedRow(row ui.ListRow, g *refGroup, entry history.RelatedRepo) {
+	c := paintColors()
+	row.Element.Tooltip(entry.Path)
+	pill := ui.Row().Width(0).Grow(1).Height(25).PadX(8).Gap(7).Radius(7).Items(ui.Center)
+	if entry.Current {
+		pill.Background(c.blue.WithAlpha(0.08)).Border(1, c.blue.WithAlpha(0.24))
+	}
+	pill.Children(func() {
+		if entry.Current {
+			ui.Text("✓").Width(12).Bold().Color(c.blue)
+		} else {
+			uiIcon(g.icon, 13, c.subtle)
+		}
+		name := ui.Text(entry.Label).FontSize(scaled(13)).Width(0).Grow(1).Ellipsis().Color(c.secondary)
+		if entry.Current {
+			name.Color(c.ink).Bold()
+		} else if !entry.Available {
+			name.Muted()
+			ui.Text(w.tr("未检出")).FontSize(scaled(11)).Muted().Shrink(0)
+		}
+	})
+	ui.ContextMenu(row.Element, func(menu *ui.MenuItems) {
+		if menu.Item(w.tr("复制仓库路径")).Icon(copyIcon).Clicked() {
+			w.copyText(entry.Path)
+		}
+	})
+	if entry.Available && !entry.Current && !w.writing && row.Element.Clicked() {
+		w.nav.openActivation = w.activation
+		w.nav.opening = ui.NewEffect[string, request](func(ctx context.Context) (string, error) {
+			ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+			defer cancel()
+			return entry.Path, entry.CheckOpen(ctx)
+		})
+		ui.CurrentFrame().RequestRelayout()
+	}
 }
 
 func (w *workspace) stashRow(h *historyPage, row ui.ListRow, ref refRow, g *refGroup) {

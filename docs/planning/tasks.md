@@ -15,6 +15,10 @@
 
 默认一次完成一项，交接时指出下一项。
 
+## 原生工作台导航与差异
+
+本批任务（GK-068 至 GK-071）均已完成，详见下方「已完成」。
+
 ## 本轮 · 原生工作台内存优化
 
 先修复关闭和刷新仓库时的历史页滞留，再测首屏绘制、提交搜索、轨道和差异的开销。按表格顺序领取，每项独立提交。下列数值为本轮对照目标，发布验收沿用 [NFR-001](../product/PRD.md#质量要求)。[样本与测量方法](../quality/performance.md#原生工作台内存复测)
@@ -46,6 +50,10 @@
 
 | 编号 | 交付范围 | 验证结果与证据 |
 | --- | --- | --- |
+| GK-070 | [FR-010](../product/operations.md#冲突解决工作台) 分支旁打开冲突，逐块解决、复核并暂存，过期拒绝写入。依赖 GK-034 | `TestConflictMergeResolveAndUndo`、`TestConflictRejectsStaleWrite`、`TestConflictModifyDeleteAndCherryPick`、`TestConflictBinary`、`TestConflictWorkbenchResolveAndStage`、`TestConflictWorkbenchRejectsStaleWrite`、`TestConflictWorkbenchModifyDelete` 通过。支持 Merge / Rebase / Cherry-pick / Revert / Stash apply 识别、共同祖先展开、逐块采用左侧/右侧/保留双方/手工编辑/撤销、上一/下一冲突、删除修改与二进制冲突处理及过期拒绝写入。 |
+| GK-068 | [FR-003](../specs/branch-navigation.md) 左栏工作树与子模块支持搜索、展开和打开。依赖 GK-031 | `TestRelatedWorktrees`、`TestRelatedSubmoduleIndex`、`TestRelatedCancellation`、`TestSidebarRelatedOpen`、`TestSidebarRelatedSearch`、`TestSidebarRelatedFailure`、`TestSidebarRelatedShortWindow`、`TestSidebarStashPreview`、`TestNavigationFollowsRepository`、`TestLocateBeyondFirstPage` 通过；补齐英文翻译。 |
+| GK-069 | [FR-004](../product/workbench.md#原生设置) 调整代码字体、字号、行距与 Tab 后预览并持久化。依赖 GK-033 | 已提交 `b77cf02`。覆盖等宽字体、字号、行距、Tab 宽度即时预览与持久化，以及行号/追溯同步和复制保留制表符。 |
+| GK-071 | [FR-004](../product/PRD.md#fr-004-提交详情与文件差异) 右栏汇总和文件行按增删数显示五格条。依赖 GK-027 | 已提交 `4dd718e`。为树形和平铺文件列表预留统计宽度，覆盖小计、比例与单侧变更。 |
 | GK-061 | [FR-005](../product/workbench.md#原生工作区与提交) 勾选 Amend 回填说明并预览修改 HEAD。依赖 GK-057 | TestAmendPanel、TestWorktreeAmend 通过。覆盖普通草稿恢复、仅修改空提交说明、保留合并父提交、已暂存与磁盘内容分离、预览失效。 |
 | GK-060 | [FR-007](../specs/pick.md) 右键执行 Cherry-pick，支持多选、合并提交和冲突恢复。依赖 GK-034 | TestCherryPickMenu、TestCherryPickMainline、TestPickMerge、TestCherryPickRestart、TestPickRecovery 通过。覆盖重启后继续、跳过、中止、序列过期。 |
 | GK-059 | [FR-006](../product/operations.md) 快捷栏直接快进拉取，原位显示进度。依赖 GK-022 | TestPullWithoutDialog、TestQuickSync 通过。覆盖已同步、本地领先、快进与分叉。Windows 106 DPI、1236 × 817 像素核对拉取按钮转圈。 |

@@ -33,9 +33,10 @@ func gearGlyph() gfx.Icon {
 }
 
 var (
-	gearIcon    = gearGlyph()
-	clockIcon   = glyph(gfx.MoveTo(22, 12), gfx.CubicTo(22, 25.3, 2, 25.3, 2, 12), gfx.CubicTo(2, -1.3, 22, -1.3, 22, 12), gfx.ClosePath(), gfx.MoveTo(12, 6), gfx.LineTo(12, 12), gfx.LineTo(16, 15))
-	paletteIcon = glyph(gfx.MoveTo(12, 2), gfx.CubicTo(0, 2, -2, 21, 12, 22), gfx.QuadTo(15, 22, 14, 19), gfx.QuadTo(12, 15, 17, 15), gfx.CubicTo(26, 15, 22, 2, 12, 2), gfx.ClosePath(), gfx.MoveTo(6, 12), gfx.LineTo(6.6, 12), gfx.MoveTo(8, 7.5), gfx.LineTo(8.6, 7.5), gfx.MoveTo(13, 6.5), gfx.LineTo(13.6, 6.5), gfx.MoveTo(17, 9.5), gfx.LineTo(17.6, 9.5))
+	gearIcon     = gearGlyph()
+	conflictIcon = glyph(gfx.MoveTo(12, 3), gfx.LineTo(22, 20), gfx.LineTo(2, 20), gfx.ClosePath(), gfx.MoveTo(12, 9.5), gfx.LineTo(12, 14), gfx.MoveTo(12, 17), gfx.LineTo(12, 17.2))
+	clockIcon    = glyph(gfx.MoveTo(22, 12), gfx.CubicTo(22, 25.3, 2, 25.3, 2, 12), gfx.CubicTo(2, -1.3, 22, -1.3, 22, 12), gfx.ClosePath(), gfx.MoveTo(12, 6), gfx.LineTo(12, 12), gfx.LineTo(16, 15))
+	paletteIcon  = glyph(gfx.MoveTo(12, 2), gfx.CubicTo(0, 2, -2, 21, 12, 22), gfx.QuadTo(15, 22, 14, 19), gfx.QuadTo(12, 15, 17, 15), gfx.CubicTo(26, 15, 22, 2, 12, 2), gfx.ClosePath(), gfx.MoveTo(6, 12), gfx.LineTo(6.6, 12), gfx.MoveTo(8, 7.5), gfx.LineTo(8.6, 7.5), gfx.MoveTo(13, 6.5), gfx.LineTo(13.6, 6.5), gfx.MoveTo(17, 9.5), gfx.LineTo(17.6, 9.5))
 )
 
 func panelGlyph(x float32) gfx.Icon {

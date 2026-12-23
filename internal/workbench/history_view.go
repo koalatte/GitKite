@@ -17,6 +17,7 @@ type historyPage struct {
 	layout                        graph.Layout
 	repo                          string
 	diff                          *diffView
+	conflict                      *conflictView
 	scroll                        scrollPosition
 	lastRowHeight                 float32
 	commits                       []history.Commit
@@ -81,6 +82,9 @@ func (h *historyPage) release() {
 	if h.diff != nil {
 		h.diff.release()
 	}
+	if h.conflict != nil {
+		h.conflict.release()
+	}
 	if h.panel != nil {
 		h.panel.release()
 	}
@@ -94,7 +98,7 @@ func (w *workspace) newHistoryPage(commits []history.Commit, read detailReader) 
 		trail:    []string{commits[0].ID},
 		action:   newActionDialog(),
 		children: make(map[string][]string),
-		repo:     w.current.path, diff: w.newDiff(),
+		repo:     w.current.path, diff: w.newDiff(), conflict: newConflictView(),
 		positions: make(map[string]int, len(commits)),
 		panel:     newDetailPanel(w.current.path, read), previous: -1,
 	}
@@ -199,6 +203,9 @@ func (h *historyPage) view(w *workspace) {
 	if h.released {
 		return
 	}
+	if w.updateRelatedOpen() {
+		return
+	}
 	w.commit.update(w, h)
 	if h.released {
 		return
@@ -226,8 +233,10 @@ func (h *historyPage) view(w *workspace) {
 		w.hideDetail = false
 		h.panel.search.open, h.panel.search.focus = true, true
 	}
-	if !w.writing && !w.commit.confirm && (h.diff.key.id != "" || h.comparison != nil || w.commit.active) && ui.Shortcut(0, "escape") {
-		if h.diff.key.id != "" {
+	if !w.writing && !w.commit.confirm && (h.conflict.active() || h.diff.key.id != "" || h.comparison != nil || w.commit.active) && ui.Shortcut(0, "escape") {
+		if h.conflict.active() {
+			h.closeConflict()
+		} else if h.diff.key.id != "" {
 			h.closeDiff()
 		} else if w.commit.active {
 			w.commit.active = false
@@ -275,15 +284,11 @@ func (h *historyPage) view(w *workspace) {
 				flat, writing, en   bool
 				theme               themeID
 				scale, spacing      int
-				stashErr, refsErr   bool
+				refsErr             bool
 				switching, hasStash bool
 				cmpTarget, cmpName  string
-				local, remote, tags int
-				stashes             int
-				localOpen           bool
-				remoteOpen          bool
-				tagsOpen            bool
-				stashOpen           bool
+				counts              [groupCount]int
+				collapsed, failed   [groupCount]bool
 				draftName, draftUp  string
 			}{
 				tabID: w.id, act: w.activation, seq: w.current.sequence,
@@ -293,17 +298,17 @@ func (h *historyPage) view(w *workspace) {
 				detached: w.nav.data.checkout.DetachedID, pick: w.nav.data.pick,
 				flat: w.nav.flatRemotes, writing: w.writing, en: w.english,
 				theme: w.prefs.themeID(), scale: w.prefs.Scale, spacing: w.prefs.Spacing,
-				stashErr: w.nav.data.stashErr != nil, refsErr: w.nav.data.refsErr != nil,
+				refsErr:   w.nav.data.refsErr != nil,
 				switching: h.action.background && h.action.draft.Kind == "Switch",
 				hasStash:  h.comparison != nil && h.comparison.stash,
-				local:     len(w.nav.data.refs.Local), remote: len(w.nav.data.refs.Remote),
-				tags: len(w.nav.data.refs.Tags), stashes: len(w.nav.data.stashes),
-				localOpen:  !w.nav.groups[localGroup].collapsed,
-				remoteOpen: !w.nav.groups[remoteGroup].collapsed,
-				tagsOpen:   !w.nav.groups[tagGroup].collapsed,
-				stashOpen:  !w.nav.groups[stashGroup].collapsed,
-				draftName:  h.action.draft.Name,
-				draftUp:    h.action.draft.Upstream,
+				draftName: h.action.draft.Name,
+				draftUp:   h.action.draft.Upstream,
+			}
+			for i := range w.nav.groups {
+				g := &w.nav.groups[i]
+				sideKey.counts[i] = len(g.matching)
+				sideKey.collapsed[i] = g.collapsed
+				sideKey.failed[i] = g.readErr != nil
 			}
 			if h.comparison != nil && h.comparison.stash {
 				sideKey.cmpTarget, sideKey.cmpName = h.comparison.target, h.comparison.name
@@ -360,7 +365,9 @@ func (h *historyPage) content(w *workspace, width float32, stacked bool) {
 				w.diffWheelID, w.diffWheelSeq = diffID, diffSeq
 				w.wheel.stop()
 			}
-			if diffID != "" {
+			if h.conflict.active() {
+				h.conflict.view(w, h)
+			} else if diffID != "" {
 				h.diffContent(w, innerListWidth)
 			} else if len(h.commits) == 0 {
 				ui.Column().Grow(1).Center().Children(func() { ui.Text(w.tr("仓库还没有提交")).Muted() })
@@ -557,10 +564,7 @@ func (h *historyPage) historyRows(w *workspace, columns columnWidths, width floa
 				if columns.graph == 0 {
 					return
 				}
-				var photo gfx.Bitmap
-				if !row.Merge {
-					photo = w.authorPhoto(c.Email)
-				}
+				photo := w.authorPhoto(c.Email)
 				ui.Row().Size(columns.graph, rowHeight).Shrink(0).Draw(func(d *ui.DrawContext) {
 					if h.released {
 						return

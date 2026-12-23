@@ -106,17 +106,11 @@ func drawRow(d *ui.DrawContext, layout *graph.Layout, row graph.Row, first, coun
 	}
 	accent := color(row.Lane)
 	radius := float32(11)
-	if row.Merge {
-		radius = 6
-	}
 	dot := gfx.Rect{X: d.Rect.X + mid - radius, Y: d.Rect.Y + h/2 - radius, Width: 2 * radius, Height: 2 * radius}
 	if selected {
 		d.Canvas.Rounded(dot.Inset(gfx.All(-2)), radius+2, selectedRingColor(accent))
 	}
 	d.Canvas.Rounded(dot, radius, accent)
-	if row.Merge {
-		return
-	}
 	if photo.Width > 0 {
 		drawPhoto(d, photo, dot.Inset(gfx.All(2)))
 		return

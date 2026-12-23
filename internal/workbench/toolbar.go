@@ -204,6 +204,7 @@ func (h *historyPage) toolbar(w *workspace, width float32) {
 	if w.commit.state != nil {
 		pendingCount = w.commit.state.Count
 	}
+	conflictCount := w.commit.conflictCount()
 	side, button, compact := w.quick.layout(width, pendingCount)
 	c := paintColors()
 	ui.Row().Height(44).Shrink(0).PadX(toolbarPadding).Gap(toolbarGap).Background(c.caption).Items(ui.Center).Children(func() {
@@ -216,7 +217,26 @@ func (h *historyPage) toolbar(w *workspace, width float32) {
 				w.nav.setVisible(width, !w.nav.visible(width))
 				ui.CurrentFrame().RequestRelayout()
 			}
-			w.selectors(h, side-36)
+			selectorsWidth := side - 36
+			badgeReserve := float32(0)
+			if conflictCount > 0 && selectorsWidth >= 226 {
+				badgeReserve = 88
+			}
+			w.selectors(h, selectorsWidth-badgeReserve)
+			if conflictCount > 0 && selectorsWidth >= 226 {
+				label := fmt.Sprintf(w.tr("冲突 · %d"), conflictCount)
+				badge := ui.Button(label).Ghost().Height(26).PadX(8).Gap(5).Radius(8).Shrink(0).Items(ui.Center).
+					Background(c.red.WithAlpha(0.12)).Border(1, c.red.WithAlpha(0.32)).
+					Hover(ui.Look{}.Background(c.red.WithAlpha(0.20))).
+					Tooltip(w.tr("查看并解决冲突"))
+				badge.Children(func() {
+					uiIcon(conflictIcon, 13, c.red).Shrink(0)
+					ui.Text(label).FontSize(scaled(12)).Bold().Color(c.red).Shrink(0)
+				})
+				if badge.Clicked() {
+					h.openCommit(w)
+				}
+			}
 		})
 		ui.Row().Height(34).Shrink(0).Radius(10).PadX(4).Gap(toolbarGap).Background(c.canvasBG).Border(1, c.rule).Items(ui.Center).Children(func() {
 			w.quick.buttons(w, h, button, compact)

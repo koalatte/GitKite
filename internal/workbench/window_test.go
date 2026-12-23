@@ -184,15 +184,15 @@ func TestConsecutiveMergeNodes(t *testing.T) {
 		}
 		var dots, outlines int
 		for _, p := range s.Snapshot().Primitives {
-			if p.Color == gfx.RGB24(darkPalette[0]) && p.Bounds.Width == 12 && p.Radius == 6 {
+			if p.Color == gfx.RGB24(darkPalette[0]) && p.Bounds.Width == 22 && p.Radius == 11 {
 				dots++
 			}
-			if p.Color == darkColors.ink && p.Radius == 8 && p.Bounds.Y+8 == selected.Bounds.Y+rowHeight/2 {
+			if p.Color == darkColors.ink && p.Radius == 13 && p.Bounds.Y+13 == selected.Bounds.Y+rowHeight/2 {
 				outlines++
 			}
 		}
-		if dots != 2 || outlines != 1 {
-			t.Errorf("%s: got %d merge dots and %d selection outlines", subject, dots, outlines)
+		if dots != 3 || outlines != 1 {
+			t.Errorf("%s: got %d avatar nodes and %d selection outlines", subject, dots, outlines)
 		}
 	}
 }
@@ -395,6 +395,9 @@ func TestSidebarStashPreview(t *testing.T) {
 	waitBranch(t, s, "main")
 	clickLabel(t, s, "贮藏")
 	waitLabel(t, s, "stash@{0}  On main: review")
+	// The current worktree is also a non-empty, initially collapsed group.
+	clickLabel(t, s, "全部展开引用")
+	waitLabel(t, s, filepath.Base(repo)+" · main")
 	clickLabel(t, s, "全部折叠引用")
 	if _, err := s.Locate("stash@{1}  On main: 草稿"); err == nil {
 		t.Fatal("stash still visible after collapse")
@@ -1187,7 +1190,11 @@ func TestNavigationFollowsRepository(t *testing.T) {
 			})
 			w.loadNav = ui.NewEffectKeyed(func(ctx context.Context, key request) (navigationData, error) {
 				if key.path == second {
-					return navigationData{checkout: history.Checkout{Branch: "new-main"}}, nil
+					return navigationData{
+						checkout:  history.Checkout{Branch: "new-main"},
+						worktrees: []history.RelatedRepo{{Path: second, Label: "new-tree"}},
+						modules:   []history.RelatedRepo{{Path: filepath.Join(second, "deps"), Label: "new-module"}},
+					}, nil
 				}
 				close(started)
 				defer close(done)
@@ -1200,9 +1207,13 @@ func TestNavigationFollowsRepository(t *testing.T) {
 					t.Error("previous navigation read not cancelled")
 				}
 				if outcome == "failure" {
-					return navigationData{headErr: context.DeadlineExceeded}, nil
+					return navigationData{headErr: context.DeadlineExceeded, worktreeErr: context.DeadlineExceeded, moduleErr: context.DeadlineExceeded}, nil
 				}
-				return navigationData{checkout: history.Checkout{Branch: "obsolete"}}, nil
+				return navigationData{
+					checkout:  history.Checkout{Branch: "obsolete"},
+					worktrees: []history.RelatedRepo{{Label: "old-tree"}},
+					modules:   []history.RelatedRepo{{Label: "old-module"}},
+				}, nil
 			})
 			s := openSession(t, w)
 			select {
@@ -1226,6 +1237,12 @@ func TestNavigationFollowsRepository(t *testing.T) {
 			}
 			waitLabel(t, s, second)
 			waitBranch(t, s, "new-main")
+			for i, name := range map[int]string{worktreeGroup: "new-tree", moduleGroup: "new-module"} {
+				g := &w.nav.groups[i]
+				if g.readErr != nil || len(g.rows) != 1 || g.rows[0].Name != name {
+					t.Fatalf("stale %s: %+v, %v", g.title, g.rows, g.readErr)
+				}
+			}
 		})
 	}
 }

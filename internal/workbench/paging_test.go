@@ -57,6 +57,8 @@ func TestLocateBeyondFirstPage(t *testing.T) {
 	clickLabel(t, s, "标签")
 	clickLabel(t, s, "older-tag")
 	waitLabel(t, s, "change-0510")
+	// The current worktree is also a non-empty, initially collapsed group.
+	clickLabel(t, s, "全部展开引用")
 	clickLabel(t, s, "全部折叠引用")
 	clickLabel(t, s, "定位当前分支")
 	waitLabel(t, s, "change-0001")

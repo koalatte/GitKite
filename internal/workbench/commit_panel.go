@@ -79,7 +79,9 @@ func (h *historyPage) emptyView(w *workspace) {
 		return
 	}
 	if !w.writing && !w.commit.confirm && ui.Shortcut(0, "escape") {
-		if h.diff.key.id != "" {
+		if h.conflict.active() {
+			h.closeConflict()
+		} else if h.diff.key.id != "" {
 			h.closeDiff()
 		} else {
 			w.commit.active = false
@@ -143,16 +145,36 @@ func drawDashedBorder(dc *ui.DrawContext, r gfx.Rect, color gfx.Color) {
 	}
 }
 
+func (p *commitPanel) conflictCount() int {
+	if p.state == nil {
+		return 0
+	}
+	n := 0
+	for _, f := range p.state.Unstaged {
+		if f.Status == "U" {
+			n++
+		}
+	}
+	return n
+}
+
 func (p *commitPanel) pendingRow(w *workspace, h *historyPage, c columnWidths) {
 	if p.state == nil || p.state.Count == 0 && !p.active {
 		return
 	}
 	colors := paintColors()
-	bg := colors.blue.WithAlpha(0.08)
-	borderColor := colors.blue.WithAlpha(0.45)
+	conflicts := p.conflictCount()
+	accent := colors.blue
+	bg := accent.WithAlpha(0.08)
+	borderColor := accent.WithAlpha(0.45)
+	if conflicts > 0 {
+		accent = colors.red
+		bg = accent.WithAlpha(0.10)
+		borderColor = accent.WithAlpha(0.55)
+	}
 	if p.active {
 		bg = colors.selectedBG
-		borderColor = colors.blue.WithAlpha(0.75)
+		borderColor = accent.WithAlpha(0.75)
 	}
 	ui.Row().FillWidth().Shrink(0).PadX(8).PadY(4).Children(func() {
 		row := ui.Button(w.tr("待提交")).Ghost().FillWidth().Height(max(32, w.prefs.rowHeight()+2)).Shrink(0).
@@ -162,13 +184,13 @@ func (p *commitPanel) pendingRow(w *workspace, h *historyPage, c columnWidths) {
 		})
 		row.Children(func() {
 			if c.refs > 0 {
-				ui.Text(w.tr("工作区")).Width(c.refs).Color(colors.blue).Bold().FontSize(scaled(12))
+				ui.Text(w.tr("工作区")).Width(c.refs).Color(accent).Bold().FontSize(scaled(12))
 			}
 			if c.graph > 0 {
 				ui.Row().Width(c.graph).Height(22).PadLeft(firstLaneX - 9).Items(ui.Center).Children(func() {
 					ui.Row().Size(16, 16).Draw(func(dc *ui.DrawContext) {
 						center := dc.Rect.Centered(12, 12)
-						dc.Canvas.Rounded(center, 6, colors.blue.WithAlpha(0.28))
+						dc.Canvas.Rounded(center, 6, accent.WithAlpha(0.28))
 						dc.Canvas.Rounded(center.Inset(gfx.All(2)), 4, colors.canvasBG)
 						dc.Canvas.Fill(gfx.Rect{X: center.X + 5, Y: center.Y - 1, Width: 2, Height: 3}, colors.canvasBG)
 						dc.Canvas.Fill(gfx.Rect{X: center.X + 5, Y: center.Bottom() - 2, Width: 2, Height: 3}, colors.canvasBG)
@@ -177,9 +199,20 @@ func (p *commitPanel) pendingRow(w *workspace, h *historyPage, c columnWidths) {
 					})
 				})
 			}
-			ui.Text(fmt.Sprintf(w.tr("待提交 · %d 个文件"), p.state.Count)).FontSize(scaled(12.5)).Color(colors.blue).Ellipsis()
-			ui.Spacer()
-			ui.Text(w.tr("进入提交 →")).FontSize(scaled(11)).Mono().Color(colors.blue).Shrink(0)
+			if conflicts > 0 {
+				uiIcon(conflictIcon, 14, accent).Shrink(0)
+				message := fmt.Sprintf(w.tr("存在冲突 · %d 个文件"), conflicts)
+				if p.state.Count > conflicts {
+					message = fmt.Sprintf(w.tr("待提交 · %d 个文件（含 %d 处冲突）"), p.state.Count, conflicts)
+				}
+				ui.Text(message).FontSize(scaled(12.5)).Bold().Color(accent).Ellipsis()
+				ui.Spacer()
+				ui.Text(w.tr("解决冲突 →")).FontSize(scaled(11)).Mono().Color(accent).Shrink(0)
+			} else {
+				ui.Text(fmt.Sprintf(w.tr("待提交 · %d 个文件"), p.state.Count)).FontSize(scaled(12.5)).Color(accent).Ellipsis()
+				ui.Spacer()
+				ui.Text(w.tr("进入提交 →")).FontSize(scaled(11)).Mono().Color(accent).Shrink(0)
+			}
 		})
 		if row.Clicked() {
 			h.openCommit(w)
@@ -327,8 +360,13 @@ func (p *commitPanel) group(w *workspace, h *historyPage, state *history.Worktre
 				}
 			})
 			if button.Clicked() {
-				h.openDiff(title, file)
-				h.diff.key.work, h.diff.key.staged = state, staged
+				if file.Status == "U" {
+					h.openConflict(w, file.Path)
+				} else {
+					h.closeConflict()
+					h.openDiff(title, file)
+					h.diff.key.work, h.diff.key.staged = state, staged
+				}
 			}
 			if tool(action+" "+file.Path, icon, true).Size(24, 24).Color(paintColors().blue).Disabled(blocked).Clicked() {
 				p.start(w, history.WorktreeEdit{File: file, Unstage: staged})
