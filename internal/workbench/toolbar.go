@@ -63,7 +63,7 @@ type commitSearch struct {
 	scanning, awaitFirst bool
 	last                 string
 	matches              []int
-	matchedSet           map[int]bool
+	matched              []bool
 	index                int
 	resumeID             string
 	bodyKey              commitBodyRequest
@@ -144,7 +144,7 @@ func (s *commitSearch) clearResults() {
 	s.bodyIDs = nil
 	s.bodyKey.query = ""
 	s.matches = nil
-	s.matchedSet = nil
+	s.matched = nil
 	s.scanned = 0
 	s.scanning = false
 	s.awaitFirst = false
@@ -188,13 +188,13 @@ func (s *commitSearch) scanBatch(commits []history.Commit, lowerQuery string, li
 }
 
 func (s *commitSearch) addMatch(index int) {
-	if s.matchedSet == nil {
-		s.matchedSet = make(map[int]bool)
+	if index >= len(s.matched) {
+		s.matched = append(s.matched, make([]bool, index+1-len(s.matched))...)
 	}
-	if s.matchedSet[index] {
+	if s.matched[index] {
 		return
 	}
-	s.matchedSet[index] = true
+	s.matched[index] = true
 	s.matches = append(s.matches, index)
 }
 
@@ -458,14 +458,14 @@ func (h *historyPage) updateSearch(query string) {
 		canvas.RequestFrame()
 	}
 	if s.resumeID != "" {
-		if pos, ok := h.positions[s.resumeID]; ok && s.matchedSet[pos] {
+		if pos, ok := h.positions[s.resumeID]; ok && pos < len(s.matched) && s.matched[pos] {
 			s.index, _ = slices.BinarySearch(s.matches, pos)
 			s.resumeID = ""
 		}
 	}
 	if !h.paging.more && s.scanned == len(h.commits) && s.bodyLoad == nil {
 		s.bodyIDs = nil
-		s.matchedSet = nil
+		s.matched = nil
 		s.resumeID = ""
 	}
 }

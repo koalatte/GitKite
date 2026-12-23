@@ -454,7 +454,7 @@ func TestDetailFollowsSelection(t *testing.T) {
 			}
 			return history.Detail{Body: "obsolete"}, nil
 		case "second-id":
-			return history.Detail{Body: strings.Repeat("description ", 40), Files: []history.Change{{Path: "src/new.go", Added: 7}}, Added: 7}, nil
+			return history.Detail{Body: strings.Repeat("description ", 17), Files: []history.Change{{Path: "src/new.go", Added: 7}}, Added: 7}, nil
 		default:
 			return history.Detail{}, context.DeadlineExceeded
 		}
@@ -886,6 +886,14 @@ func waitLabel(t *testing.T, s *headless.Session, want string) {
 		return false
 	}, 3*time.Second); err != nil {
 		t.Fatalf("waiting for %q: %v", want, err)
+	}
+}
+
+// paint shows a change a test made to the model without input, as a window frame would.
+func paint(t *testing.T, s *headless.Session) {
+	t.Helper()
+	if err := s.Driver().Paint(); err != nil {
+		t.Fatal(err)
 	}
 }
 

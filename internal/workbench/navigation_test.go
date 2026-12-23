@@ -15,6 +15,11 @@ func TestSidebarRelatedOpen(t *testing.T) {
 	git("commit", "--allow-empty", "-m", "parent commit")
 	linked := filepath.Join(t.TempDir(), "dev tree")
 	git("worktree", "add", "-b", "topic", linked)
+	canonical, err := filepath.EvalSymlinks(linked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	linked = canonical
 	source, childGit := menuRepo(t)
 	childGit("commit", "--allow-empty", "-m", "module commit")
 	const module = "deps/mod one"

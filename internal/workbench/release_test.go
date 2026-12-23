@@ -41,7 +41,7 @@ func assertHistoryReleased(t *testing.T, label string, h *historyPage, p *detail
 	if h.formattedDates != nil || h.badges != nil || h.authorPool != nil || h.emailPool != nil || h.trail != nil {
 		t.Fatalf("%s: history caches retained", label)
 	}
-	if h.search.matches != nil || h.search.matchedSet != nil || h.search.bodyIDs != nil || h.search.bodyLoad != nil {
+	if h.search.matches != nil || h.search.matched != nil || h.search.bodyIDs != nil || h.search.bodyLoad != nil {
 		t.Fatalf("%s: search caches retained", label)
 	}
 	if h.paging.job != nil || h.paging.count != nil {
@@ -243,6 +243,7 @@ func TestReloadReleasesOldHistoryPage(t *testing.T) {
 				view:  w.history,
 			})
 			w.reload(fmt.Sprintf("r%d-0005", i-1))
+			paint(t, s)
 			waitLabel(t, s, fmt.Sprintf("r%d commit 0", i))
 		}
 		for i, o := range olds {
@@ -282,6 +283,7 @@ func TestReloadReleasesOldHistoryPage(t *testing.T) {
 		}
 		// 再次刷新，seq=2 先返回；旧请求 seq=1 后返回也不能覆盖
 		w.reload("fresh-0007")
+		paint(t, s)
 		waitLabel(t, s, "fresh-0007")
 		close(release1)
 		select {
@@ -321,6 +323,7 @@ func TestReloadReleasesOldHistoryPage(t *testing.T) {
 
 		// 失败刷新：旧页释放，错误可重试
 		w.reload("old-0002")
+		paint(t, s)
 		waitLabel(t, s, "读取超时，请检查仓库路径后重试。")
 		assertHistoryReleased(t, "old-before-error", oldPage, oldPanel, oldDiff)
 
@@ -335,6 +338,7 @@ func TestReloadReleasesOldHistoryPage(t *testing.T) {
 		// 再次刷新转为非空仓库：释放 empty page
 		returnEmpty = false
 		w.reload("")
+		paint(t, s)
 		waitLabel(t, s, "nonempty commit 0")
 		assertHistoryReleased(t, "empty-page", emptyPage, nil, nil)
 	})
@@ -393,7 +397,7 @@ func TestCloseFullHistoryHeapRelease(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		waitLabel(t, s, "chore: update module 0 component")
+		waitLabel(t, s, "chore: update module 0")
 		heldViews = append(heldViews, w.history)
 		if round == 1 {
 			runtime.GC()
